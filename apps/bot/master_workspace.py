@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
-from datetime import timezone as datetime_timezone
+from datetime import datetime
 from math import ceil
 from uuid import UUID
 
@@ -16,10 +15,12 @@ from apps.appointments.actions import appointment_actions
 from apps.appointments.direct_changes import client_is_unreachable_by_bot
 from apps.appointments.models import Appointment
 from apps.appointments.selectors import (
+    PARTNER_LIST_REQUESTS,
+    PARTNER_LIST_TODAY,
+    PARTNER_LIST_TOMORROW,
+    PARTNER_LIST_UPCOMING,
     appointment_for_partner_by_id,
-    appointments_for_partner,
-    appointments_for_partner_period,
-    requested_appointments_for_partner,
+    partner_appointment_list,
 )
 from apps.appointments.services import (
     MAX_APPOINTMENT_PRIVATE_NOTE_LENGTH,
@@ -46,7 +47,7 @@ from apps.partners.models import SUPPORTED_PARTNER_LANGUAGES, Partner
 from apps.partners.selectors import partner_dashboard_snapshot
 from apps.partners.services import update_partner_settings
 from core.money import Money
-from core.timezones import get_zone, to_partner_time
+from core.timezones import to_partner_time
 
 from .appointment_display import appointment_service_details, telegram_safe_appointment_text
 from .content import common_label
@@ -1456,37 +1457,19 @@ def _appointment_page(
 
 
 def _appointments_for_period(*, partner: Partner, period: str, now: datetime):
-    if period == PERIOD_REQUESTS:
-        return requested_appointments_for_partner(partner=partner)
-    if period == PERIOD_UPCOMING:
-        return (
-            appointments_for_partner(partner)
-            .filter(
-                status__in=(Appointment.Status.REQUESTED, Appointment.Status.CONFIRMED),
-                start_at__gte=now,
-            )
-            .prefetch_related("service_items")
-            .order_by("start_at", "created_at")
-        )
-
-    zone = get_zone(partner.timezone)
-    local_today = now.astimezone(zone).date()
-    local_date = local_today if period == PERIOD_TODAY else local_today + timedelta(days=1)
-    start_at = datetime.combine(local_date, time.min, tzinfo=zone).astimezone(datetime_timezone.utc)
-    end_at = datetime.combine(local_date + timedelta(days=1), time.min, tzinfo=zone).astimezone(
-        datetime_timezone.utc
-    )
-    return appointments_for_partner_period(
+    return partner_appointment_list(
         partner=partner,
-        start_at=start_at,
-        end_at=end_at,
-        statuses=(
-            Appointment.Status.REQUESTED,
-            Appointment.Status.CONFIRMED,
-            Appointment.Status.COMPLETED,
-            Appointment.Status.NO_SHOW,
-        ),
+        period=_PERIOD_TO_PARTNER_LIST[period],
+        now=now,
     )
+
+
+_PERIOD_TO_PARTNER_LIST = {
+    PERIOD_REQUESTS: PARTNER_LIST_REQUESTS,
+    PERIOD_TODAY: PARTNER_LIST_TODAY,
+    PERIOD_TOMORROW: PARTNER_LIST_TOMORROW,
+    PERIOD_UPCOMING: PARTNER_LIST_UPCOMING,
+}
 
 
 def _pagination_rows(

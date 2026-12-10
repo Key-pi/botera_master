@@ -9,6 +9,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
+from apps.appointments.actions import pending_master_proposal
 from apps.appointments.client_booking import (
     available_client_requested_alternative_dates,
     available_client_requested_alternative_slots,
@@ -24,6 +25,10 @@ from apps.appointments.models import Appointment, AppointmentProposal, Appointme
 from apps.appointments.proposals import (
     accept_appointment_proposal_option,
     decline_appointment_proposal,
+)
+from apps.appointments.selectors import (
+    live_master_proposal_for_client,
+    master_proposal_option_for_client,
 )
 from apps.appointments.services import (
     cancel_appointment_by_client,
@@ -1893,17 +1898,7 @@ def _pending_proposal_for_appointment(
     appointment: Appointment,
     now: datetime,
 ) -> AppointmentProposal | None:
-    return (
-        AppointmentProposal.objects.filter(
-            partner=appointment.partner,
-            appointment=appointment,
-            created_by__isnull=False,
-            status=AppointmentProposal.Status.PENDING,
-            expires_at__gt=now,
-        )
-        .order_by("-created_at")
-        .first()
-    )
+    return pending_master_proposal(appointment, now=now)
 
 
 def _proposal_for_client(
@@ -1913,21 +1908,13 @@ def _proposal_for_client(
     proposal_id: UUID,
     now: datetime,
 ) -> AppointmentProposal:
-    try:
-        proposal = (
-            AppointmentProposal.objects.filter(
-                partner=partner,
-                appointment__client_profile=client_profile,
-                created_by__isnull=False,
-                id=proposal_id,
-            )
-            .select_related("partner", "appointment", "appointment__client_profile")
-            .prefetch_related("options", "appointment__service_items")
-            .get()
-        )
-    except AppointmentProposal.DoesNotExist as exc:
-        raise ValidationError({"proposal": "Proposal is not available."}) from exc
-    if proposal.status != AppointmentProposal.Status.PENDING or proposal.expires_at <= now:
+    proposal = live_master_proposal_for_client(
+        partner=partner,
+        client_profile=client_profile,
+        proposal_id=proposal_id,
+        now=now,
+    )
+    if proposal is None:
         raise ValidationError({"proposal": "Proposal is no longer available."})
     return proposal
 
@@ -1938,24 +1925,14 @@ def _proposal_option_for_client(
     client_profile: ClientProfile,
     option_id: int,
 ) -> AppointmentProposalOption:
-    try:
-        return (
-            AppointmentProposalOption.objects.filter(
-                id=option_id,
-                proposal__partner=partner,
-                proposal__appointment__client_profile=client_profile,
-                proposal__created_by__isnull=False,
-            )
-            .select_related(
-                "proposal",
-                "proposal__partner",
-                "proposal__appointment",
-                "proposal__appointment__client_profile",
-            )
-            .get()
-        )
-    except AppointmentProposalOption.DoesNotExist as exc:
-        raise ValidationError({"proposal": "Proposal option is not available."}) from exc
+    option = master_proposal_option_for_client(
+        partner=partner,
+        client_profile=client_profile,
+        option_id=option_id,
+    )
+    if option is None:
+        raise ValidationError({"proposal": "Proposal option is not available."})
+    return option
 
 
 def _find_client_reschedule_slot(

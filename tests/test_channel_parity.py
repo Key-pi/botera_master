@@ -332,3 +332,45 @@ def test_resend_from_bot_and_admin_writes_the_same_audit(parity):
         event_type="notification.resend_requested",
         target_id=str(failed.id),
     ).count() == 1
+
+
+@pytest.mark.django_db
+def test_partner_appointment_lists_and_booking_fields_are_shared(parity):
+    from apps.appointments.client_booking import missing_booking_profile_fields
+    from apps.appointments.selectors import (
+        PARTNER_LIST_TODAY,
+        PARTNER_LIST_TOMORROW,
+        PARTNER_LIST_UPCOMING,
+        partner_appointment_list,
+    )
+    from apps.schedule.services import update_schedule_settings
+
+    soon = _appointment(parity, start_in=timedelta(days=5))
+    upcoming = list(
+        partner_appointment_list(partner=parity["partner"], period=PARTNER_LIST_UPCOMING)
+    )
+    assert soon in upcoming
+    assert soon not in partner_appointment_list(
+        partner=parity["partner"],
+        period=PARTNER_LIST_TODAY,
+    )
+    assert soon not in partner_appointment_list(
+        partner=parity["partner"],
+        period=PARTNER_LIST_TOMORROW,
+    )
+    with pytest.raises(ValueError):
+        partner_appointment_list(partner=parity["partner"], period="yesterday")
+
+    assert missing_booking_profile_fields(
+        partner=parity["partner"],
+        client_profile=parity["client"],
+    ) == ()
+    update_schedule_settings(
+        actor=parity["owner"],
+        partner=parity["partner"],
+        require_phone_for_booking=True,
+    )
+    assert missing_booking_profile_fields(
+        partner=parity["partner"],
+        client_profile=parity["client"],
+    ) == ("phone",)

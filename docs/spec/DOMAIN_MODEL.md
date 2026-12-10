@@ -517,7 +517,7 @@ Post-create booking messages/actions:
 - The MVP Telegram adapter exposes up to five alternatives per proposal while the proposal model remains adapter-neutral and extensible.
 - When master proposes alternative slots for a `requested` appointment, the original appointment remains `requested` until the client chooses a slot, cancels the request, or the proposal expires.
 - While such a proposal is pending, stale-request reminders are paused because the next action belongs to the client; decline/cancel resumes the reminder sequence.
-- If the client chooses one of the master-proposed slots, the system re-checks availability, then the appointment becomes `confirmed` and reminders are created.
+- If the client chooses one of the master-proposed slots, the system re-checks that the time is still free (no overlap with another confirmed appointment), then the appointment becomes `confirmed` and reminders are created. Master-proposed times may lie outside availability windows (2026-12-10 rule, the same in every channel).
 - If none of the proposed slots works for the client, the client may choose another available time; that choice follows the partner's normal auto-confirm/manual-confirm mode.
 - A client-selected replacement time supersedes the pending master proposal. Auto-confirm uses the booking-resource lock before confirming; manual-confirm or near-fit updates the same request and starts a fresh actionable request/reminder cycle for the master.
 - Requested appointment alternative proposals expire after 48 hours.
@@ -697,7 +697,7 @@ Confirmed direction:
 - Proposal lifecycle statuses are `pending`, `accepted`, `declined`, `expired`, `cancelled`, and `superseded`.
 - If a new proposal is created for an appointment that already has a pending proposal, the older pending proposal should become `superseded`.
 - Proposal lifetime defaults to 48 hours where previously confirmed for appointment proposals.
-- Accepting a proposal must re-check availability before changing or confirming an appointment.
+- Accepting a proposal must re-check, under the booking-resource lock, that the time does not overlap another confirmed appointment before changing or confirming an appointment.
 - Expired/declined behavior depends on proposal type: requested-appointment alternatives can auto-cancel the request on expiry, while master-initiated reschedule of a confirmed appointment leaves the old confirmed appointment unchanged.
 
 Recommended data split:

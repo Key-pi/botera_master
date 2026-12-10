@@ -34,7 +34,6 @@ from apps.clients.services import (
     upsert_telegram_identity,
 )
 from apps.partners.models import Partner
-from apps.schedule.selectors import schedule_settings_for_partner
 from core.security.crypto import decrypt_text, encrypt_text
 from core.security.fingerprints import token_fingerprint
 from core.security.masking import mask_sensitive_text, mask_token
@@ -208,8 +207,9 @@ REQUIRED_PHONE_FIELD_LABELS = {
 def _missing_required_profile_fields(*, partner: Partner, profile) -> str:
     """Return a localized list of profile fields the partner requires for booking."""
 
-    settings = schedule_settings_for_partner(partner)
-    if settings is None or not settings.require_phone_for_booking or profile.phone.strip():
+    from apps.appointments.client_booking import missing_booking_profile_fields
+
+    if not missing_booking_profile_fields(partner=partner, client_profile=profile):
         return ""
     return REQUIRED_PHONE_FIELD_LABELS.get(profile.language, REQUIRED_PHONE_FIELD_LABELS["uk"])
 

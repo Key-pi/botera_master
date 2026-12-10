@@ -29,7 +29,8 @@
 | Что ещё не сделано | `docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps After Pilot Acceptance |
 | Решения, которых ждём от пользователя | `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance |
 | Принятые решения | `docs/discovery/DECISION_LOG.md` |
-| Тексты бота (uk/ru/en) | `apps/bot/content.py` (реестр, 159 ключей) |
+| Тексты бота (uk/ru/en) | `apps/bot/content.py` (реестр, 161 ключ) |
+| Какой сервис вызывать из канала (бот, админка, мини-апп) | `docs/spec/ARCHITECTURE_DECISIONS.md` > Channel Parity |
 | Права владельца партнёра в админке | `apps/accounts/permissions.py` |
 | Коды диагностики и что реально пишется | `docs/spec/DIAGNOSTICS_TAXONOMY.md` > Implementation Status |
 
@@ -50,7 +51,7 @@
   `test_operations_scripts.py`, `test_production_ingress.py` (запускают `.sh`, WinError 193).
   `.mo` не коммитятся: тестовая сессия сама компилирует устаревшие каталоги
   (`tests/conftest.py`, `tests/po_compile.py`), gettext для тестов не нужен. Всё остальное
-  должно проходить; на Linux на 2026-12-10 проходят все 513 тестов, 3 пропуска — тесты, которым
+  должно проходить; на Linux на 2026-12-10 проходят все 528 тестов, 3 пропуска — тесты, которым
   нужен Docker CLI.
 - Полный набор на PostgreSQL (advisory locks, `select_for_update`) — только в Docker, и всегда с
   явным модулем настроек: контейнер экспортирует `core.settings.local`, а pytest-django ставит
@@ -73,6 +74,7 @@
 | Закрыт пункт Known Gaps | убрать его из `IMPLEMENTATION_PLAN.md`; ответ на вопрос — в `OPEN_QUESTIONS.md` |
 | Нужен выбор пользователя | вопрос в `OPEN_QUESTIONS.md`, решение не принимать самому |
 | Ключ контента бота | `apps/bot/content.py`; в `PRODUCT_REQUIREMENTS.md` — только если меняется смысл |
+| Новая операция или правило для любого канала | сервис или селектор с тестом; строка в `ARCHITECTURE_DECISIONS.md` > Channel Parity |
 
 Сверку документов с диффом делает skill `/docs-sync`. Ревью по безопасности и tenant-границам —
 субагент `tenant-security-reviewer`, повторный аудит документации — субагент `docs-auditor`.
