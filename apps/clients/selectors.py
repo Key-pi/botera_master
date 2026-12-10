@@ -130,6 +130,53 @@ def manual_client_link_candidates(
     return queryset
 
 
+def telegram_client_matches_for_manual_client(
+    client_profile: ClientProfile,
+) -> QuerySet[ClientProfile]:
+    """Suggest Telegram-connected clients with the same phone as a manual client."""
+
+    normalized_phone = normalize_phone(client_profile.phone)
+    if client_profile.telegram_identity_id is not None or not normalized_phone:
+        return ClientProfile.objects.none()
+    return client_profiles_for_partner(client_profile.partner).filter(
+        telegram_identity__isnull=False,
+        phone=normalized_phone,
+    )
+
+
+def telegram_clients_with_manual_phone_match(partner: Partner) -> QuerySet[ClientProfile]:
+    """Return Telegram clients whose phone matches a manual client of the same partner."""
+
+    manual_phones = ClientProfile.objects.filter(
+        partner=partner,
+        telegram_identity__isnull=True,
+    ).exclude(phone="").values("phone")
+    return (
+        client_profiles_for_partner(partner)
+        .filter(telegram_identity__isnull=False, phone__in=manual_phones)
+        .exclude(phone="")
+        .order_by("name", "id")
+    )
+
+
+def client_merge_suggestions(client_profile: ClientProfile) -> list[ClientProfile]:
+    """Return phone-matched profiles that could be merged with this client.
+
+    A Telegram client lists manual clients with its phone; a manual client lists
+    Telegram clients with its phone. Merging always keeps the Telegram profile.
+    """
+
+    if client_profile.telegram_identity_id is not None:
+        return list(
+            manual_client_link_candidates(
+                partner=client_profile.partner,
+                phone=client_profile.phone,
+                exclude_profile=client_profile,
+            )
+        )
+    return list(telegram_client_matches_for_manual_client(client_profile))
+
+
 def client_operational_summary(
     *,
     client_profile: ClientProfile,

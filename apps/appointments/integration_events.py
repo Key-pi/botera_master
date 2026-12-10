@@ -88,3 +88,20 @@ def record_appointment_rescheduled(appointment: Appointment, *, previous_start_a
 def _version(appointment: Appointment) -> str:
     stamp = appointment.status_changed_at or appointment.updated_at
     return stamp.isoformat() if stamp else ""
+
+
+def record_appointment_services_changed(
+    appointment: Appointment,
+    *,
+    previous_total_amount: int,
+) -> None:
+    """Record a change of an appointment's service lines, duration, or price."""
+
+    payload = appointment_payload(appointment)
+    payload["previous_total_amount"] = previous_total_amount
+    record_integration_fact(
+        event_type="appointment.services_changed",
+        fact_key=f"{appointment.id}:services:{appointment.updated_at.isoformat()}",
+        payload=payload,
+        source_business_id=appointment.partner_id,
+    )

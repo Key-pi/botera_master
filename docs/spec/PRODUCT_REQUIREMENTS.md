@@ -346,6 +346,7 @@ Superuser can:
 - Linking/merging manual client data to a Telegram client profile should not happen silently; master confirmation is required.
 - When linked, previous manual appointment history and visit count should become visible in the partner-scoped client profile.
 - Manual clients without phone, for example only name/note, are not auto-linked later.
+- Implemented linking: the client card of a Telegram client lists manual clients with the same phone (and the manual client's card lists the Telegram client), and the dashboard's **Needs attention** block names Telegram clients with such a match. **Review and merge** shows what moves; after confirmation the Telegram profile is kept, the manual profile's appointments, penalties, and notes move to it, empty name/phone values are filled from the manual profile, and the manual profile is deleted. Future confirmed appointments then get Telegram reminders. The client gets no separate message about the merge. The merge is audited and cannot be undone.
 - Partner can confirm, cancel, complete, reschedule, and mark no-show.
 - For a future `confirmed` appointment, the master may propose client-visible changes such as time, service set, price/duration, or client-visible comment, but these changes should require client confirmation before taking effect.
 - Master private note may be edited by the master without client confirmation because it is not client-visible. It can be edited from the appointment card and the calendar appointment panel in admin, and from the Telegram master workspace.
@@ -355,6 +356,7 @@ Superuser can:
 - Appointment change proposals expire after 48 hours by default.
 - If a client-visible change proposal expires or is declined, the old appointment remains as it was and both sides should be notified where possible.
 - If the client cannot be reached through Telegram, such as a manual client without Telegram identity, the master can save the change directly with audit logging; the system should make clear that client confirmation/notification was not possible.
+- Implemented direct change: for a future requested or confirmed appointment whose client has no Telegram connection or whose bot is unreachable, the appointment card and the calendar panel offer **Change time or services**. The form edits start time, service lines (catalog or custom, with price and duration overrides), and the client-visible comment, with an optional reason. It warns that the client cannot confirm or be notified, refuses an overlap with another confirmed appointment and a change while a proposal is pending, and keeps an unchanged line's booked snapshot. The change is audited as `appointment.changed_directly` (with the reason) and reminders follow the new time.
 - If a future appointment price or duration is changed by the master, the client must see a marker that the value was changed by the master.
 - Client can cancel and reschedule appointments from the bot.
 - Client can cancel a `requested` appointment before the master responds.

@@ -1,0 +1,48 @@
+{% load i18n %}
+  <template id="empty-service-line">
+    <fieldset class="module aligned service-line">
+      <h3>{% translate "Service line" %}</h3>
+      <div class="service-line-grid">
+        {% for field in service_formset.empty_form.visible_fields %}
+          {% if field.name != "DELETE" %}
+            <div class="form-row">
+              {{ field.label_tag }}
+              {{ field }}
+              {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div class="service-line-delete">
+        {{ service_formset.empty_form.DELETE }}
+        {{ service_formset.empty_form.DELETE.label_tag }}
+      </div>
+      {% for hidden in service_formset.empty_form.hidden_fields %}{{ hidden }}{% endfor %}
+    </fieldset>
+  </template>
+
+  <script>
+    (() => {
+      const addButton = document.getElementById("add-service-line");
+      const lines = document.getElementById("service-lines");
+      const template = document.getElementById("empty-service-line");
+      const totalForms = document.getElementById("id_service_items-TOTAL_FORMS");
+
+      addButton.addEventListener("click", () => {
+        const index = Number(totalForms.value);
+        const fragment = template.content.cloneNode(true);
+        fragment.querySelectorAll("*").forEach((element) => {
+          for (const attribute of ["for", "id", "name"]) {
+            if (element.hasAttribute(attribute)) {
+              element.setAttribute(
+                attribute,
+                element.getAttribute(attribute).replaceAll("__prefix__", String(index)),
+              );
+            }
+          }
+        });
+        lines.appendChild(fragment);
+        totalForms.value = String(index + 1);
+      });
+    })();
+  </script>

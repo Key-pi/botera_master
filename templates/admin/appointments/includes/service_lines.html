@@ -1,0 +1,38 @@
+{% load i18n %}
+      <fieldset class="module">
+        <h2>{% translate "Services" %}</h2>
+        {% if service_formset.non_form_errors %}
+          <div class="errornote">{{ service_formset.non_form_errors }}</div>
+        {% endif %}
+        {{ service_formset.management_form }}
+        <div id="service-lines" class="service-lines">
+          {% for service_form in service_formset %}
+            <fieldset class="module aligned service-line">
+              <h3>{% blocktranslate with number=forloop.counter %}Service line {{ number }}{% endblocktranslate %}</h3>
+              {% if service_form.non_field_errors %}
+                <div class="service-line-errors">{{ service_form.non_field_errors }}</div>
+              {% endif %}
+              <div class="service-line-grid">
+                {% for field in service_form.visible_fields %}
+                  {% if field.name != "DELETE" %}
+                    <div class="form-row{% if field.errors %} errors{% endif %}">
+                      {{ field.errors }}
+                      {{ field.label_tag }}
+                      {{ field }}
+                      {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+                    </div>
+                  {% endif %}
+                {% endfor %}
+              </div>
+              <div class="service-line-delete">
+                {{ service_form.DELETE }}
+                {{ service_form.DELETE.label_tag }}
+              </div>
+              {% for hidden in service_form.hidden_fields %}{{ hidden }}{% endfor %}
+            </fieldset>
+          {% endfor %}
+        </div>
+        <button type="button" class="button" id="add-service-line">
+          {% translate "Add service line" %}
+        </button>
+      </fieldset>

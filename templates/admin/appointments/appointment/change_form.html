@@ -22,6 +22,11 @@
       <a href="{{ proposal_action_url }}">{% translate "Propose another time" %}</a>
     </li>
   {% endif %}
+  {% if direct_change_action_url and change %}
+    <li>
+      <a href="{{ direct_change_action_url }}">{% translate "Change time or services" %}</a>
+    </li>
+  {% endif %}
   {% if private_note_action_url and change %}
     <li>
       <a href="{{ private_note_action_url }}">{% translate "Edit private note" %}</a>

@@ -12,7 +12,12 @@ from django.utils.translation import gettext, ngettext
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.selectors import partner_ids_for_user
+from apps.appointments.direct_changes import (
+    appointment_allows_direct_change,
+    change_appointment_directly,
+)
 from apps.appointments.forms import (
+    AppointmentChangeAdminForm,
     AppointmentPrivateNoteAdminForm,
     AppointmentProposalAdminForm,
     AppointmentProposalOptionAdminFormSet,
@@ -20,6 +25,7 @@ from apps.appointments.forms import (
     ManualAppointmentAdminForm,
     ManualAppointmentServiceItemFormSet,
     add_domain_errors_to_manual_appointment_form,
+    appointment_service_line_initial,
     service_queryset_for_actor,
 )
 from apps.appointments.models import (
@@ -317,6 +323,11 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 name="appointments_appointment_late_arrival_penalty",
             ),
             path(
+                "<path:object_id>/change-directly/",
+                self.admin_site.admin_view(self.direct_change_view),
+                name="appointments_appointment_direct_change",
+            ),
+            path(
                 "<path:object_id>/private-note/",
                 self.admin_site.admin_view(self.private_note_view),
                 name="appointments_appointment_private_note",
@@ -474,12 +485,92 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 "admin:appointments_appointment_private_note",
                 args=[object_id],
             ),
+            "direct_change_action_url": (
+                reverse("admin:appointments_appointment_direct_change", args=[object_id])
+                if appointment is not None and appointment_allows_direct_change(appointment)
+                else None
+            ),
         }
         return super().change_view(
             request,
             object_id,
             form_url=form_url,
             extra_context=extra_context,
+        )
+
+    def direct_change_view(self, request, object_id):
+        """Save time/service/price/comment changes for a client the bot cannot reach."""
+
+        appointment = self.get_object(request, object_id)
+        if appointment is None:
+            raise Http404(_("Appointment not found."))
+        if not self.has_change_permission(request, appointment):
+            raise PermissionDenied
+        change_url = reverse("admin:appointments_appointment_change", args=[appointment.id])
+        if not appointment_allows_direct_change(appointment):
+            self.message_user(
+                request,
+                _(
+                    "Only a future requested or confirmed appointment of a client without a "
+                    "working Telegram connection can be changed directly."
+                ),
+                level=messages.WARNING,
+            )
+            return HttpResponseRedirect(change_url)
+
+        service_queryset = service_queryset_for_actor(request.user).filter(
+            partner=appointment.partner
+        )
+        form = AppointmentChangeAdminForm(request.POST or None, appointment=appointment)
+        service_formset = ManualAppointmentServiceItemFormSet(
+            request.POST or None,
+            prefix="service_items",
+            initial=(
+                None
+                if request.method == "POST"
+                else appointment_service_line_initial(
+                    appointment,
+                    service_queryset=service_queryset,
+                )
+            ),
+            form_kwargs={"service_queryset": service_queryset},
+        )
+        if request.method == "POST" and form.is_valid() and service_formset.is_valid():
+            try:
+                change_appointment_directly(
+                    actor=request.user,
+                    appointment=appointment,
+                    start_at=form.cleaned_data["start_at"],
+                    service_items=service_formset.build_service_items(
+                        partner=appointment.partner,
+                    ),
+                    client_comment=form.cleaned_data["client_comment"],
+                    reason=form.cleaned_data["reason"],
+                )
+            except ValidationError as exc:
+                _add_validation_error(form, exc)
+            else:
+                self.message_user(
+                    request,
+                    _("Appointment changed. The client was not notified."),
+                )
+                return HttpResponseRedirect(change_url)
+
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "appointment": appointment,
+            "form": form,
+            "service_formset": service_formset,
+            "media": self.media + form.media + service_formset.media,
+            "change_url": change_url,
+            "client_has_telegram": bool(appointment.client_profile.telegram_identity_id),
+            "title": _("Change appointment directly"),
+        }
+        return TemplateResponse(
+            request,
+            "admin/appointments/appointment/direct_change_form.html",
+            context,
         )
 
     def private_note_view(self, request, object_id):

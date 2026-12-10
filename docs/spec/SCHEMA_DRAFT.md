@@ -275,6 +275,11 @@ Rules:
 - `bot_unreachable` is set only for terminal Telegram delivery errors for this partner bot.
 - when the client writes to the partner bot again, `bot_unreachable` resets to false.
 - manual clients without Telegram identity show "no Telegram connection", not "bot blocked".
+- a manual profile with the same phone as a Telegram profile of the same partner is suggested for
+  merging, never merged automatically. `merge_manual_client_into_telegram_client` moves its
+  appointments, penalties, notifications, conversation messages, and broadcast recipients to the
+  Telegram profile, fills the Telegram profile's empty name/phone and appends notes, then deletes
+  the manual profile (audited as `client.profiles_merged`).
 
 Suggested constraints:
 - unique `partner + telegram_identity` where telegram_identity is not null.
@@ -1001,8 +1006,10 @@ Rules:
 - recorded facts (through `record_integration_fact`, which derives `event_id` from the fact so a
   repeat never duplicates it): `appointment.created`, `appointment.confirmed`,
   `appointment.rescheduled`, `appointment.cancelled` (with `cancelled_by`), `appointment.completed`,
-  `appointment.no_show` (status events carry `previous_status` and `correction`), and
-  `client.created` (with `source` manual/telegram). `source_business_id` is the partner id.
+  `appointment.no_show` (status events carry `previous_status` and `correction`),
+  `appointment.services_changed` (with `previous_total_amount`), `client.created` (with `source`
+  manual/telegram), and `client.merged` (with `merged_client_profile_id`). `source_business_id`
+  is the partner id.
   Payloads hold ids, times, statuses, sources, and money snapshots only; client names, phones,
   comments, and notes are never included.
 - delivery is disabled by default (`INTEGRATION_EVENT_DELIVERY_ENABLED=false`) because no consumer

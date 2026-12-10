@@ -5467,3 +5467,84 @@ msgstr[0] "Поставлено на повторне надсилання сп�
 msgstr[1] "Поставлено на повторне надсилання сповіщень: %(count)s."
 msgstr[2] "Поставлено на повторне надсилання сповіщень: %(count)s."
 msgstr[3] "Поставлено на повторне надсилання сповіщень: %(count)s."
+
+msgid "Appointment changed. The client was not notified."
+msgstr "Запис змінено. Клієнта не сповіщено."
+
+msgid "Change appointment directly"
+msgstr "Змінити запис напряму"
+
+msgid "Choose a time in the future."
+msgstr "Виберіть час у майбутньому."
+
+msgid "Comment visible to the client"
+msgstr "Коментар, який бачить клієнт"
+
+msgid "Merge clients"
+msgstr "Об'єднати клієнтів"
+
+msgid "No matching client to merge."
+msgstr "Немає відповідного клієнта для об'єднання."
+
+msgid "Optional. Saved in the activity log."
+msgstr "Необов'язково. Зберігається в журналі дій."
+
+msgid "Only a future requested or confirmed appointment of a client without a working Telegram connection can be changed directly."
+msgstr "Напряму можна змінити лише майбутній запит або підтверджений запис клієнта без робочого зв'язку в Telegram."
+
+msgid "Clients merged. Moved %(appointments)s appointment(s) and %(penalties)s penalty(ies) to the Telegram client."
+msgstr "Клієнтів об'єднано. До Telegram-клієнта перенесено записів: %(appointments)s, штрафів: %(penalties)s."
+
+msgid "A Telegram client has the same phone. If it is the same person, merge this profile into the Telegram one so the history and reminders follow the client."
+msgstr "Telegram-клієнт має такий самий телефон. Якщо це та сама людина, об'єднайте цей профіль із Telegram-профілем, щоб історія й нагадування перейшли до клієнта."
+
+msgid "A client without Telegram has the same phone. If it is the same person, merge that profile into this one so the history and reminders follow the client."
+msgstr "Клієнт без Telegram має такий самий телефон. Якщо це та сама людина, об'єднайте той профіль із цим, щоб історія й нагадування перейшли до клієнта."
+
+msgid "Change time or services"
+msgstr "Змінити час або послуги"
+
+msgid "Comment and reason"
+msgstr "Коментар і причина"
+
+msgid "Future confirmed appointments get Telegram reminders after the merge. The client is not sent a separate message about the merge. This cannot be undone."
+msgstr "Після об'єднання майбутні підтверджені записи отримають нагадування в Telegram. Окремого повідомлення про об'єднання клієнт не отримає. Цю дію не можна скасувати."
+
+msgid "Possibly the same person as a client without Telegram (same phone):"
+msgstr "Можливо, та сама людина, що й клієнт без Telegram (той самий телефон):"
+
+msgid "Review and merge"
+msgstr "Переглянути й об'єднати"
+
+msgid "The bot cannot reach this client, so they cannot confirm the change and will not be notified. The change is saved at once and recorded in the activity log."
+msgstr "Бот не може зв'язатися з цим клієнтом, тому клієнт не зможе підтвердити зміну й не отримає сповіщення. Зміну буде збережено одразу й записано в журнал дій."
+
+msgid "This client has no Telegram connection, so they cannot confirm the change and will not be notified. The change is saved at once and recorded in the activity log."
+msgstr "У цього клієнта немає зв'язку в Telegram, тому він не зможе підтвердити зміну й не отримає сповіщення. Зміну буде збережено одразу й записано в журнал дій."
+
+msgid "The end time follows from the service durations. The time may be outside availability, but a confirmed appointment cannot overlap another confirmed appointment."
+msgstr "Час завершення визначається тривалістю послуг. Час може бути поза доступністю, але підтверджений запис не може перетинатися з іншим підтвердженим записом."
+
+msgid "What happens"
+msgstr "Що відбудеться"
+
+msgid "no Telegram"
+msgstr "без Telegram"
+
+msgid "Save change"
+msgstr "Зберегти зміну"
+
+msgid "%(client)s, now %(start)s (%(status)s)."
+msgstr "%(client)s, зараз %(start)s (%(status)s)."
+
+msgid "The client without Telegram “%(manual)s” is merged into the Telegram client “%(telegram)s”. Its appointments, penalties, and notes move to the Telegram client, and the manual profile is deleted. The Telegram client keeps their own name, phone, and language; empty values are filled from the manual profile."
+msgstr "Клієнта без Telegram «%(manual)s» буде об'єднано з Telegram-клієнтом «%(telegram)s». Його записи, штрафи й нотатки перейдуть до Telegram-клієнта, а ручний профіль буде видалено. Telegram-клієнт зберігає своє ім'я, телефон і мову; порожні значення заповнюються з ручного профілю."
+
+msgid "To move: %(visits)s completed visit(s), %(future)s future appointment(s), %(penalties)s unpaid penalty(ies)."
+msgstr "Буде перенесено: завершених візитів — %(visits)s, майбутніх записів — %(future)s, неоплачених штрафів — %(penalties)s."
+
+msgid "Clients merged"
+msgstr "Клієнтів об'єднано"
+
+msgid "Appointment changed without client confirmation"
+msgstr "Запис змінено без підтвердження клієнта"

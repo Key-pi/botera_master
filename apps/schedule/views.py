@@ -16,6 +16,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 
 from apps.accounts.selectors import partner_is_read_only_for_user
+from apps.appointments.direct_changes import appointment_allows_direct_change
 from apps.appointments.models import Appointment
 from apps.appointments.selectors import appointment_for_booking_resource_by_id
 from apps.appointments.services import available_appointment_status_targets
@@ -554,6 +555,11 @@ def _calendar_appointment_actions(*, request, appointment):
         "private_note_url": (
             reverse("admin:appointments_appointment_private_note", args=[appointment.id])
             if can_change_appointment
+            else None
+        ),
+        "direct_change_url": (
+            reverse("admin:appointments_appointment_direct_change", args=[appointment.id])
+            if can_change_appointment and appointment_allows_direct_change(appointment)
             else None
         ),
         "confirm_url": status_target_url(Appointment.Status.CONFIRMED),

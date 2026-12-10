@@ -632,15 +632,6 @@ Partner admin:
   appointment (Product Requirements > Appointment Management). The
   `appointment_change` proposal type exists in the model and proposal service,
   but no admin or Telegram adapter creates it; only time proposals exist.
-- Direct changes for clients without Telegram: appointment time, services, and
-  price are read-only in admin, and **Propose another time** refuses clients
-  without a Telegram connection. A manual client's appointment can only be
-  cancelled and created again; the audited "save directly" path from the
-  Product Requirements does not exist.
-- Manual client to Telegram profile linking: `manual_client_link_candidates`
-  and `link_client_profile_to_telegram_identity` exist, but no partner screen
-  suggests a phone match or lets the master confirm the link (Product
-  Requirements > Appointment Management).
 
 ## Approval Checklist Review
 

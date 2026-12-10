@@ -14,12 +14,8 @@ No blocking open questions remain. All approved MVP milestones are implemented.
 Raised by the documentation/code audit on 2026-11-14. Details are in
 `docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps After Pilot Acceptance.
 
-- Is manual client to Telegram profile linking (phone-match suggestion plus master confirmation)
-  needed for the first pilot, or can it move after the pilot?
 - Should the next slice implement client-visible appointment change proposals (services, price,
   duration, comment) in admin, in the master Telegram workspace, or in both?
-- For clients without Telegram, should the master edit time/services/price directly in admin with
-  an audit record, as `PRODUCT_REQUIREMENTS.md` describes, and is a reason required?
 
 ## Implementation Design Details
 
@@ -41,6 +37,10 @@ Still open:
 
 ## Resolved During Later Consistency Passes
 
+- 2026-12-10: Clients the bot cannot reach get direct, audited appointment changes in admin; the
+  reason is optional.
+- 2026-12-10: Manual clients are linked by merging them into the phone-matched Telegram profile
+  after the master confirms; the Telegram profile stays.
 - 2026-12-10: Owners can edit or delete a future availability window; appointments left outside
   availability are listed, need confirmation, and then appear in the conflict list.
 - 2026-12-10: The calendar has mouse/touch range selection in day and week views; the date/time

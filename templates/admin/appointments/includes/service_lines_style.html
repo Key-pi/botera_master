@@ -1,0 +1,46 @@
+  <style>
+    .service-lines-form .form-row {
+      overflow: visible;
+    }
+    .service-lines-form .service-lines {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .service-lines-form .service-line {
+      margin: 0;
+      padding: 12px;
+    }
+    .service-lines-form .service-line-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 16px;
+    }
+    .service-lines-form .service-line-grid > div {
+      min-width: 0;
+    }
+    .service-lines-form .service-line-grid select,
+    .service-lines-form .service-line-grid input,
+    .service-lines-form .service-line-grid textarea {
+      box-sizing: border-box;
+      max-width: 100%;
+      width: 100%;
+    }
+    .service-lines-form .service-line-delete {
+      align-items: center;
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .service-lines-form .service-line-delete input {
+      width: auto;
+    }
+    .service-lines-form .service-line-errors {
+      margin-bottom: 8px;
+    }
+    @media (max-width: 767px) {
+      .service-lines-form .service-line-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+  </style>

@@ -17,6 +17,8 @@ from apps.appointments.selectors import (
 )
 from apps.bot.models import BotInstance, PartnerTelegramContact
 from apps.bot.selectors import bot_instance_for_partner, primary_master_telegram_contact
+from apps.clients.models import ClientProfile
+from apps.clients.selectors import telegram_clients_with_manual_phone_match
 from apps.finance.selectors import FinanceReport, finance_report_for_partner
 from apps.notifications.models import ScheduledNotification
 from apps.notifications.selectors import failed_notifications_visible_to_partner
@@ -98,6 +100,8 @@ class PartnerDashboardSnapshot:
     schedule_conflicts: tuple[ScheduleConflict, ...]
     schedule_conflict_count: int
     today_finance: FinanceReport
+    merge_candidate_clients: tuple[ClientProfile, ...] = ()
+    merge_candidate_count: int = 0
 
 
 def visible_partners_for_user(user: User) -> QuerySet[Partner]:
@@ -157,6 +161,7 @@ def partner_dashboard_snapshot(
     )
     onboarding = partner_onboarding_snapshot(partner=partner)
     setup_status = onboarding.setup_status
+    merge_candidates = telegram_clients_with_manual_phone_match(partner)
 
     return PartnerDashboardSnapshot(
         partner=partner,
@@ -182,6 +187,8 @@ def partner_dashboard_snapshot(
             end_date=local_today,
             now=current_time,
         ),
+        merge_candidate_clients=tuple(merge_candidates[:DASHBOARD_LIST_LIMIT]),
+        merge_candidate_count=merge_candidates.count(),
     )
 
 

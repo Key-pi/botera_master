@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.http import Http404, HttpResponseRedirect
@@ -15,10 +15,14 @@ from apps.appointments.selectors import (
 from apps.clients.forms import ClientProfileAdminForm
 from apps.clients.models import ClientProfile, TelegramIdentity
 from apps.clients.selectors import (
+    client_merge_suggestions,
     client_operational_summary,
     with_client_operational_annotations,
 )
-from apps.clients.services import update_client_profile
+from apps.clients.services import (
+    merge_manual_client_into_telegram_client,
+    update_client_profile,
+)
 from apps.finance.forms import ClientPenaltyActionAdminForm, add_domain_errors_to_form
 from apps.finance.selectors import outstanding_penalties_for_client
 from apps.finance.services import mark_penalty_paid, waive_penalty
@@ -194,6 +198,11 @@ class ClientProfileAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 self.admin_site.admin_view(self.penalty_action_view),
                 name="clients_clientprofile_penalty_action",
             ),
+            path(
+                "<path:object_id>/merge/<uuid:other_id>/",
+                self.admin_site.admin_view(self.merge_view),
+                name="clients_clientprofile_merge",
+            ),
         ]
         return custom_urls + super().get_urls()
 
@@ -292,12 +301,94 @@ class ClientProfileAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 "future_appointments_page": future_page,
                 "appointment_history_page": history_page,
                 "outstanding_penalties_page": penalty_page,
+                "merge_suggestions": (
+                    [
+                        {
+                            "profile": candidate,
+                            "url": reverse(
+                                "admin:clients_clientprofile_merge",
+                                args=[client_profile.id, candidate.id],
+                            ),
+                        }
+                        for candidate in client_merge_suggestions(client_profile)
+                    ]
+                    if self.has_change_permission(request, client_profile)
+                    else []
+                ),
             }
         return super().change_view(
             request,
             object_id,
             form_url=form_url,
             extra_context=extra_context,
+        )
+
+    def merge_view(self, request, object_id, other_id):
+        """Confirm and run a phone-matched manual-into-Telegram client merge."""
+
+        client_profile = self.get_object(request, object_id)
+        if client_profile is None:
+            raise Http404(_("Client not found."))
+        if not self.has_change_permission(request, client_profile):
+            raise PermissionDenied
+        other = next(
+            (
+                candidate
+                for candidate in client_merge_suggestions(client_profile)
+                if candidate.id == other_id
+            ),
+            None,
+        )
+        if other is None:
+            raise Http404(_("No matching client to merge."))
+        if client_profile.telegram_identity_id is not None:
+            telegram_profile, manual_profile = client_profile, other
+        else:
+            telegram_profile, manual_profile = other, client_profile
+        telegram_url = reverse("admin:clients_clientprofile_change", args=[telegram_profile.id])
+
+        if request.method == "POST":
+            try:
+                result = merge_manual_client_into_telegram_client(
+                    actor=request.user,
+                    manual_profile=manual_profile,
+                    telegram_profile=telegram_profile,
+                )
+            except ValidationError as exc:
+                for error_message in exc.messages:
+                    self.message_user(request, error_message, level=messages.ERROR)
+            else:
+                self.message_user(
+                    request,
+                    _(
+                        "Clients merged. Moved %(appointments)s appointment(s) and "
+                        "%(penalties)s penalty(ies) to the Telegram client."
+                    )
+                    % {
+                        "appointments": result.appointment_count,
+                        "penalties": result.penalty_count,
+                    },
+                )
+                return HttpResponseRedirect(telegram_url)
+
+        manual_summary = client_operational_summary(client_profile=manual_profile)
+        context = {
+            **self.admin_site.each_context(request),
+            "title": _("Merge clients"),
+            "opts": self.model._meta,
+            "client_profile": client_profile,
+            "manual_profile": manual_profile,
+            "telegram_profile": telegram_profile,
+            "manual_summary": manual_summary,
+            "change_url": reverse(
+                "admin:clients_clientprofile_change",
+                args=[client_profile.id],
+            ),
+        }
+        return TemplateResponse(
+            request,
+            "admin/clients/clientprofile/merge_form.html",
+            context,
         )
 
     def penalty_action_view(self, request, object_id, penalty_id):

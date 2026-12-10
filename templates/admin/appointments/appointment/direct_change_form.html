@@ -1,0 +1,97 @@
+{% extends "admin/base_site.html" %}
+{% load admin_urls i18n static tz %}
+
+{% block extrahead %}{{ block.super }}
+  <script src="{% url 'admin:jsi18n' %}"></script>
+  {{ media }}
+{% endblock %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">
+  {% include "admin/appointments/includes/service_lines_style.html" %}
+  <style>
+    .direct-change-warning {
+      background: var(--message-warning-bg, #ffc);
+      color: var(--body-fg);
+      margin: 0 0 16px;
+      padding: 12px 16px;
+    }
+    .direct-change-form .form-row textarea {
+      box-sizing: border-box;
+      max-width: 640px;
+      width: 100%;
+    }
+  </style>
+{% endblock %}
+
+{% block coltype %}colM{% endblock %}
+{% block bodyclass %}{{ block.super }} app-{{ opts.app_label }} model-{{ opts.model_name }} change-form{% endblock %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+    &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+    &rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+    &rsaquo; <a href="{{ change_url }}">{{ appointment }}</a>
+    &rsaquo; {% translate "Change appointment directly" %}
+  </div>
+{% endblock %}
+
+{% block content %}
+  <div id="content-main" class="direct-change-form service-lines-form">
+    <p class="direct-change-warning">
+      {% if client_has_telegram %}
+        {% translate "The bot cannot reach this client, so they cannot confirm the change and will not be notified. The change is saved at once and recorded in the activity log." %}
+      {% else %}
+        {% translate "This client has no Telegram connection, so they cannot confirm the change and will not be notified. The change is saved at once and recorded in the activity log." %}
+      {% endif %}
+    </p>
+    {% timezone appointment.partner.timezone %}
+      <p>
+        {% blocktranslate with client=appointment.client_profile.display_name start=appointment.start_at|date:"SHORT_DATETIME_FORMAT" status=appointment.get_status_display %}{{ client }}, now {{ start }} ({{ status }}).{% endblocktranslate %}
+      </p>
+    {% endtimezone %}
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <p class="errornote">{% translate "Please correct the errors below." %}</p>
+        {{ form.non_field_errors }}
+      {% endif %}
+
+      <fieldset class="module aligned">
+        <h2>{% translate "Time" %}</h2>
+        <div class="form-row{% if form.start_at.errors %} errors{% endif %}">
+          {{ form.start_at.errors }}
+          <div class="flex-container">{{ form.start_at.label_tag }} {{ form.start_at }}</div>
+          <div class="help">{{ form.start_at.help_text }}</div>
+        </div>
+        <div class="help">
+          {% translate "The end time follows from the service durations. The time may be outside availability, but a confirmed appointment cannot overlap another confirmed appointment." %}
+        </div>
+      </fieldset>
+
+      {% include "admin/appointments/includes/service_lines.html" %}
+
+      <fieldset class="module aligned">
+        <h2>{% translate "Comment and reason" %}</h2>
+        {% for field in form %}
+          {% if field.name == "client_comment" or field.name == "reason" %}
+            <div class="form-row{% if field.errors %} errors{% endif %}">
+              {{ field.errors }}
+              {{ field.label_tag }}
+              {{ field }}
+              {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </fieldset>
+
+      <div class="submit-row">
+        <input type="submit" value="{% translate 'Save change' %}" class="default">
+        <a href="{{ change_url }}">{% translate "Cancel" %}</a>
+      </div>
+    </form>
+  </div>
+  {% include "admin/appointments/includes/service_lines_script.html" %}
+{% endblock %}
