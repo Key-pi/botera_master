@@ -5306,3 +5306,9 @@ msgstr "Запись восстановлена мастером"
 
 msgid "Appointment status corrected to cancelled by client"
 msgstr "Статус записи исправлен на «отменено клиентом»"
+
+msgid "This partner is suspended by the platform. You can view data, but changes are disabled until the suspension is lifted."
+msgstr "Этот партнёр приостановлен платформой. Данные можно просматривать, но изменения отключены, пока приостановку не снимут."
+
+msgid "This partner is suspended. Changes are disabled until the platform restores it."
+msgstr "Партнёр приостановлен. Изменения отключены, пока платформа его не восстановит."

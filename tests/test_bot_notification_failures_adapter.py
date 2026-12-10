@@ -27,6 +27,7 @@ from apps.clients.services import (
 from apps.messaging.models import ConversationMessage
 from apps.notifications.models import ScheduledNotification
 from apps.notifications.services import DeliveryResult
+from apps.partners.models import Partner
 from apps.partners.services import create_partner_with_owner
 from apps.schedule.selectors import default_booking_resource_for_partner
 
@@ -78,6 +79,10 @@ def failed_reminder_context():
         start_at=timezone.now() + timedelta(days=2),
         service_items=[AppointmentServiceItemInput(service=service)],
     )
+    # A master can press Telegram buttons only while partner and bot are active.
+    Partner.objects.filter(id=created.partner.id).update(status=Partner.Status.ACTIVE)
+    BotInstance.objects.create(partner=created.partner, status=BotInstance.Status.ACTIVE)
+    created.partner.refresh_from_db()
     source = ScheduledNotification.objects.create(
         partner=created.partner,
         appointment=appointment,
@@ -111,7 +116,6 @@ def test_failed_reminder_delivery_is_safe_and_actionable(
     settings.BOT_TOKEN_ENCRYPTION_KEYS = {"main": key}
     settings.BOT_TOKEN_CURRENT_KEY_ID = "main"
     settings.TOKEN_FINGERPRINT_KEY = "fingerprint-secret"
-    BotInstance.objects.create(partner=context["partner"])
     set_bot_token(
         actor=context["owner"],
         partner=context["partner"],

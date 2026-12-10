@@ -89,6 +89,7 @@ Meaning:
 - `active` means the bot should be running normally.
 - `paused` means the bot was voluntarily/manually stopped.
 - `suspended` means the platform stopped the bot because of payment, administrative, or policy reasons.
+- Outbound delivery through the bot (reminders, notifications, broadcasts, messages) runs only while both the bot and its partner are `active`; in every other state queued work is held and resumes when both are active again.
 - `error` means the bot cannot run because of invalid token, Telegram error, or another runtime/configuration problem.
 
 Runtime eligibility:

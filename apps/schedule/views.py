@@ -15,6 +15,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 
+from apps.accounts.selectors import partner_is_read_only_for_user
 from apps.appointments.models import Appointment
 from apps.appointments.selectors import appointment_for_booking_resource_by_id
 from apps.appointments.services import available_appointment_status_targets
@@ -84,6 +85,8 @@ def calendar(request):
         else None
     )
 
+    if _refuses_read_only_post(request=request, partner=selected_partner):
+        return HttpResponseRedirect(request.get_full_path())
     form_action = request.POST.get("form_action", "") if request.method == "POST" else ""
     quick_create_submission = form_action == "quick_create"
     quick_create_open = quick_create_submission or request.GET.get("create") == "1"
@@ -213,6 +216,8 @@ def conflict_list(request):
     kept_conflicts = tuple(conflict for conflict in all_conflicts if conflict.is_acknowledged)
     conflict_mode = _selected_conflict_mode(request=request)
     conflicts = kept_conflicts if conflict_mode == CONFLICT_MODE_KEPT_AS_IS else active_conflicts
+    if _refuses_read_only_post(request=request, partner=selected_partner):
+        return HttpResponseRedirect(request.get_full_path())
     action_form = ScheduleConflictActionForm(
         request.POST if request.method == "POST" else None,
         conflicts=all_conflicts,
@@ -592,6 +597,20 @@ def _selected_calendar_date(*, request, partner) -> date:
     if selected_day < date.min + timedelta(days=31) or selected_day > date.max - timedelta(days=31):
         raise Http404(_("Calendar date not found."))
     return selected_day
+
+
+def _refuses_read_only_post(*, request, partner) -> bool:
+    """Reject writes from owners of a platform-suspended partner with a clear message."""
+
+    if request.method != "POST" or partner is None:
+        return False
+    if not partner_is_read_only_for_user(request.user, partner):
+        return False
+    messages.error(
+        request,
+        _("This partner is suspended. Changes are disabled until the platform restores it."),
+    )
+    return True
 
 
 def _selected_quick_create_day(*, request, fallback: date) -> date:

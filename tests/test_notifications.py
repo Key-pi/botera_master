@@ -20,6 +20,7 @@ from apps.appointments.services import (
     transition_appointment_status,
 )
 from apps.audit.models import AuditEvent
+from apps.bot.models import BotInstance
 from apps.catalog.services import create_service, create_service_category
 from apps.clients.services import (
     create_manual_client_profile,
@@ -45,6 +46,7 @@ from apps.notifications.services import (
     schedule_failed_delivery_to_master,
     schedule_reminders_for_confirmed_appointment,
 )
+from apps.partners.models import Partner
 from apps.partners.services import create_partner_with_owner
 from apps.schedule.selectors import (
     default_booking_resource_for_partner,
@@ -109,6 +111,17 @@ def future_start():
 
 def _service_input(service):
     return AppointmentServiceItemInput(service=service)
+
+
+def _enable_partner_delivery(partner):
+    """Make the partner and its bot active; delivery is held otherwise."""
+
+    Partner.objects.filter(id=partner.id).update(status=Partner.Status.ACTIVE)
+    BotInstance.objects.update_or_create(
+        partner=partner,
+        defaults={"status": BotInstance.Status.ACTIVE},
+    )
+    partner.refresh_from_db()
 
 
 @pytest.mark.django_db
@@ -706,6 +719,7 @@ def test_successful_manual_retry_makes_queued_failure_marker_stale(
     future_start,
 ):
     context = notification_context
+    _enable_partner_delivery(context["partner"])
     PartnerNotificationSettings.objects.filter(partner=context["partner"]).update(
         quiet_hours_enabled=False,
     )

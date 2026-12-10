@@ -11,6 +11,7 @@ from django.utils.translation import ngettext
 from apps.accounts.selectors import partner_ids_for_user
 from apps.audit.models import AuditEvent, PlatformDiagnostic, WorkerHeartbeat
 from apps.audit.services import evaluate_worker_heartbeat
+from apps.bot.selectors import deliverable_partner_filter
 from apps.broadcasts.models import BroadcastCampaign
 from apps.notifications.models import ScheduledNotification
 
@@ -240,10 +241,15 @@ def _runtime_component_check(
 
 
 def _notification_lag_check(*, now) -> PlatformHealthCheck:
-    due = ScheduledNotification.objects.filter(
-        status=ScheduledNotification.Status.QUEUED,
-        due_at__lte=now,
-    ).aggregate(total=Count("id"), oldest_due_at=Min("due_at"))
+    # Work held for a paused/suspended partner bot is waiting on purpose, not lagging.
+    due = (
+        ScheduledNotification.objects.filter(
+            status=ScheduledNotification.Status.QUEUED,
+            due_at__lte=now,
+        )
+        .filter(deliverable_partner_filter())
+        .aggregate(total=Count("id"), oldest_due_at=Min("due_at"))
+    )
     total = due["total"] or 0
     oldest_due_at = due["oldest_due_at"]
     if not total or oldest_due_at is None:
@@ -281,6 +287,7 @@ def _broadcast_progress_check(
         BroadcastCampaign.objects.filter(
             status__in=[BroadcastCampaign.Status.QUEUED, BroadcastCampaign.Status.SENDING],
         )
+        .filter(deliverable_partner_filter())
         .select_related("partner")
         .order_by("updated_at", "created_at")
     )

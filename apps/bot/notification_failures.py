@@ -80,6 +80,11 @@ def retry_failed_client_reminder_reply(
         return BotFailedDeliveryReply(
             text=_render(partner=partner, key="reminder.manual_retry_sent")
         )
+    if retried.status == ScheduledNotification.Status.QUEUED:
+        # Delivery is held while the partner or bot is not active.
+        return BotFailedDeliveryReply(
+            text=_render(partner=partner, key="reminder.manual_retry_queued")
+        )
     if retried.status in {
         ScheduledNotification.Status.SKIPPED,
         ScheduledNotification.Status.STALE,

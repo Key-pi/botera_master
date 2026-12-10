@@ -95,6 +95,25 @@ def partner_with_bot_username():
     return created
 
 
+def _set_deliverable_bot_token(created):
+    """Store the test token and make partner + bot active so workers may deliver.
+
+    Outbound delivery is held while the partner or bot is not active, and saving
+    a new token pauses the bot until it is launched again.
+    """
+
+    bot_instance = set_bot_token(
+        actor=created.owner,
+        partner=created.partner,
+        raw_token=VALID_TOKEN,
+    )
+    Partner.objects.filter(id=created.partner.id).update(status=Partner.Status.ACTIVE)
+    BotInstance.objects.filter(id=bot_instance.id).update(status=BotInstance.Status.ACTIVE)
+    created.partner.refresh_from_db()
+    bot_instance.refresh_from_db()
+    return bot_instance
+
+
 @pytest.mark.django_db
 def test_master_contact_link_is_short_signed_and_does_not_store_raw_payload(
     partner_with_bot_username,
@@ -463,11 +482,7 @@ def test_broadcast_task_dispatches_through_telegram_adapter(
     monkeypatch,
 ):
     created = partner_with_bot_username
-    bot_instance = set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    bot_instance = _set_deliverable_bot_token(created)
     bot_instance.telegram_username = "PilotMasterBot"
     bot_instance.save(update_fields=["telegram_username"])
     identity = upsert_telegram_identity(telegram_user_id=555005, username="client")
@@ -515,11 +530,7 @@ def test_manual_appointment_notice_dispatches_to_linked_client(
     monkeypatch,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -580,11 +591,7 @@ def test_booking_request_dispatches_actionable_notice_to_primary_master(
     django_capture_on_commit_callbacks,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -692,11 +699,7 @@ def test_booking_request_resolution_dispatches_to_client(
     expected_text,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -767,11 +770,7 @@ def test_auto_confirmed_client_booking_dispatches_to_primary_master(
     django_capture_on_commit_callbacks,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -871,11 +870,7 @@ def test_master_final_status_dispatches_to_client(
     expected_text,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -946,11 +941,7 @@ def test_penalty_lifecycle_dispatches_localized_client_notifications(
     django_capture_on_commit_callbacks,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -1043,11 +1034,7 @@ def test_client_cancellation_notice_dispatches_to_primary_master(
     django_capture_on_commit_callbacks,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -1133,11 +1120,7 @@ def test_appointment_proposal_notice_dispatches_with_client_action(
     django_capture_on_commit_callbacks,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -1220,11 +1203,7 @@ def test_client_reschedule_request_and_acceptance_dispatch_to_each_side(
     django_capture_on_commit_callbacks,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -1324,11 +1303,7 @@ def test_schedule_conflict_reschedule_request_dispatches_client_actions(
     monkeypatch,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -1456,11 +1431,7 @@ def test_conversation_task_delivers_client_message_to_primary_master_contact(
     monkeypatch,
 ):
     created = partner_with_bot_username
-    bot_instance = set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    bot_instance = _set_deliverable_bot_token(created)
     bot_instance.telegram_username = "PilotMasterBot"
     bot_instance.save(update_fields=["telegram_username"])
     master_identity = upsert_telegram_identity(
@@ -1527,11 +1498,7 @@ def test_conversation_task_delivers_master_reply_to_linked_client(
     monkeypatch,
 ):
     created = partner_with_bot_username
-    bot_instance = set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    bot_instance = _set_deliverable_bot_token(created)
     bot_instance.telegram_username = "PilotMasterBot"
     bot_instance.save(update_fields=["telegram_username"])
     client_identity = upsert_telegram_identity(
@@ -1576,7 +1543,7 @@ def test_restored_appointment_notice_dispatches_with_client_message(
     django_capture_on_commit_callbacks,
 ):
     created = partner_with_bot_username
-    set_bot_token(actor=created.owner, partner=created.partner, raw_token=VALID_TOKEN)
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )

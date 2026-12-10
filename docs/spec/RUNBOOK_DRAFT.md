@@ -347,6 +347,15 @@ fingerprinting, tenant access, and duplicate-token checks still apply.
 Use **Pause selected bots** for a voluntary stop. A platform-suspended bot
 cannot be resumed by a partner owner.
 
+While a bot is `paused`, `suspended`, or `error`, or its partner is suspended
+or archived, the workers hold that partner's queued reminders, notifications,
+broadcast recipients, and conversation messages: nothing is sent and nothing is
+dropped. After partner and bot are `active` again the queue drains; reminders
+for appointments that already started and morning digests more than 12 hours
+late are skipped. Held work is excluded from the notification-lag and
+broadcast-progress health checks. Owners of a suspended partner see a
+read-only admin with a suspension banner.
+
 ## Partner Schedule Setup In Admin
 
 The pilot admin exposes schedule writes only through schedule-domain services.

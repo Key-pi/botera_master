@@ -120,6 +120,7 @@ Superuser can:
 - Admin UX should expose one main `Bot` section with tabs: Instance, Settings, Content, Notifications, Booking, and Penalties.
 - Partner may enter or replace their own bot token.
 - Partner can switch their own bot between `active` and `paused`.
+- Outbound Telegram delivery (reminders, service notifications, morning digests, broadcasts, and client-master messages) runs only while both the partner and its bot are `active`. While the bot is `paused`, `suspended`, or in `error`, or the partner is suspended or archived, queued work stays queued and is sent after both are active again. Work that became obsolete meanwhile is skipped by the normal rules (for example a reminder for an appointment that already started, or a morning digest more than 12 hours late).
 - `suspended` is superuser-only and cannot be set or cleared by the partner.
 - After saving, the full token must not be shown back to the partner.
 - The UI should show safe bot connection status, such as `active`, `paused`, `suspended`, or `error`.
@@ -172,6 +173,7 @@ Superuser can:
 - Partner-owned records should be scoped by partner as a foundational rule, conceptually similar to TableOS partner-bound data patterns.
 - Partner-scoped admin must filter data by partner and must prevent creating/changing/deleting records under another partner.
 - Suspended partners may access admin only for limited purposes such as viewing data, payment/recovery, or fixing the suspension reason. New client-facing bot actions should be unavailable while suspended.
+- While a partner is suspended, its owner's admin is view-only: model add/change/delete permissions, the partner web surfaces (calendar, conflicts, Bot workspace), and owner services refuse changes with a business-friendly message. A superuser can still change the partner's data.
 - MVP partner admin main navigation should include Dashboard, Calendar, Appointments, Clients, Catalog, Broadcasts, Finance, Bot, and Activity Log.
 - Partner admin default landing screen should be an operational dashboard, not a marketing-style or analytics-heavy page.
 - Dashboard should prioritize today's and tomorrow's calendar/appointments, pending `requested` appointments, failed reminders/notifications, active conflicts or problems, and compact basic stats/revenue.

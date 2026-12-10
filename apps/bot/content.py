@@ -930,6 +930,13 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         editable=False,
     ),
     _definition(
+        "reminder.manual_retry_queued",
+        uk="Нагадування поставлено в чергу. Його буде надіслано, щойно бот знову працюватиме.",
+        ru="Напоминание поставлено в очередь. Оно будет отправлено, как только бот снова заработает.",
+        en="The reminder is queued. It will be sent as soon as the bot is running again.",
+        editable=False,
+    ),
+    _definition(
         "reminder.failed_client_summary",
         uk="Клієнт: {client_name}\nТелефон: {client_phone}\nВізитів: {visit_count}\nМайбутніх записів: {future_count}\nАктивних штрафів: {penalty_count}\nTelegram: {telegram_status}",
         ru="Клиент: {client_name}\nТелефон: {client_phone}\nВизитов: {visit_count}\nБудущих записей: {future_count}\nАктивных штрафов: {penalty_count}\nTelegram: {telegram_status}",

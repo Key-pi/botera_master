@@ -13,6 +13,7 @@ from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
+from apps.accounts.selectors import partner_is_read_only_for_user
 from apps.bot.content import (
     SYSTEM_TEMPLATE_DEFINITION_BY_KEY,
     SYSTEM_TEMPLATE_DEFINITIONS,
@@ -98,6 +99,9 @@ from apps.schedule.services import update_schedule_settings
 from core.money import Money
 
 BOT_WORKSPACE_DEFAULT_TAB = "instance"
+SUSPENDED_PARTNER_READ_ONLY_MESSAGE = _(
+    "This partner is suspended. Changes are disabled until the platform restores it."
+)
 BOT_WORKSPACE_TAB_LABELS = {
     "instance": _("Instance"),
     "settings": _("Settings"),
@@ -264,6 +268,9 @@ def workspace(request):
     if request.method == "POST":
         if selected_partner is None:
             raise Http404(_("Partner not found."))
+        if partner_is_read_only_for_user(request.user, selected_partner):
+            messages.error(request, SUSPENDED_PARTNER_READ_ONLY_MESSAGE)
+            return HttpResponseRedirect(request.get_full_path())
         action = request.POST.get("action", "").strip()
         if selected_tab == "instance":
             if action == "replace_token":

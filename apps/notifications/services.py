@@ -15,6 +15,7 @@ from django.utils import timezone
 from apps.accounts.services import ensure_partner_access
 from apps.appointments.models import Appointment, AppointmentProposal
 from apps.audit.services import record_audit_event
+from apps.bot.selectors import partner_delivery_allowed
 from apps.clients.services import mark_client_unreachable
 from apps.finance.models import Penalty
 from apps.notifications.models import (
@@ -76,6 +77,9 @@ CLIENT_TARGET_NOTIFICATION_TYPES = frozenset(
         ScheduledNotification.Type.CLIENT_APPOINTMENT_PROPOSAL_EXPIRED,
     }
 )
+# A morning digest that could not go out within this delay (for example while the
+# partner bot was paused) is skipped instead of arriving on a later day.
+MORNING_DIGEST_MAX_DELAY = timedelta(hours=12)
 # Statuses an appointment change gives to pending reminders. A reminder in one of
 # them never reached Telegram, so it may be queued again for the same time.
 REVIVABLE_REMINDER_STATUSES = (
@@ -1181,7 +1185,7 @@ def retry_failed_notification(
         locked.due_at = current_time
         locked.save(update_fields=["status", "due_at", "updated_at"])
 
-    if deliver is not None:
+    if deliver is not None and partner_delivery_allowed(locked.partner):
         dispatch_notification(notification=locked, deliver=deliver, now=current_time)
         locked.refresh_from_db()
         if (
@@ -1597,6 +1601,9 @@ def _obsolete_status_for_notification(
     appointment = notification.appointment
     proposal = notification.appointment_proposal
     if notification.type == ScheduledNotification.Type.MASTER_MORNING_DIGEST:
+        # A digest held while the bot was stopped is useless on a later day.
+        if now - notification.due_at > MORNING_DIGEST_MAX_DELAY:
+            return ScheduledNotification.Status.SKIPPED
         return None
     if notification.type == ScheduledNotification.Type.CLIENT_SCHEDULE_CONFLICT_RESCHEDULE_REQUEST:
         if appointment is None or appointment.status != Appointment.Status.CONFIRMED:

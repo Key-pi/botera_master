@@ -1,9 +1,34 @@
 from __future__ import annotations
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 
 from apps.bot.models import BotInstance, PartnerTelegramContact, PartnerTemplateOverride
 from apps.partners.models import Partner
+
+
+def deliverable_partner_filter(prefix: str = "partner") -> Q:
+    """Filter delivery records to partners whose bot may send messages now.
+
+    Outbound Telegram delivery (reminders, notifications, broadcasts, and
+    conversation messages) runs only for an active partner with an active bot.
+    While the partner is suspended/archived or the bot is paused, suspended, or
+    in error, queued records stay queued and are sent after the partner and bot
+    are active again; stale work is then skipped by the normal obsolete checks.
+    """
+
+    lookup = f"{prefix}__" if prefix else ""
+    return Q(
+        **{
+            f"{lookup}status": Partner.Status.ACTIVE,
+            f"{lookup}bot_instance__status": BotInstance.Status.ACTIVE,
+        }
+    )
+
+
+def partner_delivery_allowed(partner: Partner) -> bool:
+    """Return whether outbound Telegram delivery may run for this partner now."""
+
+    return Partner.objects.filter(id=partner.id).filter(deliverable_partner_filter("")).exists()
 
 
 def active_polling_bot_instances() -> QuerySet[BotInstance]:
