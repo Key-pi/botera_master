@@ -61,6 +61,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "core.context_processors.partner_access",
             ]
         },
     }
@@ -69,6 +70,7 @@ TEMPLATES = [
 DATABASES = {"default": database_config()}
 
 AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = ["apps.accounts.backends.PartnerOwnerModelBackend"]
 
 LANGUAGE_CODE = "uk"
 LANGUAGES = [

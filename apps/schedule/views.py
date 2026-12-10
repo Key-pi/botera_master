@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -15,7 +15,10 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 
+from apps.accounts.selectors import partner_is_read_only_for_user
+from apps.appointments.direct_changes import appointment_allows_direct_change
 from apps.appointments.models import Appointment
+from apps.appointments.proposals import appointment_allows_change_proposal
 from apps.appointments.selectors import appointment_for_booking_resource_by_id
 from apps.appointments.services import available_appointment_status_targets
 from apps.partners.selectors import visible_partners_for_user
@@ -84,6 +87,8 @@ def calendar(request):
         else None
     )
 
+    if _refuses_read_only_post(request=request, partner=selected_partner):
+        return HttpResponseRedirect(request.get_full_path())
     form_action = request.POST.get("form_action", "") if request.method == "POST" else ""
     quick_create_submission = form_action == "quick_create"
     quick_create_open = quick_create_submission or request.GET.get("create") == "1"
@@ -93,8 +98,9 @@ def calendar(request):
             request.POST if quick_create_submission else None,
             partner=selected_partner,
             initial={
-                "item_type": CalendarQuickCreateForm.AVAILABILITY,
+                "item_type": _selected_quick_create_type(request),
                 "day": _selected_quick_create_day(request=request, fallback=selected_date),
+                **_selected_quick_create_times(request),
             },
         )
         if quick_create_submission and quick_create_form.is_valid():
@@ -213,6 +219,8 @@ def conflict_list(request):
     kept_conflicts = tuple(conflict for conflict in all_conflicts if conflict.is_acknowledged)
     conflict_mode = _selected_conflict_mode(request=request)
     conflicts = kept_conflicts if conflict_mode == CONFLICT_MODE_KEPT_AS_IS else active_conflicts
+    if _refuses_read_only_post(request=request, partner=selected_partner):
+        return HttpResponseRedirect(request.get_full_path())
     action_form = ScheduleConflictActionForm(
         request.POST if request.method == "POST" else None,
         conflicts=all_conflicts,
@@ -545,6 +553,21 @@ def _calendar_appointment_actions(*, request, appointment):
             else None
         ),
         "status_url": status_url,
+        "private_note_url": (
+            reverse("admin:appointments_appointment_private_note", args=[appointment.id])
+            if can_change_appointment
+            else None
+        ),
+        "propose_change_url": (
+            reverse("admin:appointments_appointment_propose_change", args=[appointment.id])
+            if can_change_appointment and appointment_allows_change_proposal(appointment)
+            else None
+        ),
+        "direct_change_url": (
+            reverse("admin:appointments_appointment_direct_change", args=[appointment.id])
+            if can_change_appointment and appointment_allows_direct_change(appointment)
+            else None
+        ),
         "confirm_url": status_target_url(Appointment.Status.CONFIRMED),
         "cancel_url": status_target_url(Appointment.Status.CANCELLED_BY_MASTER),
         "complete_url": status_target_url(Appointment.Status.COMPLETED),
@@ -592,6 +615,45 @@ def _selected_calendar_date(*, request, partner) -> date:
     if selected_day < date.min + timedelta(days=31) or selected_day > date.max - timedelta(days=31):
         raise Http404(_("Calendar date not found."))
     return selected_day
+
+
+def _refuses_read_only_post(*, request, partner) -> bool:
+    """Reject writes from owners of a platform-suspended partner with a clear message."""
+
+    if request.method != "POST" or partner is None:
+        return False
+    if not partner_is_read_only_for_user(request.user, partner):
+        return False
+    messages.error(
+        request,
+        _("This partner is suspended. Changes are disabled until the platform restores it."),
+    )
+    return True
+
+
+def _selected_quick_create_type(request) -> str:
+    """Item type preselected by a calendar range selection (`?type=`)."""
+
+    requested = request.GET.get("type", "").strip()
+    allowed = {
+        CalendarQuickCreateForm.AVAILABILITY,
+        CalendarQuickCreateForm.BLOCKED,
+        CalendarQuickCreateForm.APPOINTMENT,
+    }
+    return requested if requested in allowed else CalendarQuickCreateForm.AVAILABILITY
+
+
+def _selected_quick_create_times(request) -> dict:
+    """Start/end prefilled from a mouse/touch range selection (`?start=HH:MM&end=HH:MM`)."""
+
+    initial = {}
+    for field, param in (("start_time", "start"), ("end_time", "end")):
+        raw = request.GET.get(param, "").strip()
+        try:
+            initial[field] = datetime.strptime(raw, "%H:%M").time()
+        except ValueError:
+            continue
+    return initial
 
 
 def _selected_quick_create_day(*, request, fallback: date) -> date:

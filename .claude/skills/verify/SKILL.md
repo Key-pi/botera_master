@@ -27,8 +27,9 @@ PostgreSQL в Docker. Остальные аргументы передать в 
 3. `DJANGO_SETTINGS_MODULE=core.settings.test .venv/Scripts/python manage.py makemigrations --check --dry-run`
 4. `.venv/Scripts/python -m pytest -q -p no:cacheprovider <args>`
 
-На Windows-хосте ожидаемы падения из `CLAUDE.md` > Окружение и проверки: 9 тестов скриптов
-(WinError 193) и 4 теста i18n, если `.mo` ещё не скомпилированы. В отчёте отделить их от новых
+На Windows-хосте ожидаемы падения из `CLAUDE.md` > Окружение и проверки: тесты скриптов
+(WinError 193). Каталоги `.mo` тестовая сессия компилирует сама, поэтому падений i18n быть не
+должно. В отчёте отделить их от новых
 падений и не выдавать известные падения за регрессию, а новые — за известные.
 
 ## PostgreSQL (Docker)

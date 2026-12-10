@@ -391,3 +391,186 @@ def test_runner_marks_only_the_rejected_bot_as_error_and_keeps_other_bots(
     assert diagnostic.target_id == str(rejected.id)
     assert diagnostic.severity == PlatformDiagnostic.Severity.ERROR
     assert "ABCDEFGHIJKLMNOPQRSTUVWXYZ" not in str(diagnostic.metadata)
+
+
+def _two_runtime_bots(superuser_name: str):
+    superuser = User.objects.create_superuser(username=superuser_name, password="secret")
+    bot_instances = []
+    for index, raw_token in enumerate((VALID_TOKEN, SECOND_VALID_TOKEN)):
+        created = create_partner_with_owner(
+            actor=superuser,
+            partner_name=f"{superuser_name} Partner {index}",
+            owner_username=f"{superuser_name}-owner-{index}",
+            owner_password="secret",
+        )
+        Partner.objects.filter(id=created.partner.id).update(status=Partner.Status.ACTIVE)
+        bot_instance = set_bot_token(
+            actor=created.owner,
+            partner=created.partner,
+            raw_token=raw_token,
+        )
+        BotInstance.objects.filter(id=bot_instance.id).update(status=BotInstance.Status.ACTIVE)
+        bot_instances.append(bot_instance)
+    configs = load_runtime_bot_configs(
+        completed_setup_steps_by_partner={
+            bot_instance.partner_id: FUTURE_SETUP_STEPS for bot_instance in bot_instances
+        }
+    ).configs
+    return bot_instances, configs
+
+
+def _patch_runner_for_tests(monkeypatch, runner):
+    import asyncio
+
+    async def no_heartbeat():
+        await asyncio.Event().wait()
+
+    def same_thread_sync_to_async(func, **_kwargs):
+        async def call(*args, **kwargs):
+            return func(*args, **kwargs)
+
+        return call
+
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    monkeypatch.setattr(runner, "_record_bot_runner_heartbeat_loop", no_heartbeat)
+    monkeypatch.setattr(runner, "sync_to_async", same_thread_sync_to_async)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_runner_retries_a_bot_after_a_network_failure_without_stopping_others(
+    monkeypatch,
+    bot_token_settings,
+):
+    import asyncio
+
+    from aiogram import Dispatcher
+
+    from apps.audit.models import PlatformDiagnostic
+    from apps.bot import runner
+
+    bot_instances, configs = _two_runtime_bots("retry-root")
+    attempts = {VALID_TOKEN: 0, SECOND_VALID_TOKEN: 0}
+
+    async def flaky_start_polling(self, bot, **_kwargs):
+        attempts[bot.token] += 1
+        if bot.token == VALID_TOKEN and attempts[bot.token] < 3:
+            raise ConnectionError("network unreachable")
+
+    async def no_watchdog(**_kwargs):
+        await asyncio.Event().wait()
+
+    async def instant_sleep(_seconds):
+        return None
+
+    _patch_runner_for_tests(monkeypatch, runner)
+    monkeypatch.setattr(Dispatcher, "start_polling", flaky_start_polling)
+    monkeypatch.setattr(runner, "_token_watchdog", no_watchdog)
+    monkeypatch.setattr(runner.asyncio, "sleep", instant_sleep)
+
+    asyncio.run(runner.run_polling(configs))
+
+    flaky, healthy = bot_instances
+    flaky.refresh_from_db()
+    healthy.refresh_from_db()
+    assert attempts == {VALID_TOKEN: 3, SECOND_VALID_TOKEN: 1}
+    assert flaky.status == BotInstance.Status.ACTIVE
+    assert healthy.status == BotInstance.Status.ACTIVE
+    failure = PlatformDiagnostic.objects.get(code="bot_runner.polling_failed")
+    assert failure.partner_id == flaky.partner_id
+    assert failure.metadata["occurrences"] == 2
+    assert failure.metadata["error_class"] == "ConnectionError"
+    assert "network unreachable" not in str(failure.metadata)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_token_watchdog_stops_a_bot_whose_token_is_revoked_while_polling(
+    monkeypatch,
+    bot_token_settings,
+):
+    import asyncio
+
+    from aiogram import Bot, Dispatcher
+    from aiogram.exceptions import TelegramUnauthorizedError
+
+    from apps.audit.models import PlatformDiagnostic
+    from apps.bot import runner
+
+    bot_instances, configs = _two_runtime_bots("watchdog-root")
+    stop_events = {}
+
+    async def waiting_start_polling(self, bot, **_kwargs):
+        stop_events[id(self)] = asyncio.Event()
+        if bot.token == SECOND_VALID_TOKEN:
+            return
+        await stop_events[id(self)].wait()
+
+    async def fake_stop_polling(self):
+        stop_events[id(self)].set()
+
+    async def revoked_get_me(self, **_kwargs):
+        raise TelegramUnauthorizedError(method=None, message="Unauthorized")
+
+    _patch_runner_for_tests(monkeypatch, runner)
+    monkeypatch.setattr(Dispatcher, "start_polling", waiting_start_polling)
+    monkeypatch.setattr(Dispatcher, "stop_polling", fake_stop_polling)
+    monkeypatch.setattr(Bot, "get_me", revoked_get_me)
+    monkeypatch.setattr(runner, "TOKEN_WATCHDOG_INTERVAL_SECONDS", 0)
+
+    asyncio.run(runner.run_polling(configs))
+
+    revoked, healthy = bot_instances
+    revoked.refresh_from_db()
+    healthy.refresh_from_db()
+    assert revoked.status == BotInstance.Status.ERROR
+    assert revoked.last_error_code == "telegram_unauthorized"
+    assert healthy.status == BotInstance.Status.ACTIVE
+    diagnostic = PlatformDiagnostic.objects.get(code="bot_runner.token_validation_failed")
+    assert diagnostic.metadata["while_running"] is True
+    assert diagnostic.target_id == str(revoked.id)
+
+
+@pytest.mark.django_db
+def test_polling_start_and_update_activity_timestamps_are_recorded(bot_token_settings):
+    import asyncio
+
+    from apps.bot import middleware, runner
+
+    superuser = User.objects.create_superuser(username="activity-root", password="secret")
+    created = create_partner_with_owner(
+        actor=superuser,
+        partner_name="Activity Partner",
+        owner_username="activity-owner",
+        owner_password="secret",
+    )
+    bot_instance = set_bot_token(
+        actor=created.owner,
+        partner=created.partner,
+        raw_token=VALID_TOKEN,
+    )
+    runner._record_polling_started(bot_instance)
+    middleware._record_bot_activity(bot_instance.id)
+
+    bot_instance.refresh_from_db()
+    assert bot_instance.last_started_at is not None
+    assert bot_instance.last_activity_at is not None
+
+    writes = []
+    activity = middleware.BotActivityMiddleware(bot_instance_id=bot_instance.id)
+
+    async def handler(_event, _data):
+        return "handled"
+
+    async def run_two_updates():
+        original = middleware._record_bot_activity
+        middleware._record_bot_activity = lambda bot_id: writes.append(bot_id)
+        try:
+            first = await activity(handler, object(), {})
+            second = await activity(handler, object(), {})
+        finally:
+            middleware._record_bot_activity = original
+        return first, second
+
+    results = asyncio.run(run_two_updates())
+
+    assert results == ("handled", "handled")
+    assert writes == [bot_instance.id]

@@ -192,6 +192,27 @@ def validate_schedule_settings_input(
     _validate_require_phone_for_booking(require_phone_for_booking)
 
 
+def stored_schedule_settings_problems(*, partner: Partner) -> tuple[str, ...]:
+    """Return areas whose stored booking values fail today's validation (read-only)."""
+
+    settings = PartnerScheduleSettings.objects.filter(partner=partner).first()
+    if settings is None:
+        return ()
+    try:
+        # An empty confirmation mode is the "not chosen yet" setup state, which the
+        # setup guide reports; it is not an invalid stored value.
+        if settings.confirmation_mode:
+            validate_confirmation_mode(settings.confirmation_mode)
+        _validate_slot_step(settings.slot_step_minutes)
+        _validate_booking_horizon(settings.booking_horizon_days)
+        _validate_near_fit_tolerance(settings.near_fit_tolerance_minutes)
+        _validate_cancellation_deadline(settings.cancellation_deadline_hours)
+        _validate_require_phone_for_booking(settings.require_phone_for_booking)
+    except ValidationError:
+        return ("booking",)
+    return ()
+
+
 def validate_confirmation_mode(value: str) -> None:
     if value not in PartnerScheduleSettings.ConfirmationMode.values:
         raise ValidationError({"confirmation_mode": "Unknown confirmation mode."})
@@ -231,6 +252,76 @@ def create_availability_window(
         source_template=source_template,
         created_by=actor,
     )
+
+
+def update_availability_window(
+    *,
+    actor: User,
+    window: AvailabilityWindow,
+    start_at: datetime,
+    end_at: datetime,
+) -> AvailabilityWindow:
+    """Move or resize a future window; confirmed appointments are never touched.
+
+    Appointments the change leaves outside availability appear in the regular
+    schedule-conflict list. Windows that already started are read-only.
+    """
+
+    ensure_partner_access(actor, window.partner)
+    with transaction.atomic():
+        locked = AvailabilityWindow.objects.select_for_update().get(id=window.id)
+        _validate_window_is_editable(locked)
+        validate_availability_window_input(
+            partner=locked.partner,
+            booking_resource=locked.booking_resource,
+            start_at=start_at,
+            end_at=end_at,
+        )
+        previous = {"start_at": locked.start_at.isoformat(), "end_at": locked.end_at.isoformat()}
+        locked.start_at = start_at
+        locked.end_at = end_at
+        locked.save(update_fields=["start_at", "end_at", "updated_at"])
+        record_audit_event(
+            partner=locked.partner,
+            actor=actor,
+            event_type="schedule.availability_window_updated",
+            target=locked,
+            message="Availability window changed.",
+            payload={
+                "previous": previous,
+                "start_at": start_at.isoformat(),
+                "end_at": end_at.isoformat(),
+            },
+        )
+    return locked
+
+
+def delete_availability_window(*, actor: User, window: AvailabilityWindow) -> None:
+    """Delete a future window; affected appointments stay and show as conflicts."""
+
+    ensure_partner_access(actor, window.partner)
+    with transaction.atomic():
+        locked = AvailabilityWindow.objects.select_for_update().get(id=window.id)
+        _validate_window_is_editable(locked)
+        record_audit_event(
+            partner=locked.partner,
+            actor=actor,
+            event_type="schedule.availability_window_deleted",
+            target=locked,
+            message="Availability window deleted.",
+            payload={
+                "start_at": locked.start_at.isoformat(),
+                "end_at": locked.end_at.isoformat(),
+            },
+        )
+        locked.delete()
+
+
+def _validate_window_is_editable(window: AvailabilityWindow) -> None:
+    if window.start_at <= timezone.now():
+        raise ValidationError(
+            {"start_at": "A window that has already started cannot be changed or deleted."}
+        )
 
 
 def validate_availability_window_input(

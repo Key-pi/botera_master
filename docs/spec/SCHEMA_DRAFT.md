@@ -275,6 +275,11 @@ Rules:
 - `bot_unreachable` is set only for terminal Telegram delivery errors for this partner bot.
 - when the client writes to the partner bot again, `bot_unreachable` resets to false.
 - manual clients without Telegram identity show "no Telegram connection", not "bot blocked".
+- a manual profile with the same phone as a Telegram profile of the same partner is suggested for
+  merging, never merged automatically. `merge_manual_client_into_telegram_client` moves its
+  appointments, penalties, notifications, conversation messages, and broadcast recipients to the
+  Telegram profile, fills the Telegram profile's empty name/phone and appends notes, then deletes
+  the manual profile (audited as `client.profiles_merged`).
 
 Suggested constraints:
 - unique `partner + telegram_identity` where telegram_identity is not null.
@@ -355,6 +360,9 @@ Rules:
 - overlapping or adjacent availability windows are allowed; slot generation/calendar display can merge them logically.
 - normal partner UI cannot create new windows in the past.
 - one availability window max length: 24 hours.
+- only `start_at`/`end_at` of a window that has not started can change (through
+  `update_availability_window`); a started window cannot be edited or deleted. `partner`,
+  `booking_resource`, and `source_template` never change after creation.
 
 Suggested constraints/indexes:
 - check `start_at < end_at`.
@@ -551,9 +559,13 @@ Key fields:
 - `is_near_fit`: whether this option extends past availability within configured tolerance
 - `sort_order`
 - `selected_at`
+- `changes_client_comment` and `client_comment`: an `appointment_change` option that replaces the
+  client-visible comment (an empty `client_comment` with the flag set removes it)
 
 Rules:
 - time-only proposals may omit option item rows and reuse current appointment service items conceptually.
+- an `appointment_change` option leaves `start_at`/`end_at` empty when the time stays; unchanged
+  booked lines are copied as their original snapshots.
 - if option changes services/price/duration, store proposed item snapshots in `AppointmentProposalOptionItem`.
 
 Suggested constraints:
@@ -717,7 +729,7 @@ Key fields:
 - `penalty`: required only for client penalty lifecycle notifications
 - `reminder_rule`: set for reminder types
 - `source_notification`: set only for a `failed_delivery_to_master` marker and points to the
-  exhausted client reminder it represents
+  exhausted client reminder or client appointment proposal it represents
 - `type`: see the type list below
 - `due_at`
 - `status`: queued, sending, sent, failed, skipped, cancelled, stale (`sending` is the short
@@ -736,7 +748,9 @@ Key fields:
 Implemented types:
 - client: `client_appointment_created`, `client_booking_request_confirmed`,
   `client_booking_request_declined`, `client_appointment_cancelled_by_master`,
-  `client_appointment_completed`, `client_appointment_no_show`, `client_penalty_created`,
+  `client_appointment_completed`, `client_appointment_no_show`, `client_appointment_restored`,
+  `client_appointment_corrected_to_cancelled_by_client`, `client_penalty_created`,
+  `client_penalty_applied`,
   `client_penalty_paid`, `client_penalty_waived`, `client_appointment_reminder`,
   `client_schedule_conflict_reschedule_request`, `client_appointment_proposal`,
   `client_appointment_proposal_accepted`, `client_appointment_proposal_declined`,
@@ -745,19 +759,31 @@ Implemented types:
   `master_appointment_reminder`, `master_client_cancelled_appointment`,
   `master_client_requested_reschedule`, `master_client_accepted_proposal`,
   `master_client_declined_proposal`, `master_appointment_proposal_expired`,
-  `master_morning_digest`, `stale_requested`, `failed_delivery_to_master`
+  `master_morning_digest`, `stale_requested`, `failed_delivery_to_master`,
+  `master_penalty_created`, `master_penalty_paid`, `master_penalty_waived`
 
 Rules:
 - booking-request lifecycle uses explicit durable types for the initial master request and the
   client confirmation/decline result; these are not inferred from reminder records.
-- penalty `created`, `paid`, and `waived` events use explicit durable client notification types;
-  obsolete queued events become stale when the current penalty status no longer matches.
+- penalty `created`, `paid`, and `waived` events use explicit durable client and master notification
+  types; obsolete queued events become stale when the current penalty status no longer matches.
+  `client_penalty_applied` references both the penalty and the appointment it was applied to and
+  becomes stale when that application is no longer active. Every penalty notice type requires
+  `penalty` (`notifications_penalty_notice_has_penalty`).
 - bulk schedule-conflict reschedule requests use an explicit client notification type. Its
   idempotency key includes the conflict fingerprint, so the same conflict facts produce at most
   one request and a changed/resolved conflict makes a queued request stale.
 - actionable master request and stale-request messages may carry the same compact confirm/decline
   callback controls, while appointment state remains authoritative.
 - if appointment is moved/cancelled/completed/no_show, old pending reminders become cancelled/stale.
+- reminder idempotency keys are stable for one appointment time. When the same time is
+  confirmed again (a restored appointment, or a move back to an earlier time), a stale or
+  cancelled reminder row for that time is queued again with a fresh due time and attempt count;
+  a reminder already sent for that time is not repeated.
+- a final-status correction to `confirmed` (restore) queues `client_appointment_restored`, and a
+  correction to `cancelled_by_client` queues `client_appointment_corrected_to_cancelled_by_client`.
+  Corrections to other final statuses reuse the normal status notice. Each correction notice is
+  idempotent per status change and becomes stale if the status changes again before delivery.
 - if quiet hours delay makes a reminder useless because appointment already passed, skip it.
 - failed reminder becomes visible to master only after configured retry exhaustion: 3 sends in
   total, waiting 1 minute after the first failure and 5 minutes after the second.
@@ -802,7 +828,9 @@ Key fields:
 - `status`: draft, scheduled, queued, sending, completed, cancelled, failed_partial
 - `text`
 - `photo`
-- `buttons`
+- `buttons`: list of `{type, label[, url]}` with type `book`, `my_appointments`, or
+  `external_link`; an empty `label` means "render `broadcast.default_cta_<type>` in each
+  recipient's language"
 - `filters`
 - `scheduled_at`
 - counters: queued/sent/failed/skipped
@@ -921,7 +949,8 @@ Key fields:
 - `severity`: info, warning, error, critical
 - `code`
 - `message`: masked by `record_platform_diagnostic` before persistence
-- `metadata`: redacted by `record_platform_diagnostic` before persistence
+- `metadata`: redacted by `record_platform_diagnostic` before persistence; deduplicated repeats
+  add `occurrences` and `last_seen_at`
 - `queue`, `worker`
 - `target_type`, `target_id`
 - `resolved_at`
@@ -929,8 +958,9 @@ Key fields:
 - `created_at`
 
 Rules:
-- intended to include bot runner/background job errors. In the current implementation only the
-  cleanup job writes diagnostics; see `DIAGNOSTICS_TAXONOMY.md` > Implementation Status.
+- written through `apps.audit.emitters` for bot runner, Telegram delivery, job, notification,
+  broadcast, health, scheduler, security, content, and cleanup events; the emitted codes are in
+  `DIAGNOSTICS_TAXONOMY.md` > Implementation Status. Superusers resolve and reopen them in admin.
 - raw token, phone, private notes, message text, raw Telegram payloads must not be stored unmasked.
 - default retention: 3 months.
 
@@ -977,8 +1007,17 @@ Rules:
 - domain services may record an event in the same transaction as the business change; delivery
   happens later in the `integrations.deliver_pending_events` task.
 - the outbox never evaluates Partnership rules or owns partner-program state.
-- current state: no domain service records events yet, and delivery is disabled by default
-  (`INTEGRATION_EVENT_DELIVERY_ENABLED=false`). When enabled without an adapter, events fail
+- recorded facts (through `record_integration_fact`, which derives `event_id` from the fact so a
+  repeat never duplicates it): `appointment.created`, `appointment.confirmed`,
+  `appointment.rescheduled`, `appointment.cancelled` (with `cancelled_by`), `appointment.completed`,
+  `appointment.no_show` (status events carry `previous_status` and `correction`),
+  `appointment.services_changed` (with `previous_total_amount`), `client.created` (with `source`
+  manual/telegram), and `client.merged` (with `merged_client_profile_id`). `source_business_id`
+  is the partner id.
+  Payloads hold ids, times, statuses, sources, and money snapshots only; client names, phones,
+  comments, and notes are never included.
+- delivery is disabled by default (`INTEGRATION_EVENT_DELIVERY_ENABLED=false`) because no consumer
+  product exists yet, so events stay `pending`. When enabled without an adapter, events fail
   closed with `integration_target_not_configured`.
 
 ## Retention Defaults
@@ -1006,6 +1045,11 @@ Use `retain_until` on cleanup-eligible models so maintenance jobs can delete exp
 The explicit allowlist lives in `apps/audit/services.py` (`_cleanup_eligible_models`); queued or
 sending scheduled notifications are excluded even after `retain_until`. Deleting a scheduled
 notification also deletes its delivery attempts and any failed-delivery marker that points to it.
+
+## Default Ordering
+
+Models ordered newest first use `["-created_at", "-id"]`, so rows created within one clock
+tick still come back in a stable order.
 
 ## Constraint and Index Summary
 
@@ -1042,5 +1086,5 @@ The items this section used to leave open are now implemented:
 - operational command names/URLs: `RUNBOOK_DRAFT.md`.
 - localized default copy for uk/ru/en: `apps/bot/content.py`.
 
-Still open: per-code metadata schemas for platform diagnostics, because most diagnostic codes
-are not emitted yet.
+Still open: a formal metadata schema per platform diagnostic code. The keys the emitters write
+today are listed in `DIAGNOSTICS_TAXONOMY.md` > Implementation Status.

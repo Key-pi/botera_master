@@ -35,3 +35,12 @@
 {% endblock %}
 
 {% block nav-global %}{% endblock %}
+
+{% block messages %}
+  {% if partner_read_only %}
+    <ul class="messagelist">
+      <li class="warning">{% translate "This partner is suspended by the platform. You can view data, but changes are disabled until the suspension is lifted." %}</li>
+    </ul>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

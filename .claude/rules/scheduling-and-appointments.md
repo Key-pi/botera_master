@@ -35,6 +35,13 @@ paths:
   PostgreSQL.
 - Near-fit всегда создаёт `requested`, даже при автоподтверждении.
 - Шаблон доступности сам слотов не даёт: применение создаёт конкретные `AvailabilityWindow`.
-  Изменения или удаления окна в MVP нет (Known Gaps).
+  Окно, которое ещё не началось, меняют и удаляют только `update_availability_window` /
+  `delete_availability_window` (аудит, предупреждение о записях вне доступности); начавшееся
+  окно не меняется.
+- Клиентские изменения записи: для клиента, до которого бот доходит, — предложение
+  `appointment_change` (`create_appointment_change_proposal`), запись меняется только после
+  согласия; для клиента без Telegram или с недоступным ботом — прямое изменение
+  `change_appointment_directly` (`apps/appointments/direct_changes.py`) с аудитом. Неизменённые
+  строки услуг сохраняют свой снимок (`reuse_unchanged_service_snapshots`).
 - Конфликты расписания вычисляются (`apps/schedule/selectors.py`); сохраняется только решение
   «оставить как есть» (`ScheduleConflictAcknowledgement` с отпечатком).

@@ -93,6 +93,36 @@ def record_integration_event(
     )
 
 
+# Namespace for deterministic event ids: one business fact always maps to the
+# same `event_id`, so recording it twice never creates a duplicate event.
+INTEGRATION_FACT_NAMESPACE = uuid.UUID("6f3c2b1e-6a52-4d1f-9a7e-0b2d7c4e9f10")
+
+
+def record_integration_fact(
+    *,
+    event_type: str,
+    fact_key: str,
+    payload: dict[str, Any],
+    source_business_id: uuid.UUID | None = None,
+) -> IntegrationEvent:
+    """Record one business fact in the outbox idempotently, without network I/O.
+
+    Call it inside the domain transaction that changes the business state. The
+    event id is derived from `fact_key`, so a retried or repeated call returns
+    the existing event instead of failing the source transaction.
+    """
+
+    event, _created = IntegrationEvent.objects.get_or_create(
+        event_id=uuid.uuid5(INTEGRATION_FACT_NAMESPACE, f"{event_type}:{fact_key}"),
+        defaults={
+            "event_type": event_type,
+            "source_business_id": source_business_id,
+            "payload": payload,
+        },
+    )
+    return event
+
+
 def dispatch_pending_events(
     *,
     deliver: DeliverIntegrationEvent,

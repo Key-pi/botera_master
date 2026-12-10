@@ -118,7 +118,7 @@ class Penalty(PartnerBoundModel):
     class Meta:
         verbose_name = _("penalty")
         verbose_name_plural = _("penalties")
-        ordering = ["-created_at"]
+        ordering = ["-created_at", "-id"]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(amount__gte=0),
@@ -201,7 +201,7 @@ class PenaltyApplication(PartnerBoundModel):
     class Meta:
         verbose_name = _("penalty application")
         verbose_name_plural = _("penalty applications")
-        ordering = ["-created_at"]
+        ordering = ["-created_at", "-id"]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(amount_snapshot__gte=0),

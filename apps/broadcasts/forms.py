@@ -36,7 +36,10 @@ class BroadcastContentAdminForm(forms.ModelForm):
     book_button_label = forms.CharField(
         required=False,
         max_length=64,
-        initial="Записатися",
+        help_text=_(
+            "Leave empty to show the default label in each client's language "
+            "(Bot > Content > Broadcast buttons)."
+        ),
     )
     include_my_appointments_button = forms.BooleanField(
         required=False,
@@ -45,9 +48,16 @@ class BroadcastContentAdminForm(forms.ModelForm):
     my_appointments_button_label = forms.CharField(
         required=False,
         max_length=64,
-        initial="Мої записи",
+        help_text=_(
+            "Leave empty to show the default label in each client's language "
+            "(Bot > Content > Broadcast buttons)."
+        ),
     )
-    external_link_label = forms.CharField(required=False, max_length=64)
+    external_link_label = forms.CharField(
+        required=False,
+        max_length=64,
+        help_text=_("Leave empty to show the default label in each client's language."),
+    )
     external_link_url = forms.URLField(required=False, assume_scheme="https")
 
     def _initialize_button_fields(self) -> None:
@@ -247,28 +257,17 @@ def _buttons_from_cleaned_data(*, form, cleaned_data: dict) -> list[dict] | None
     buttons: list[dict] = []
     if cleaned_data.get("include_book_button"):
         label = cleaned_data.get("book_button_label", "").strip()
-        if not label:
-            form.add_error("book_button_label", _("Enter a label for the Book button."))
-        else:
-            buttons.append({"type": "book", "label": label})
+        buttons.append({"type": "book", "label": label})
     if cleaned_data.get("include_my_appointments_button"):
         label = cleaned_data.get("my_appointments_button_label", "").strip()
-        if not label:
-            form.add_error(
-                "my_appointments_button_label",
-                _("Enter a label for the My appointments button."),
-            )
-        else:
-            buttons.append({"type": "my_appointments", "label": label})
+        buttons.append({"type": "my_appointments", "label": label})
 
     external_label = cleaned_data.get("external_link_label", "").strip()
     external_url = cleaned_data.get("external_link_url", "").strip()
     if external_label or external_url:
-        if not external_label:
-            form.add_error("external_link_label", _("Enter an external-link label."))
         if not external_url:
             form.add_error("external_link_url", _("Enter an external-link URL."))
-        if external_label and external_url:
+        else:
             buttons.append(
                 {
                     "type": "external_link",

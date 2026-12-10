@@ -21,6 +21,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from apps.appointments.models import Appointment, AppointmentProposal, AppointmentProposalOption
+from apps.audit.emitters import emit_telegram_failure
 from apps.bot.master import (
     build_master_booking_request_reply,
     master_booking_request_markup,
@@ -30,6 +31,7 @@ from apps.bot.notification_failures import (
     business_delivery_failure_reason,
     failed_delivery_to_master_markup,
 )
+from apps.bot.profile import penalty_reason_label
 from apps.bot.selectors import primary_master_telegram_contact
 from apps.bot.services import (
     decrypt_bot_token,
@@ -69,6 +71,12 @@ def deliver_scheduled_notification(notification: ScheduledNotification) -> Deliv
     if payload is None:
         return DeliveryResult(success=False, skipped=True)
     result = _send_payload(payload)
+    if not result.success:
+        emit_telegram_failure(
+            partner=notification.partner,
+            failure_code=result.failure_code,
+            channel="notification",
+        )
     if result.success and _is_master_notification(notification):
         contact = primary_master_telegram_contact(notification.partner)
         if contact is not None:
@@ -94,9 +102,19 @@ def deliver_broadcast_recipient(recipient: BroadcastRecipient) -> BroadcastDeliv
         chat_id=recipient.client_profile.telegram_identity.telegram_user_id,
         text=recipient.campaign.text,
         photo=recipient.campaign.photo,
-        reply_markup=_broadcast_reply_markup(recipient.campaign.buttons),
+        reply_markup=_broadcast_reply_markup(
+            recipient.campaign.buttons,
+            partner=recipient.partner,
+            language=recipient.client_profile.language,
+        ),
     )
     result = _send_payload(payload)
+    if not result.success:
+        emit_telegram_failure(
+            partner=recipient.partner,
+            failure_code=result.failure_code,
+            channel="broadcast",
+        )
     return BroadcastDeliveryResult(
         success=result.success,
         failure_code=result.failure_code,
@@ -114,6 +132,12 @@ def deliver_conversation_message(message: ConversationMessage) -> DeliveryResult
     if payload is None:
         return DeliveryResult(success=False, skipped=True)
     result = _send_payload(payload)
+    if not result.success:
+        emit_telegram_failure(
+            partner=message.partner,
+            failure_code=result.failure_code,
+            channel="conversation",
+        )
     if message.direction == ConversationMessage.Direction.CLIENT_TO_MASTER:
         contact = primary_master_telegram_contact(message.partner)
         if contact is not None and result.success:
@@ -180,6 +204,10 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         ),
         ScheduledNotification.Type.CLIENT_APPOINTMENT_COMPLETED: "appointment.completed",
         ScheduledNotification.Type.CLIENT_APPOINTMENT_NO_SHOW: "appointment.no_show",
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_RESTORED: "appointment.restored_by_master",
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_CORRECTED_TO_CANCELLED_BY_CLIENT: (
+            "appointment.corrected_to_cancelled_by_client"
+        ),
     }
     client_status_key = client_status_key_by_type.get(notification.type)
     if client_status_key is not None:
@@ -264,6 +292,61 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
             text=template.body,
         )
 
+    if notification.type == ScheduledNotification.Type.CLIENT_PENALTY_APPLIED:
+        if (
+            notification.penalty is None
+            or notification.appointment is None
+            or notification.client_profile is None
+            or not notification.client_profile.telegram_identity_id
+        ):
+            return None
+        context = _penalty_template_context(notification.penalty)
+        partner_time = to_partner_time(
+            notification.appointment.start_at,
+            notification.partner.timezone,
+        )
+        context["appointment_date"] = partner_time.date().isoformat()
+        context["appointment_time"] = _format_local_time(partner_time)
+        context["appointment_total"] = str(
+            Money(
+                amount=notification.appointment.total_amount,
+                currency=notification.appointment.currency,
+            ).to_major_decimal()
+        )
+        template = render_content_template(
+            partner=notification.partner,
+            key="penalty.applied_to_appointment",
+            language=notification.client_profile.language,
+            context=context,
+        )
+        return TelegramPayload(
+            token=token,
+            chat_id=notification.client_profile.telegram_identity.telegram_user_id,
+            text=template.body,
+        )
+
+    master_penalty_key_by_type = {
+        ScheduledNotification.Type.MASTER_PENALTY_CREATED: "master.penalty_created",
+        ScheduledNotification.Type.MASTER_PENALTY_PAID: "master.penalty_paid",
+        ScheduledNotification.Type.MASTER_PENALTY_WAIVED: "master.penalty_waived",
+    }
+    master_penalty_key = master_penalty_key_by_type.get(notification.type)
+    if master_penalty_key is not None:
+        if notification.penalty is None:
+            return None
+        context = _penalty_template_context(notification.penalty)
+        context["client_name"] = notification.penalty.client_profile.display_name
+        context["penalty_reason"] = penalty_reason_label(
+            notification.penalty.reason,
+            notification.partner.default_language,
+        )
+        return _master_notification_payload(
+            token=token,
+            notification=notification,
+            key=master_penalty_key,
+            context=context,
+        )
+
     if notification.type == ScheduledNotification.Type.MASTER_BOOKING_REQUEST:
         if notification.appointment is None:
             return None
@@ -337,7 +420,11 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         }
         template = render_content_template(
             partner=notification.partner,
-            key="reminder.failed_delivery_to_master",
+            key=(
+                "master.proposal_delivery_failed"
+                if source.type == ScheduledNotification.Type.CLIENT_APPOINTMENT_PROPOSAL
+                else "reminder.failed_delivery_to_master"
+            ),
             language=notification.partner.default_language,
             context=context,
         )
@@ -405,11 +492,16 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         options = tuple(proposal.options.order_by("sort_order", "id"))
         if not options:
             return None
+        is_change = proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE
         template = render_content_template(
             partner=notification.partner,
-            key="appointment.reschedule_proposed",
+            key="appointment.change_proposed" if is_change else "appointment.reschedule_proposed",
             language=notification.client_profile.language,
-            context=_proposal_template_context(proposal=proposal, option=options[0]),
+            context=(
+                _change_proposal_template_context(proposal=proposal, option=options[0])
+                if is_change
+                else _proposal_template_context(proposal=proposal, option=options[0])
+            ),
         )
         text = template.body
         if proposal.message.strip():
@@ -422,7 +514,10 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
                 inline_keyboard=[
                     [
                         InlineKeyboardButton(
-                            text=_proposal_review_label(notification.client_profile.language),
+                            text=_proposal_review_label(
+                                notification.client_profile.language,
+                                is_change=is_change,
+                            ),
                             callback_data=f"pf:proposal:{proposal.id.hex}:future:1",
                         )
                     ]
@@ -438,11 +533,20 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
             or not notification.client_profile.telegram_identity_id
         ):
             return None
+        is_change = proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE
         template = render_content_template(
             partner=notification.partner,
-            key="appointment.reschedule_proposal_expired",
+            key=(
+                "appointment.change_proposal_expired"
+                if is_change
+                else "appointment.reschedule_proposal_expired"
+            ),
             language=notification.client_profile.language,
-            context=_proposal_template_context(proposal=proposal),
+            context=(
+                _appointment_template_context(proposal.appointment)
+                if is_change
+                else _proposal_template_context(proposal=proposal)
+            ),
         )
         return TelegramPayload(
             token=token,
@@ -483,6 +587,16 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         proposal = notification.appointment_proposal
         if proposal is None:
             return None
+        if proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE:
+            return _master_notification_payload(
+                token=token,
+                notification=notification,
+                key="master.client_accepted_change",
+                context=_change_proposal_template_context(
+                    proposal=proposal,
+                    option=proposal.selected_option,
+                ),
+            )
         return _master_notification_payload(
             token=token,
             notification=notification,
@@ -497,6 +611,13 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         proposal = notification.appointment_proposal
         if proposal is None:
             return None
+        if proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE:
+            return _master_notification_payload(
+                token=token,
+                notification=notification,
+                key="master.client_declined_change",
+                context=_appointment_template_context(proposal.appointment),
+            )
         return _master_notification_payload(
             token=token,
             notification=notification,
@@ -511,8 +632,16 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         return _master_notification_payload(
             token=token,
             notification=notification,
-            key="master.appointment_proposal_expired",
-            context=_proposal_template_context(proposal=proposal),
+            key=(
+                "master.change_proposal_expired"
+                if proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE
+                else "master.appointment_proposal_expired"
+            ),
+            context=(
+                _appointment_template_context(proposal.appointment)
+                if proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE
+                else _proposal_template_context(proposal=proposal)
+            ),
         )
 
     if notification.type == ScheduledNotification.Type.STALE_REQUESTED:
@@ -789,13 +918,32 @@ def _proposal_template_context(
     }
 
 
-def _proposal_review_label(language: str) -> str:
+def _proposal_review_label(language: str, *, is_change: bool = False) -> str:
     labels = {
-        "uk": "Переглянути варіанти",
-        "ru": "Посмотреть варианты",
-        "en": "Review options",
+        "uk": "Переглянути зміни" if is_change else "Переглянути варіанти",
+        "ru": "Посмотреть изменения" if is_change else "Посмотреть варианты",
+        "en": "Review changes" if is_change else "Review options",
     }
     return labels.get(language, labels["uk"])
+
+
+def _change_proposal_template_context(
+    *,
+    proposal: AppointmentProposal,
+    option: AppointmentProposalOption | None,
+) -> dict[str, str]:
+    """Describe an appointment-change option as the booking would look if accepted."""
+
+    context = _proposal_template_context(proposal=proposal, option=option)
+    appointment = proposal.appointment
+    if option is None:
+        total = Money(amount=appointment.total_amount, currency=appointment.currency)
+        return context | {"total": f"{total.to_major_decimal()} {total.currency}"}
+    option_items = list(option.service_items.all())
+    if option_items:
+        context["services"] = ", ".join(item.service_name_snapshot for item in option_items)
+    total = Money(amount=option.total_amount, currency=option.currency)
+    return context | {"total": f"{total.to_major_decimal()} {total.currency}"}
 
 
 def _request_age_label(appointment: Appointment) -> str:
@@ -842,11 +990,37 @@ def _format_local_time(value: datetime) -> str:
     return value.strftime("%H:%M")
 
 
-def _broadcast_reply_markup(buttons: list[dict]) -> InlineKeyboardMarkup | None:
+BROADCAST_DEFAULT_LABEL_KEYS = {
+    "book": "broadcast.default_cta_book",
+    "my_appointments": "broadcast.default_cta_my_appointments",
+    "external_link": "broadcast.default_cta_external_link",
+}
+
+
+def _broadcast_reply_markup(
+    buttons: list[dict],
+    *,
+    partner,
+    language: str,
+) -> InlineKeyboardMarkup | None:
+    """Build campaign buttons; an empty label uses the client's localized default.
+
+    A label typed in the campaign is partner-authored text and goes to every
+    recipient unchanged. An empty label renders `broadcast.default_cta_*` in the
+    recipient's language, including the partner's per-language override.
+    """
+
     rows: list[list[InlineKeyboardButton]] = []
     for button in buttons:
         label = str(button.get("label", "")).strip()
         button_type = str(button.get("type", "")).strip()
+        default_key = BROADCAST_DEFAULT_LABEL_KEYS.get(button_type)
+        if not label and default_key is not None:
+            label = render_content_template(
+                partner=partner,
+                key=default_key,
+                language=language,
+            ).body.strip()
         if not label:
             continue
         if button_type == "external_link":
@@ -924,4 +1098,7 @@ def _is_master_notification(notification: ScheduledNotification) -> bool:
         ScheduledNotification.Type.MASTER_MORNING_DIGEST,
         ScheduledNotification.Type.STALE_REQUESTED,
         ScheduledNotification.Type.FAILED_DELIVERY_TO_MASTER,
+        ScheduledNotification.Type.MASTER_PENALTY_CREATED,
+        ScheduledNotification.Type.MASTER_PENALTY_PAID,
+        ScheduledNotification.Type.MASTER_PENALTY_WAIVED,
     }

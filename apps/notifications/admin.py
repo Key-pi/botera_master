@@ -1,6 +1,12 @@
 from __future__ import annotations
 
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import Http404, HttpResponseRedirect
+from django.urls import path, reverse
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 
 from apps.notifications.models import (
     DeliveryAttempt,
@@ -8,6 +14,7 @@ from apps.notifications.models import (
     ReminderRule,
     ScheduledNotification,
 )
+from apps.notifications.services import resend_failed_notification
 from core.admin import PartnerScopedAdminMixin
 
 
@@ -64,6 +71,64 @@ class ScheduledNotificationAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
         "created_at",
         "updated_at",
     ]
+    actions = ["resend_selected"]
+
+    def get_urls(self):
+        return [
+            path(
+                "<path:object_id>/resend/",
+                self.admin_site.admin_view(self.resend_view),
+                name="notifications_schedulednotification_resend",
+            ),
+            *super().get_urls(),
+        ]
+
+    def resend_view(self, request, object_id):
+        """Queue one failed notification again (POST only, tenant-scoped)."""
+
+        if request.method != "POST":
+            raise PermissionDenied
+        notification = self.get_object(request, object_id)
+        if notification is None:
+            raise Http404(_("Notification not found."))
+        if not self.has_view_permission(request, notification):
+            raise PermissionDenied
+        try:
+            resend_failed_notification(actor=request.user, notification=notification)
+        except ValidationError:
+            self.message_user(
+                request,
+                _("This notification is not waiting for a resend."),
+                level=messages.WARNING,
+            )
+        else:
+            self.message_user(request, _("The notification is queued for sending again."))
+        next_url = request.POST.get("next", "")
+        if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+            next_url = reverse(
+                "admin:notifications_schedulednotification_change",
+                args=[notification.id],
+            )
+        return HttpResponseRedirect(next_url)
+
+    @admin.action(description=_("Resend selected failed notifications"))
+    def resend_selected(self, request, queryset):
+        queued = 0
+        for notification in queryset.filter(failed_visible_to_partner=True):
+            try:
+                resend_failed_notification(actor=request.user, notification=notification)
+            except ValidationError:
+                continue
+            queued += 1
+        self.message_user(
+            request,
+            ngettext(
+                "%(count)s notification queued for sending again.",
+                "%(count)s notifications queued for sending again.",
+                queued,
+            )
+            % {"count": queued},
+        )
 
 
 @admin.register(DeliveryAttempt)

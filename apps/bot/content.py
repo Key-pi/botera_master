@@ -72,11 +72,104 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         editable=False,
     ),
     _definition(
-        "error.required_field_missing",
-        uk="Щоб продовжити, надішліть: {missing_fields}.",
-        ru="Чтобы продолжить, отправьте: {missing_fields}.",
-        en="To continue, send: {missing_fields}.",
-        placeholders=("missing_fields",),
+        "error.generic",
+        uk="Щось пішло не так. Спробуйте ще раз трохи пізніше.",
+        ru="Что-то пошло не так. Попробуйте ещё раз чуть позже.",
+        en="Something went wrong. Please try again a little later.",
+        editable=False,
+    ),
+    _definition(
+        "error.slot_taken",
+        uk="Цей час вже зайнятий. Оберіть інший.",
+        ru="Это время уже занято. Выберите другое.",
+        en="This time is already taken. Please choose another.",
+        editable=False,
+    ),
+    _definition(
+        "error.no_slots",
+        uk="На цю дату немає доступного часу. Оберіть іншу дату.",
+        ru="На эту дату нет доступного времени. Выберите другую дату.",
+        en="No times are available for this date. Choose another date.",
+        editable=False,
+    ),
+    _definition(
+        "common.back",
+        uk="Назад",
+        ru="Назад",
+        en="Back",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.previous",
+        uk="<",
+        ru="<",
+        en="<",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.next",
+        uk=">",
+        ru=">",
+        en=">",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.cancel",
+        uk="Скасувати",
+        ru="Отменить",
+        en="Cancel",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.confirm",
+        uk="Підтвердити",
+        ru="Подтвердить",
+        en="Confirm",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.done",
+        uk="Готово",
+        ru="Готово",
+        en="Done",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.clear",
+        uk="Очистити вибір",
+        ru="Очистить выбор",
+        en="Clear selection",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.book",
+        uk="Записатися",
+        ru="Записаться",
+        en="Book",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.my_appointments",
+        uk="Мої записи",
+        ru="Мои записи",
+        en="My bookings",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.contact_master",
+        uk="Написати майстру",
+        ru="Написать мастеру",
+        en="Message master",
+        content_type=BotTemplateContentType.BUTTON,
         editable=False,
     ),
     _definition(
@@ -156,13 +249,6 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         editable=False,
     ),
     _definition(
-        "booking.no_slots",
-        uk="На цю дату немає доступного часу. Оберіть іншу дату.",
-        ru="На эту дату нет доступного времени. Выберите другую дату.",
-        en="No times are available for this date. Choose another date.",
-        editable=False,
-    ),
-    _definition(
         "booking.time_select",
         uk="Оберіть час на {date} для {services}. Тривалість: {duration}.",
         ru="Выберите время на {date} для {services}. Длительность: {duration}.",
@@ -234,13 +320,6 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         placeholders=("partner_name", "date", "time", "reason"),
     ),
     _definition(
-        "booking.slot_taken",
-        uk="Цей час вже зайнятий. Оберіть інший.",
-        ru="Это время уже занято. Выберите другое.",
-        en="This time is already taken. Please choose another.",
-        editable=False,
-    ),
-    _definition(
         "appointment.cancel_confirm_prompt",
         uk="Скасувати запис {date} о {time}: {services}?",
         ru="Отменить запись {date} в {time}: {services}?",
@@ -274,6 +353,20 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         ru="{partner_name} отметил запись как неявку: {date} в {time}, {services}.",
         en="{partner_name} marked the booking as a no-show: {date} at {time}, {services}.",
         placeholders=("partner_name", "date", "time", "services"),
+    ),
+    _definition(
+        "appointment.restored_by_master",
+        uk="{partner_name} відновив ваш запис: {date} о {time}, {services}. Запис знову підтверджено. {reason}",
+        ru="{partner_name} восстановил вашу запись: {date} в {time}, {services}. Запись снова подтверждена. {reason}",
+        en="{partner_name} restored your booking: {date} at {time}, {services}. The booking is confirmed again. {reason}",
+        placeholders=("partner_name", "date", "time", "services", "reason"),
+    ),
+    _definition(
+        "appointment.corrected_to_cancelled_by_client",
+        uk="{partner_name} виправив статус запису {date} о {time}, {services}: тепер він позначений як скасований вами. {reason}",
+        ru="{partner_name} исправил статус записи {date} в {time}, {services}: теперь она отмечена как отменённая вами. {reason}",
+        en="{partner_name} corrected the status of your booking on {date} at {time}, {services}: it is now recorded as cancelled by you. {reason}",
+        placeholders=("partner_name", "date", "time", "services", "reason"),
     ),
     _definition(
         "appointment.late_cancel_penalty_warning",
@@ -343,6 +436,34 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         uk="Пропозиція перенесення застаріла: {date} о {time}, {services}.",
         ru="Предложение переноса устарело: {date} в {time}, {services}.",
         en="Reschedule proposal expired: {date} at {time}, {services}.",
+        placeholders=("date", "time", "services"),
+    ),
+    _definition(
+        "appointment.change_proposed",
+        uk="{partner_name} пропонує змінити запис: {date} о {time}, {services}, разом {total}. Поки ви не відповіли, запис залишається без змін. Пропозиція діє до {proposal_expires_at}.",
+        ru="{partner_name} предлагает изменить запись: {date} в {time}, {services}, итого {total}. Пока вы не ответили, запись остаётся без изменений. Предложение действует до {proposal_expires_at}.",
+        en="{partner_name} proposes to change your booking: {date} at {time}, {services}, total {total}. Until you answer, the booking stays as it is. Offer expires at {proposal_expires_at}.",
+        placeholders=("partner_name", "date", "time", "services", "total", "proposal_expires_at"),
+    ),
+    _definition(
+        "appointment.change_proposal_accepted",
+        uk="Зміни запису підтверджено: {date} о {time}, {services}, разом {total}.",
+        ru="Изменения записи подтверждены: {date} в {time}, {services}, итого {total}.",
+        en="Booking changes confirmed: {date} at {time}, {services}, total {total}.",
+        placeholders=("date", "time", "services", "total"),
+    ),
+    _definition(
+        "appointment.change_proposal_declined",
+        uk="Ви відхилили зміни. Запис залишається без змін: {date} о {time}, {services}.",
+        ru="Вы отклонили изменения. Запись остаётся без изменений: {date} в {time}, {services}.",
+        en="You declined the changes. Your booking stays as it was: {date} at {time}, {services}.",
+        placeholders=("date", "time", "services"),
+    ),
+    _definition(
+        "appointment.change_proposal_expired",
+        uk="Пропозиція змінити запис застаріла. Запис залишається без змін: {date} о {time}, {services}.",
+        ru="Предложение изменить запись устарело. Запись остаётся без изменений: {date} в {time}, {services}.",
+        en="The booking change offer expired. Your booking stays as it was: {date} at {time}, {services}.",
         placeholders=("date", "time", "services"),
     ),
     _definition(
@@ -852,6 +973,27 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         placeholders=("client_name", "date", "time", "services"),
     ),
     _definition(
+        "master.client_accepted_change",
+        uk="Клієнт прийняв зміни запису: {client_name}, {date} о {time}, {services}, разом {total}.",
+        ru="Клиент принял изменения записи: {client_name}, {date} в {time}, {services}, итого {total}.",
+        en="Client accepted the booking changes: {client_name}, {date} at {time}, {services}, total {total}.",
+        placeholders=("client_name", "date", "time", "services", "total"),
+    ),
+    _definition(
+        "master.client_declined_change",
+        uk="Клієнт відхилив зміни запису: {client_name}. Запис залишився без змін: {date} о {time}, {services}.",
+        ru="Клиент отклонил изменения записи: {client_name}. Запись осталась без изменений: {date} в {time}, {services}.",
+        en="Client declined the booking changes: {client_name}. The booking stays as it was: {date} at {time}, {services}.",
+        placeholders=("client_name", "date", "time", "services"),
+    ),
+    _definition(
+        "master.change_proposal_expired",
+        uk="Пропозиція змін для {client_name} застаріла. Запис залишився без змін: {date} о {time}, {services}.",
+        ru="Предложение изменений для {client_name} устарело. Запись осталась без изменений: {date} в {time}, {services}.",
+        en="The change offer for {client_name} expired. The booking stays as it was: {date} at {time}, {services}.",
+        placeholders=("client_name", "date", "time", "services"),
+    ),
+    _definition(
         "reminder.client_before_appointment",
         uk="Нагадування: {partner_name}, {date} о {time}, {services}.",
         ru="Напоминание: {partner_name}, {date} в {time}, {services}.",
@@ -894,25 +1036,39 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         placeholders=("client_name", "date", "time", "services", "failure_reason"),
     ),
     _definition(
+        "master.proposal_delivery_failed",
+        uk="Пропозицію щодо запису не доставлено клієнту: {client_name}, запис {date} о {time}, {services}. Причина: {failure_reason}.",
+        ru="Предложение по записи не доставлено клиенту: {client_name}, запись {date} в {time}, {services}. Причина: {failure_reason}.",
+        en="The booking proposal was not delivered: {client_name}, booking {date} at {time}, {services}. Reason: {failure_reason}.",
+        placeholders=("client_name", "date", "time", "services", "failure_reason"),
+    ),
+    _definition(
         "reminder.manual_retry_sent",
-        uk="Нагадування успішно надіслано клієнту.",
-        ru="Напоминание успешно отправлено клиенту.",
-        en="The reminder was sent to the client.",
+        uk="Повідомлення успішно надіслано клієнту.",
+        ru="Сообщение успешно отправлено клиенту.",
+        en="The message was sent to the client.",
         editable=False,
     ),
     _definition(
         "reminder.manual_retry_failed",
-        uk="Повторно надіслати нагадування не вдалося. Причина: {failure_reason}.",
-        ru="Повторно отправить напоминание не удалось. Причина: {failure_reason}.",
-        en="The reminder could not be resent. Reason: {failure_reason}.",
+        uk="Повторно надіслати повідомлення не вдалося. Причина: {failure_reason}.",
+        ru="Повторно отправить сообщение не удалось. Причина: {failure_reason}.",
+        en="The message could not be resent. Reason: {failure_reason}.",
         placeholders=("failure_reason",),
         editable=False,
     ),
     _definition(
         "reminder.manual_retry_skipped",
-        uk="Нагадування вже неактуальне, тому повторне надсилання пропущено.",
-        ru="Напоминание уже неактуально, поэтому повторная отправка пропущена.",
-        en="The reminder is no longer relevant, so the resend was skipped.",
+        uk="Повідомлення вже неактуальне, тому повторне надсилання пропущено.",
+        ru="Сообщение уже неактуально, поэтому повторная отправка пропущена.",
+        en="The message is no longer relevant, so the resend was skipped.",
+        editable=False,
+    ),
+    _definition(
+        "reminder.manual_retry_queued",
+        uk="Повідомлення поставлено в чергу. Його буде надіслано, щойно бот знову працюватиме.",
+        ru="Сообщение поставлено в очередь. Оно будет отправлено, как только бот снова заработает.",
+        en="The message is queued. It will be sent as soon as the bot is running again.",
         editable=False,
     ),
     _definition(
@@ -1159,13 +1315,6 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         placeholders=("client_name", "penalty_amount", "currency"),
     ),
     _definition(
-        "messaging.contact_master_prompt",
-        uk="Напишіть повідомлення для {partner_name}.",
-        ru="Напишите сообщение для {partner_name}.",
-        en="Write a message for {partner_name}.",
-        placeholders=("partner_name",),
-    ),
-    _definition(
         "messaging.client_message_received_for_master",
         uk="Повідомлення від {client_name} {client_phone}: {message_preview}",
         ru="Сообщение от {client_name} {client_phone}: {message_preview}",
@@ -1238,16 +1387,45 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         en="Open",
         content_type=BotTemplateContentType.BUTTON,
     ),
-    _definition(
-        "broadcast.unsubscribe_confirmed",
-        uk="Ви відписалися від розсилок. Сервісні повідомлення залишаються увімкненими.",
-        ru="Вы отписались от рассылок. Сервисные сообщения остаются включенными.",
-        en="You unsubscribed from broadcasts. Service messages remain enabled.",
-        editable=False,
-    ),
 )
 
 
 SYSTEM_TEMPLATE_DEFINITION_BY_KEY = {
     definition.key: definition for definition in SYSTEM_TEMPLATE_DEFINITIONS
 }
+
+# Adapter label names that map to system-only `common.*` registry keys.
+COMMON_LABEL_KEYS = {
+    "back": "common.back",
+    "previous": "common.previous",
+    "next": "common.next",
+    "cancel": "common.cancel",
+    "confirm": "common.confirm",
+    "done": "common.done",
+    "clear": "common.clear",
+    "book": "common.book",
+    "my_appointments": "common.my_appointments",
+    "contact_master": "common.contact_master",
+}
+
+
+def system_text(key: str, language: str) -> str:
+    """Return a system-only registry text without a database round trip.
+
+    System-only keys cannot be overridden by partners, so the code registry is
+    authoritative for them. Unknown languages fall back to Ukrainian.
+    """
+
+    definition = SYSTEM_TEMPLATE_DEFINITION_BY_KEY[key]
+    if definition.editable:
+        raise ValueError(f"{key} is partner-editable; render it with render_content_template.")
+    return definition.translations.get(language) or definition.translations["uk"]
+
+
+def common_label(name: str, language: str) -> str | None:
+    """Return the `common.*` text for an adapter label name, or None if it is not common."""
+
+    key = COMMON_LABEL_KEYS.get(name)
+    if key is None:
+        return None
+    return system_text(key, language)

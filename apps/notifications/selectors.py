@@ -6,6 +6,7 @@ from uuid import UUID
 from django.db.models import QuerySet
 from django.utils import timezone
 
+from apps.bot.selectors import deliverable_partner_filter
 from apps.notifications.models import (
     PartnerNotificationSettings,
     ReminderRule,
@@ -61,6 +62,7 @@ def due_notifications(
             status=ScheduledNotification.Status.QUEUED,
             due_at__lte=current_time,
         )
+        .filter(deliverable_partner_filter())
         .select_related(
             "partner",
             "appointment",

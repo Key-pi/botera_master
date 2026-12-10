@@ -13,6 +13,7 @@ from apps.messaging.selectors import conversation_message_for_partner_by_id
 from apps.messaging.services import create_master_reply_to_client
 from apps.partners.models import Partner
 
+from .content import common_label
 from .services import render_content_template
 
 MASTER_MESSAGE_CALLBACK_PREFIX = "mm"
@@ -178,8 +179,10 @@ def _callback(action: str, message_id: UUID) -> str:
 
 
 def _label(key: str, language: str) -> str:
+    common = common_label(key, language)
+    if common is not None:
+        return common
     labels = {
         "reply": {"uk": "Відповісти", "ru": "Ответить", "en": "Reply"},
-        "cancel": {"uk": "Скасувати", "ru": "Отменить", "en": "Cancel"},
     }
     return labels[key].get(language, labels[key]["uk"])

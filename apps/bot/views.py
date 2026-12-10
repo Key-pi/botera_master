@@ -13,6 +13,9 @@ from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
+from apps.accounts.selectors import partner_is_read_only_for_user
+from apps.audit.presentation import activity_actor_label, activity_title
+from apps.audit.selectors import recent_audit_events_for_partner
 from apps.bot.content import (
     SYSTEM_TEMPLATE_DEFINITION_BY_KEY,
     SYSTEM_TEMPLATE_DEFINITIONS,
@@ -84,7 +87,11 @@ from apps.notifications.services import (
     update_partner_notification_settings,
 )
 from apps.partners.models import Partner
-from apps.partners.selectors import partner_onboarding_snapshot, visible_partners_for_user
+from apps.partners.selectors import (
+    partner_onboarding_snapshot,
+    partner_settings_warnings,
+    visible_partners_for_user,
+)
 from apps.partners.services import update_partner_settings
 from apps.schedule.models import (
     DEFAULT_BOOKING_HORIZON_DAYS,
@@ -98,6 +105,9 @@ from apps.schedule.services import update_schedule_settings
 from core.money import Money
 
 BOT_WORKSPACE_DEFAULT_TAB = "instance"
+SUSPENDED_PARTNER_READ_ONLY_MESSAGE = _(
+    "This partner is suspended. Changes are disabled until the platform restores it."
+)
 BOT_WORKSPACE_TAB_LABELS = {
     "instance": _("Instance"),
     "settings": _("Settings"),
@@ -147,6 +157,10 @@ CONTENT_TEMPLATE_LABELS = {
     ),
     "appointment.reschedule_requested": _("Reschedule requested"),
     "appointment.reschedule_auto_confirmed": _("Reschedule auto-confirmed"),
+    "appointment.restored_by_master": _("Appointment restored by master"),
+    "appointment.corrected_to_cancelled_by_client": _(
+        "Appointment status corrected to cancelled by client"
+    ),
     "appointment.reschedule_proposed": _("Reschedule proposed"),
     "appointment.reschedule_proposal_accepted": _("Reschedule proposal accepted"),
     "appointment.reschedule_proposal_declined": _("Reschedule proposal declined"),
@@ -158,6 +172,14 @@ CONTENT_TEMPLATE_LABELS = {
     "master.client_accepted_reschedule": _("Client accepted reschedule"),
     "master.client_declined_reschedule": _("Client declined reschedule"),
     "master.appointment_proposal_expired": _("Appointment proposal expired"),
+    "master.proposal_delivery_failed": _("Proposal not delivered to client"),
+    "master.client_accepted_change": _("Client accepted appointment changes"),
+    "master.client_declined_change": _("Client declined appointment changes"),
+    "master.change_proposal_expired": _("Appointment change proposal expired"),
+    "appointment.change_proposed": _("Appointment changes proposed"),
+    "appointment.change_proposal_accepted": _("Appointment changes accepted"),
+    "appointment.change_proposal_declined": _("Appointment changes declined"),
+    "appointment.change_proposal_expired": _("Appointment change offer expired"),
     "reminder.client_before_appointment": _("Client appointment reminder"),
     "reminder.master_before_appointment": _("Master appointment reminder"),
     "reminder.master_morning_digest_empty": _("Empty morning digest"),
@@ -190,7 +212,6 @@ CONTENT_TEMPLATE_LABELS = {
     "master.penalty_created": _("Penalty created for client"),
     "master.penalty_paid": _("Client penalty paid"),
     "master.penalty_waived": _("Client penalty waived"),
-    "messaging.contact_master_prompt": _("Contact master prompt"),
     "messaging.client_message_received_for_master": _("Client message for master"),
     "messaging.master_reply_received_for_client": _("Master reply for client"),
     "broadcast.default_cta_book": _("Default Book button"),
@@ -260,6 +281,9 @@ def workspace(request):
     if request.method == "POST":
         if selected_partner is None:
             raise Http404(_("Partner not found."))
+        if partner_is_read_only_for_user(request.user, selected_partner):
+            messages.error(request, SUSPENDED_PARTNER_READ_ONLY_MESSAGE)
+            return HttpResponseRedirect(request.get_full_path())
         action = request.POST.get("action", "").strip()
         if selected_tab == "instance":
             if action == "replace_token":
@@ -539,6 +563,11 @@ def workspace(request):
         "generated_master_link": generated_master_link,
     }
     if selected_partner is not None:
+        context["recent_setting_changes"] = _recent_setting_changes(
+            partner=selected_partner,
+            tab=selected_tab,
+        )
+        context["settings_warnings"] = partner_settings_warnings(selected_partner)
         context.update(
             _workspace_context(
                 partner=selected_partner,
@@ -554,6 +583,48 @@ def workspace(request):
             )
         )
     return TemplateResponse(request, "bot/workspace.html", context)
+
+
+# Audit event types that make up the short local change history of each tab.
+BOT_WORKSPACE_TAB_AUDIT_EVENTS = {
+    "instance": (
+        "bot.token_updated",
+        "bot.status_changed",
+        "bot.connection_checked",
+        "bot.master_contact_link_created",
+    ),
+    "settings": ("partner.settings_updated",),
+    "content": ("bot.content_override_saved", "bot.content_override_reset"),
+    "notifications": ("notification.settings_updated", "notification.reminder_rules_updated"),
+    "booking": ("schedule.settings_updated",),
+    "penalties": ("penalty.settings_updated",),
+}
+RECENT_SETTING_CHANGES_LIMIT = 5
+
+
+@dataclass(frozen=True, slots=True)
+class RecentSettingChange:
+    created_at: object
+    title: str
+    actor: str
+
+
+def _recent_setting_changes(*, partner, tab: str) -> tuple[RecentSettingChange, ...]:
+    event_types = BOT_WORKSPACE_TAB_AUDIT_EVENTS.get(tab, ())
+    if not event_types:
+        return ()
+    return tuple(
+        RecentSettingChange(
+            created_at=event.created_at,
+            title=activity_title(event.event_type),
+            actor=activity_actor_label(event),
+        )
+        for event in recent_audit_events_for_partner(
+            partner,
+            event_types=event_types,
+            limit=RECENT_SETTING_CHANGES_LIMIT,
+        )
+    )
 
 
 def _perform_instance_action(*, actor, partner, action: str):

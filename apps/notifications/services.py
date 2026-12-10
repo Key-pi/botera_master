@@ -14,9 +14,14 @@ from django.utils import timezone
 
 from apps.accounts.services import ensure_partner_access
 from apps.appointments.models import Appointment, AppointmentProposal
+from apps.audit.emitters import (
+    emit_notification_manual_retry,
+    emit_notification_retries_exhausted,
+)
 from apps.audit.services import record_audit_event
+from apps.bot.selectors import partner_delivery_allowed
 from apps.clients.services import mark_client_unreachable
-from apps.finance.models import Penalty
+from apps.finance.models import Penalty, PenaltyApplication
 from apps.notifications.models import (
     DEFAULT_CLIENT_REMINDER_OFFSETS_MINUTES,
     DEFAULT_MASTER_REMINDER_OFFSET_MINUTES,
@@ -63,9 +68,12 @@ CLIENT_TARGET_NOTIFICATION_TYPES = frozenset(
         ScheduledNotification.Type.CLIENT_APPOINTMENT_CANCELLED_BY_MASTER,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_COMPLETED,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_NO_SHOW,
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_RESTORED,
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_CORRECTED_TO_CANCELLED_BY_CLIENT,
         ScheduledNotification.Type.CLIENT_PENALTY_CREATED,
         ScheduledNotification.Type.CLIENT_PENALTY_PAID,
         ScheduledNotification.Type.CLIENT_PENALTY_WAIVED,
+        ScheduledNotification.Type.CLIENT_PENALTY_APPLIED,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER,
         ScheduledNotification.Type.CLIENT_SCHEDULE_CONFLICT_RESCHEDULE_REQUEST,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_PROPOSAL,
@@ -74,8 +82,20 @@ CLIENT_TARGET_NOTIFICATION_TYPES = frozenset(
         ScheduledNotification.Type.CLIENT_APPOINTMENT_PROPOSAL_EXPIRED,
     }
 )
+# A morning digest that could not go out within this delay (for example while the
+# partner bot was paused) is skipped instead of arriving on a later day.
+MORNING_DIGEST_MAX_DELAY = timedelta(hours=12)
+# Statuses an appointment change gives to pending reminders. A reminder in one of
+# them never reached Telegram, so it may be queued again for the same time.
+REVIVABLE_REMINDER_STATUSES = (
+    ScheduledNotification.Status.STALE,
+    ScheduledNotification.Status.CANCELLED,
+)
 MASTER_FAILURE_MARKER_SOURCE_TYPES = frozenset(
-    {ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER}
+    {
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER,
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_PROPOSAL,
+    }
 )
 # Appointment reminders whose final send/failure outcome is part of the
 # partner-visible Activity Log (PRODUCT_REQUIREMENTS.md > Audit Logs).
@@ -299,6 +319,47 @@ def replace_partner_reminder_rules(
     return tuple(active_reminder_rules_for_partner(partner=partner))
 
 
+def stored_notification_settings_problems(*, partner: Partner) -> tuple[str, ...]:
+    """Return areas whose stored notification values fail today's validation.
+
+    The database constraints keep values usable, so runtime never crashes on them;
+    this read-only check lets admin warn when validation rules became stricter.
+    """
+
+    problems: list[str] = []
+    settings = PartnerNotificationSettings.objects.filter(partner=partner).first()
+    if settings is not None:
+        try:
+            _validate_notification_settings_input(
+                quiet_hours_enabled=settings.quiet_hours_enabled,
+                quiet_hours_start_local=settings.quiet_hours_start_local,
+                quiet_hours_end_local=settings.quiet_hours_end_local,
+                morning_digest_enabled=settings.morning_digest_enabled,
+                morning_digest_time_local=settings.morning_digest_time_local,
+                stale_requested_base_interval_minutes=(
+                    settings.stale_requested_base_interval_minutes
+                ),
+            )
+        except ValidationError:
+            problems.append("notifications")
+    rules = tuple(active_reminder_rules_for_partner(partner=partner))
+    try:
+        _validate_client_reminder_offsets(
+            rule.offset_minutes for rule in rules if rule.target == ReminderRule.Target.CLIENT
+        )
+        for rule in rules:
+            if rule.target == ReminderRule.Target.MASTER:
+                _validate_reminder_offset(
+                    rule.offset_minutes,
+                    field_name="master_offset_minutes",
+                    minimum=MIN_MASTER_REMINDER_OFFSET_MINUTES,
+                    maximum=MAX_MASTER_REMINDER_OFFSET_MINUTES,
+                )
+    except ValidationError:
+        problems.append("reminders")
+    return tuple(problems)
+
+
 def _validate_notification_settings_input(
     *,
     quiet_hours_enabled: bool,
@@ -392,23 +453,60 @@ def schedule_reminders_for_confirmed_appointment(
             settings=settings,
         )
         notification_type = _notification_type_for_reminder_rule(rule)
-        scheduled.append(
-            _upsert_scheduled_notification(
-                partner=appointment.partner,
+        notification = _upsert_scheduled_notification(
+            partner=appointment.partner,
+            appointment=appointment,
+            client_profile=appointment.client_profile,
+            reminder_rule=rule,
+            type=notification_type,
+            due_at=due_at,
+            idempotency_key=_appointment_reminder_idempotency_key(
                 appointment=appointment,
-                client_profile=appointment.client_profile,
-                reminder_rule=rule,
-                type=notification_type,
+                notification_type=notification_type,
+                offset_minutes=rule.offset_minutes,
+            ),
+            now=current_time,
+        )
+        scheduled.append(
+            _revive_invalidated_reminder(
+                notification=notification,
                 due_at=due_at,
-                idempotency_key=_appointment_reminder_idempotency_key(
-                    appointment=appointment,
-                    notification_type=notification_type,
-                    offset_minutes=rule.offset_minutes,
-                ),
                 now=current_time,
             )
         )
     return tuple(scheduled)
+
+
+def _revive_invalidated_reminder(
+    *,
+    notification: ScheduledNotification,
+    due_at: datetime,
+    now: datetime,
+) -> ScheduledNotification:
+    """Queue a reminder again when the same appointment time is confirmed again.
+
+    The reminder idempotency key is stable for one appointment time, so a restored
+    appointment or a move back to an earlier time finds the old row that an
+    appointment change made stale. Only rows that never reached Telegram are
+    revived; a reminder that was already sent for this time is not repeated.
+    """
+
+    revived = ScheduledNotification.objects.filter(
+        id=notification.id,
+        status__in=REVIVABLE_REMINDER_STATUSES,
+    ).update(
+        status=ScheduledNotification.Status.QUEUED,
+        due_at=due_at,
+        attempt_count=0,
+        last_failure_code="",
+        last_failure_message_masked="",
+        failed_visible_to_partner=False,
+        retain_until=max(now, due_at) + timedelta(days=NOTIFICATION_RETAIN_DAYS),
+        updated_at=now,
+    )
+    if revived:
+        notification.refresh_from_db()
+    return notification
 
 
 def schedule_manual_appointment_created_notification(
@@ -594,6 +692,47 @@ def schedule_client_appointment_status_notification(
     )
 
 
+def schedule_client_appointment_correction_notification(
+    *,
+    appointment: Appointment,
+    now: datetime | None = None,
+) -> ScheduledNotification | None:
+    """Queue a client notice for a final-status correction that has no normal notice.
+
+    Restoring a future appointment to `confirmed` and correcting an outcome to
+    `cancelled_by_client` change what the client sees in the bot, but neither has a
+    regular status message. Corrections to other final statuses reuse
+    `schedule_client_appointment_status_notification`.
+    """
+
+    type_by_status = {
+        Appointment.Status.CONFIRMED: ScheduledNotification.Type.CLIENT_APPOINTMENT_RESTORED,
+        Appointment.Status.CANCELLED_BY_CLIENT: (
+            ScheduledNotification.Type.CLIENT_APPOINTMENT_CORRECTED_TO_CANCELLED_BY_CLIENT
+        ),
+    }
+    notification_type = type_by_status.get(appointment.status)
+    if notification_type is None or not appointment.client_profile.telegram_identity_id:
+        return None
+
+    current_time = now or timezone.now()
+    due_at = apply_quiet_hours(due_at=current_time, partner=appointment.partner)
+    status_version = appointment.status_changed_at or current_time
+    return _upsert_scheduled_notification(
+        partner=appointment.partner,
+        appointment=appointment,
+        client_profile=appointment.client_profile,
+        reminder_rule=None,
+        type=notification_type,
+        due_at=due_at,
+        idempotency_key=(
+            f"appointment:{appointment.id}:client:correction:{appointment.status}:"
+            f"{status_version.isoformat()}"
+        ),
+        now=current_time,
+    )
+
+
 def schedule_client_penalty_notification(
     *,
     penalty: Penalty,
@@ -638,6 +777,73 @@ def schedule_client_penalty_notification(
         type=notification_type,
         due_at=due_at,
         idempotency_key=f"penalty:{penalty.id}:client:{event}",
+        now=current_time,
+    )
+
+
+def schedule_master_penalty_notification(
+    *,
+    penalty: Penalty,
+    event: str,
+    now: datetime | None = None,
+) -> ScheduledNotification | None:
+    """Queue one master-facing penalty lifecycle notice for the primary contact."""
+
+    type_by_event = {
+        "created": ScheduledNotification.Type.MASTER_PENALTY_CREATED,
+        "paid": ScheduledNotification.Type.MASTER_PENALTY_PAID,
+        "waived": ScheduledNotification.Type.MASTER_PENALTY_WAIVED,
+    }
+    notification_type = type_by_event.get(event)
+    if notification_type is None:
+        raise ValidationError({"event": "Unsupported penalty notification event."})
+    expected_statuses = {
+        "created": {Penalty.Status.UNPAID, Penalty.Status.APPLIED_TO_APPOINTMENT},
+        "paid": {Penalty.Status.PAID},
+        "waived": {Penalty.Status.WAIVED},
+    }[event]
+    if penalty.status not in expected_statuses:
+        return None
+
+    current_time = now or timezone.now()
+    due_at = apply_quiet_hours(due_at=current_time, partner=penalty.partner)
+    return _upsert_scheduled_notification(
+        partner=penalty.partner,
+        appointment=None,
+        penalty=penalty,
+        client_profile=penalty.client_profile,
+        reminder_rule=None,
+        type=notification_type,
+        due_at=due_at,
+        idempotency_key=f"penalty:{penalty.id}:master:{event}",
+        now=current_time,
+    )
+
+
+def schedule_client_penalty_applied_notification(
+    *,
+    application: PenaltyApplication,
+    now: datetime | None = None,
+) -> ScheduledNotification | None:
+    """Queue the client notice that a penalty was added to an appointment total."""
+
+    penalty = application.penalty
+    if application.status != PenaltyApplication.Status.ACTIVE:
+        return None
+    if not penalty.client_profile.telegram_identity_id:
+        return None
+
+    current_time = now or timezone.now()
+    due_at = apply_quiet_hours(due_at=current_time, partner=penalty.partner)
+    return _upsert_scheduled_notification(
+        partner=penalty.partner,
+        appointment=application.appointment,
+        penalty=penalty,
+        client_profile=penalty.client_profile,
+        reminder_rule=None,
+        type=ScheduledNotification.Type.CLIENT_PENALTY_APPLIED,
+        due_at=due_at,
+        idempotency_key=f"penalty-application:{application.id}:client:applied",
         now=current_time,
     )
 
@@ -1078,6 +1284,34 @@ def dispatch_notification(
     return final_status
 
 
+def resend_failed_notification(
+    *,
+    actor: User,
+    notification: ScheduledNotification,
+) -> ScheduledNotification:
+    """Queue a partner-visible failed notification again from admin.
+
+    The worker sends it on its next pass (or later, while the partner bot is not
+    active). The existing delivery history is kept, and obsolete notifications are
+    skipped by the normal checks instead of being sent late.
+    """
+
+    ensure_partner_access(actor, notification.partner)
+    if not notification.failed_visible_to_partner:
+        raise ValidationError({"notification": "Only failed notifications can be resent."})
+    with transaction.atomic():
+        queued = retry_failed_notification(notification=notification)
+        record_audit_event(
+            partner=notification.partner,
+            actor=actor,
+            event_type="notification.resend_requested",
+            target=queued,
+            message="Failed notification queued again.",
+            payload={"notification_type": queued.type},
+        )
+    return queued
+
+
 def retry_failed_notification(
     *,
     notification: ScheduledNotification,
@@ -1094,8 +1328,9 @@ def retry_failed_notification(
         locked.status = ScheduledNotification.Status.QUEUED
         locked.due_at = current_time
         locked.save(update_fields=["status", "due_at", "updated_at"])
+        emit_notification_manual_retry(notification=locked)
 
-    if deliver is not None:
+    if deliver is not None and partner_delivery_allowed(locked.partner):
         dispatch_notification(notification=locked, deliver=deliver, now=current_time)
         locked.refresh_from_db()
         if (
@@ -1345,6 +1580,8 @@ def _apply_delivery_failure(
     if terminal or notification.attempt_count >= notification.max_attempts:
         notification.status = ScheduledNotification.Status.FAILED
         notification.failed_visible_to_partner = True
+        if not terminal:
+            emit_notification_retries_exhausted(notification=notification)
         if (
             notification.type in MASTER_FAILURE_MARKER_SOURCE_TYPES
             and notification.appointment_id
@@ -1491,16 +1728,33 @@ def _obsolete_status_for_notification(
         return None
 
     penalty = notification.penalty
-    if notification.type == ScheduledNotification.Type.CLIENT_PENALTY_CREATED:
+    if notification.type in {
+        ScheduledNotification.Type.CLIENT_PENALTY_CREATED,
+        ScheduledNotification.Type.MASTER_PENALTY_CREATED,
+    }:
         if penalty is None or penalty.status not in {
             Penalty.Status.UNPAID,
             Penalty.Status.APPLIED_TO_APPOINTMENT,
         }:
             return ScheduledNotification.Status.STALE
         return None
+    if notification.type == ScheduledNotification.Type.CLIENT_PENALTY_APPLIED:
+        if (
+            penalty is None
+            or notification.appointment_id is None
+            or not PenaltyApplication.objects.filter(
+                penalty=penalty,
+                appointment_id=notification.appointment_id,
+                status=PenaltyApplication.Status.ACTIVE,
+            ).exists()
+        ):
+            return ScheduledNotification.Status.STALE
+        return None
     penalty_status_by_type = {
         ScheduledNotification.Type.CLIENT_PENALTY_PAID: Penalty.Status.PAID,
         ScheduledNotification.Type.CLIENT_PENALTY_WAIVED: Penalty.Status.WAIVED,
+        ScheduledNotification.Type.MASTER_PENALTY_PAID: Penalty.Status.PAID,
+        ScheduledNotification.Type.MASTER_PENALTY_WAIVED: Penalty.Status.WAIVED,
     }
     expected_penalty_status = penalty_status_by_type.get(notification.type)
     if expected_penalty_status is not None:
@@ -1511,6 +1765,9 @@ def _obsolete_status_for_notification(
     appointment = notification.appointment
     proposal = notification.appointment_proposal
     if notification.type == ScheduledNotification.Type.MASTER_MORNING_DIGEST:
+        # A digest held while the bot was stopped is useless on a later day.
+        if now - notification.due_at > MORNING_DIGEST_MAX_DELAY:
+            return ScheduledNotification.Status.SKIPPED
         return None
     if notification.type == ScheduledNotification.Type.CLIENT_SCHEDULE_CONFLICT_RESCHEDULE_REQUEST:
         if appointment is None or appointment.status != Appointment.Status.CONFIRMED:
@@ -1591,6 +1848,9 @@ def _obsolete_status_for_notification(
         ),
         ScheduledNotification.Type.CLIENT_APPOINTMENT_COMPLETED: Appointment.Status.COMPLETED,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_NO_SHOW: Appointment.Status.NO_SHOW,
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_CORRECTED_TO_CANCELLED_BY_CLIENT: (
+            Appointment.Status.CANCELLED_BY_CLIENT
+        ),
     }
     expected_appointment_status = client_status_by_type.get(notification.type)
     if expected_appointment_status is not None:

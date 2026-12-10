@@ -11,6 +11,7 @@ from django.utils.translation import ngettext
 from apps.accounts.selectors import partner_ids_for_user
 from apps.audit.models import AuditEvent, PlatformDiagnostic, WorkerHeartbeat
 from apps.audit.services import evaluate_worker_heartbeat
+from apps.bot.selectors import deliverable_partner_filter
 from apps.broadcasts.models import BroadcastCampaign
 from apps.notifications.models import ScheduledNotification
 
@@ -74,6 +75,21 @@ def audit_events_for_partner(partner) -> QuerySet[AuditEvent]:
     """Return partner-visible activity events for one partner."""
 
     return AuditEvent.objects.filter(partner=partner).select_related("partner", "actor")
+
+
+def recent_audit_events_for_partner(
+    partner,
+    *,
+    event_types,
+    limit: int = 5,
+) -> tuple[AuditEvent, ...]:
+    """Return the newest partner activity events of the given types (local history)."""
+
+    return tuple(
+        audit_events_for_partner(partner)
+        .filter(event_type__in=tuple(event_types))
+        .order_by("-created_at", "-id")[:limit]
+    )
 
 
 def audit_events_visible_to_user(user) -> QuerySet[AuditEvent]:
@@ -240,10 +256,15 @@ def _runtime_component_check(
 
 
 def _notification_lag_check(*, now) -> PlatformHealthCheck:
-    due = ScheduledNotification.objects.filter(
-        status=ScheduledNotification.Status.QUEUED,
-        due_at__lte=now,
-    ).aggregate(total=Count("id"), oldest_due_at=Min("due_at"))
+    # Work held for a paused/suspended partner bot is waiting on purpose, not lagging.
+    due = (
+        ScheduledNotification.objects.filter(
+            status=ScheduledNotification.Status.QUEUED,
+            due_at__lte=now,
+        )
+        .filter(deliverable_partner_filter())
+        .aggregate(total=Count("id"), oldest_due_at=Min("due_at"))
+    )
     total = due["total"] or 0
     oldest_due_at = due["oldest_due_at"]
     if not total or oldest_due_at is None:
@@ -281,6 +302,7 @@ def _broadcast_progress_check(
         BroadcastCampaign.objects.filter(
             status__in=[BroadcastCampaign.Status.QUEUED, BroadcastCampaign.Status.SENDING],
         )
+        .filter(deliverable_partner_filter())
         .select_related("partner")
         .order_by("updated_at", "created_at")
     )

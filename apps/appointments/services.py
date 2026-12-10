@@ -10,6 +10,10 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from apps.accounts.services import ensure_partner_access
+from apps.appointments.integration_events import (
+    record_appointment_created,
+    record_appointment_status_changed,
+)
 from apps.appointments.models import (
     FINAL_APPOINTMENT_STATUSES,
     Appointment,
@@ -588,8 +592,13 @@ def correct_final_appointment_status(
     appointment: Appointment,
     new_status: str,
     reason: str,
+    client_visible_reason: str = "",
 ) -> Appointment:
-    """Correct a final appointment outcome with a required audit reason."""
+    """Correct a final appointment outcome with a required audit reason.
+
+    `reason` is the internal audit reason. `client_visible_reason` is an optional
+    message the client sees with the correction notice.
+    """
 
     ensure_partner_access(actor, appointment.partner)
     cleaned_reason = reason.strip()
@@ -619,7 +628,7 @@ def correct_final_appointment_status(
             )
         old_status = appointment.status
         appointment.status = new_status
-        appointment.client_visible_reason = ""
+        appointment.client_visible_reason = client_visible_reason.strip()
         appointment.last_correction_reason = cleaned_reason
         appointment.last_correction_at = now
         appointment.last_correction_by = actor
@@ -651,10 +660,14 @@ def correct_final_appointment_status(
         )
         if new_status == Appointment.Status.CONFIRMED:
             _on_commit_refresh_confirmed_notifications(appointment.id)
+            _on_commit_schedule_client_correction_notification(appointment.id)
         else:
             _release_active_penalties_if_cancelled(appointment)
             _on_commit_stale_appointment_notifications(appointment.id)
-            _on_commit_schedule_client_status_notification(appointment.id)
+            if new_status == Appointment.Status.CANCELLED_BY_CLIENT:
+                _on_commit_schedule_client_correction_notification(appointment.id)
+            else:
+                _on_commit_schedule_client_status_notification(appointment.id)
     return appointment
 
 
@@ -690,6 +703,75 @@ def replace_appointment_service_items_from_snapshots(
 
     AppointmentServiceItem.objects.filter(appointment=appointment).delete()
     _create_snapshot_items(appointment=appointment, snapshot_items=snapshot_items)
+
+
+def service_item_snapshot(item) -> dict:
+    """Return the snapshot dict of a stored appointment service line."""
+
+    return {
+        "service": item.service,
+        "category_name_snapshot": item.category_name_snapshot,
+        "service_name_snapshot": item.service_name_snapshot,
+        "description_snapshot": item.description_snapshot,
+        "price_amount": item.price_amount,
+        "currency": item.currency,
+        "duration_minutes": item.duration_minutes,
+        "is_custom": item.is_custom,
+        "is_overridden": item.is_overridden,
+        "sort_order": item.sort_order,
+    }
+
+
+def service_snapshot_comparable(snapshot: dict) -> tuple:
+    """Return the client-visible values that tell two service lines apart."""
+
+    service = snapshot.get("service")
+    return (
+        service.id if service is not None else None,
+        snapshot["service_name_snapshot"],
+        snapshot["description_snapshot"],
+        snapshot["price_amount"],
+        snapshot["currency"],
+        snapshot["duration_minutes"],
+        snapshot["is_custom"],
+        snapshot["is_overridden"],
+    )
+
+
+def reuse_unchanged_service_snapshots(*, old_items, new_snapshots) -> tuple[dict, ...]:
+    """Keep an unchanged line's original snapshot.
+
+    A line the master left as it was keeps its booked name, category, and
+    override marker even if the catalog changed since the booking.
+    """
+
+    remaining = [service_item_snapshot(item) for item in old_items]
+    result: list[dict] = []
+    for index, snapshot in enumerate(new_snapshots):
+        match = next(
+            (old for old in remaining if _same_service_line(old=old, new=snapshot)),
+            None,
+        )
+        if match is None:
+            result.append({**snapshot, "sort_order": index})
+            continue
+        remaining.remove(match)
+        result.append({**match, "sort_order": index})
+    return tuple(result)
+
+
+def _same_service_line(*, old: dict, new: dict) -> bool:
+    same_money = (
+        old["price_amount"] == new["price_amount"]
+        and old["currency"] == new["currency"]
+        and old["duration_minutes"] == new["duration_minutes"]
+        and old["description_snapshot"] == new["description_snapshot"]
+    )
+    if not same_money:
+        return False
+    if new["service"] is not None:
+        return old["service"] is not None and old["service"].id == new["service"].id
+    return old["service_name_snapshot"] == new["service_name_snapshot"]
 
 
 def refresh_confirmed_notifications_after_commit(appointment_id) -> None:
@@ -734,6 +816,10 @@ def _on_commit_schedule_client_request_declined_notification(appointment_id) -> 
 
 def _on_commit_schedule_client_status_notification(appointment_id) -> None:
     transaction.on_commit(lambda: _schedule_client_status_notification(appointment_id))
+
+
+def _on_commit_schedule_client_correction_notification(appointment_id) -> None:
+    transaction.on_commit(lambda: _schedule_client_correction_notification(appointment_id))
 
 
 def _on_commit_schedule_master_client_cancelled_notification(appointment_id) -> None:
@@ -785,6 +871,15 @@ def _schedule_client_status_notification(appointment_id) -> None:
         id=appointment_id
     )
     schedule_client_appointment_status_notification(appointment=appointment)
+
+
+def _schedule_client_correction_notification(appointment_id) -> None:
+    from apps.notifications.services import schedule_client_appointment_correction_notification
+
+    appointment = Appointment.objects.select_related("partner", "client_profile").get(
+        id=appointment_id
+    )
+    schedule_client_appointment_correction_notification(appointment=appointment)
 
 
 def _schedule_confirmed_notifications(appointment_id) -> None:
@@ -1095,6 +1190,7 @@ def _record_status_audit(
         payload={"old_status": old_status, "new_status": new_status},
         reason=reason,
     )
+    record_appointment_status_changed(appointment, old_status=old_status, correction=correction)
 
 
 def _record_appointment_created_audit(
@@ -1123,6 +1219,7 @@ def _record_appointment_created_audit(
             "is_near_fit": appointment.is_near_fit,
         },
     )
+    record_appointment_created(appointment)
 
 
 def _apply_status_timestamp(

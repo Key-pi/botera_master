@@ -1,8 +1,8 @@
 # BoteraMaster Product Requirements
 
 Status: finalized MVP product requirements on 2026-08-20, extended with approved behavior through
-the Pilot Wiring and Pilot Acceptance milestones. Last checked against the implementation on
-2026-11-14.
+the Pilot Wiring and Pilot Acceptance milestones and the 2026-12-10 gap closure. Last checked
+against the implementation on 2026-12-10.
 
 This document describes product requirements for the BoteraMaster MVP. It is based on `docs/spec/MVP_SPEC_OVERVIEW.md`. It is not an implementation plan and does not choose a final technical architecture.
 
@@ -120,6 +120,7 @@ Superuser can:
 - Admin UX should expose one main `Bot` section with tabs: Instance, Settings, Content, Notifications, Booking, and Penalties.
 - Partner may enter or replace their own bot token.
 - Partner can switch their own bot between `active` and `paused`.
+- Outbound Telegram delivery (reminders, service notifications, morning digests, broadcasts, and client-master messages) runs only while both the partner and its bot are `active`. While the bot is `paused`, `suspended`, or in `error`, or the partner is suspended or archived, queued work stays queued and is sent after both are active again. Work that became obsolete meanwhile is skipped by the normal rules (for example a reminder for an appointment that already started, or a morning digest more than 12 hours late).
 - `suspended` is superuser-only and cannot be set or cleared by the partner.
 - After saving, the full token must not be shown back to the partner.
 - The UI should show safe bot connection status, such as `active`, `paused`, `suspended`, or `error`.
@@ -156,6 +157,7 @@ Superuser can:
 - If a client business event notification cannot be delivered because the client blocked the bot, the event is logged, the client is marked unavailable for this partner bot, and the master sees a delivery failed marker/notification where action is useful.
 - For manual clients without Telegram identity, Telegram notifications are not created; partner admin should clearly show that there is no Telegram connection for that client.
 - For failed appointment change proposal delivery, the master should have a manual "notify/resend" action.
+- Implemented resend paths: an exhausted client reminder or appointment proposal sends the master a Telegram alert with retry, write to client, and view client buttons (the proposal alert has its own editable text, `master.proposal_delivery_failed`). Any partner-visible failed notification also has a **Resend** button in the dashboard's failed-notification list and a bulk resend action in the notification admin. A resend queues the same notification again (audit event `notification.resend_requested`); it waits while the partner or bot is stopped, and obsolete notifications are skipped instead of sent late.
 - Client appointment reminders are scheduled only when an appointment becomes `confirmed`.
 - Pending reminders for an appointment become stale/invalid when the appointment is rescheduled, cancelled, completed, or marked `no_show`.
 - Broadcast sending should be queued and paced per partner bot.
@@ -172,6 +174,7 @@ Superuser can:
 - Partner-owned records should be scoped by partner as a foundational rule, conceptually similar to TableOS partner-bound data patterns.
 - Partner-scoped admin must filter data by partner and must prevent creating/changing/deleting records under another partner.
 - Suspended partners may access admin only for limited purposes such as viewing data, payment/recovery, or fixing the suspension reason. New client-facing bot actions should be unavailable while suspended.
+- While a partner is suspended, its owner's admin is view-only: model add/change/delete permissions, the partner web surfaces (calendar, conflicts, Bot workspace), and owner services refuse changes with a business-friendly message. A superuser can still change the partner's data.
 - MVP partner admin main navigation should include Dashboard, Calendar, Appointments, Clients, Catalog, Broadcasts, Finance, Bot, and Activity Log.
 - Partner admin default landing screen should be an operational dashboard, not a marketing-style or analytics-heavy page.
 - Dashboard should prioritize today's and tomorrow's calendar/appointments, pending `requested` appointments, failed reminders/notifications, active conflicts or problems, and compact basic stats/revenue.
@@ -222,6 +225,8 @@ Superuser can:
 - Partner can also create an availability window through quick manual input: date, start time, end time.
 - From the calendar, partner should also be able to create blocked/unavailable time and manual appointments through the same select/range workflow.
 - Calendar selection should let the partner choose what they are creating: availability window, blocked time, or manual appointment.
+- Implemented range selection: day and week views show a 30-minute time strip (06:00–23:00) under each day, colored by availability, blocked time, and appointments. Dragging across it with a mouse, finger, or pen (or tapping/pressing Enter on the first and the last cell) opens the quick-create form with that date and range filled in; the partner then chooses availability, blocked time, or a manual appointment. Past cells are disabled. The month view keeps the date/time form only.
+- A future availability window can be edited (start and end) or deleted by the partner owner in admin. If the change leaves confirmed appointments outside availability, the form lists them and asks for confirmation; after saving, those appointments stay as they are and appear in the schedule conflict list. A window that already started is read-only and cannot be deleted. Each edit and deletion is audited.
 - Availability windows, blocked time, appointments, conflicts, and near-fit/request markers should be visually distinguishable by type, such as color/treatment/label.
 - Clicking an existing appointment in the calendar should open a detail panel or modal with key actions: edit, propose reschedule, cancel, mark completed, mark no-show, and message client.
 - Calendar should support quick copy actions such as copy day and copy week in addition to saved availability templates.
@@ -341,15 +346,18 @@ Superuser can:
 - Linking/merging manual client data to a Telegram client profile should not happen silently; master confirmation is required.
 - When linked, previous manual appointment history and visit count should become visible in the partner-scoped client profile.
 - Manual clients without phone, for example only name/note, are not auto-linked later.
+- Implemented linking: the client card of a Telegram client lists manual clients with the same phone (and the manual client's card lists the Telegram client), and the dashboard's **Needs attention** block names Telegram clients with such a match. **Review and merge** shows what moves; after confirmation the Telegram profile is kept, the manual profile's appointments, penalties, and notes move to it, empty name/phone values are filled from the manual profile, and the manual profile is deleted. Future confirmed appointments then get Telegram reminders. The client gets no separate message about the merge. The merge is audited and cannot be undone.
 - Partner can confirm, cancel, complete, reschedule, and mark no-show.
 - For a future `confirmed` appointment, the master may propose client-visible changes such as time, service set, price/duration, or client-visible comment, but these changes should require client confirmation before taking effect.
-- Master private note may be edited by the master without client confirmation because it is not client-visible.
+- Master private note may be edited by the master without client confirmation because it is not client-visible. It can be edited from the appointment card and the calendar appointment panel in admin, and from the Telegram master workspace.
 - Internal-only changes such as master private note, internal-only status metadata, and internal comments do not require client confirmation.
 - When a client-visible appointment change requires confirmation, the current appointment remains unchanged until the client accepts.
 - Client receives a "master proposed appointment changes" message with accept and decline actions.
+- Implemented change proposals: for a future confirmed appointment of a client the bot can reach, the appointment card and the calendar panel offer **Propose changes** (time, service lines with price and duration, client-visible comment, optional message to the client), and the master's Telegram appointment card offers **Propose service changes** (add catalog services, change a line's price and duration, remove lines, change the comment). The client gets `appointment.change_proposed`, sees the booking now and after the change, and accepts or declines; the master gets `master.client_accepted_change` / `master.client_declined_change`, and an expired offer sends `appointment.change_proposal_expired` and `master.change_proposal_expired`. A new proposal supersedes a pending one; acceptance re-checks overlaps.
 - Appointment change proposals expire after 48 hours by default.
 - If a client-visible change proposal expires or is declined, the old appointment remains as it was and both sides should be notified where possible.
 - If the client cannot be reached through Telegram, such as a manual client without Telegram identity, the master can save the change directly with audit logging; the system should make clear that client confirmation/notification was not possible.
+- Implemented direct change: for a future requested or confirmed appointment whose client has no Telegram connection or whose bot is unreachable, the appointment card and the calendar panel offer **Change time or services**. The form edits start time, service lines (catalog or custom, with price and duration overrides), and the client-visible comment, with an optional reason. It warns that the client cannot confirm or be notified, refuses an overlap with another confirmed appointment and a change while a proposal is pending, and keeps an unchanged line's booked snapshot. The change is audited as `appointment.changed_directly` (with the reason) and reminders follow the new time.
 - If a future appointment price or duration is changed by the master, the client must see a marker that the value was changed by the master.
 - Client can cancel and reschedule appointments from the bot.
 - Client can cancel a `requested` appointment before the master responds.
@@ -364,6 +372,7 @@ Superuser can:
 - Correction flow must require a master-provided reason for audit.
 - Final status correction can change data or move between final statuses.
 - Returning a final appointment back to `confirmed` is allowed only through an explicit restore/reopen action for a future appointment, with availability re-check and client notification or confirmation when client-visible changes are involved.
+- A correction keeps the required internal audit reason separate from an optional client-visible message. Restoring to `confirmed` sends the client a "booking restored" notice, and correcting to `cancelled_by_client` sends a "status corrected" notice; corrections to other final statuses send the normal status notice. Clients without a Telegram connection receive nothing.
 - Past final appointments should not be returned to `confirmed`; if another visit is needed, the partner should create or propose a new appointment.
 - Old reminders from before finalization must not be restored automatically. If a future appointment is explicitly restored/reconfirmed, the system creates a fresh reminder schedule.
 - If no slots are available for the selected service(s), the bot should show that there are no suitable slots in the searched/nearest period and suggest contacting the master.
@@ -561,17 +570,17 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - The confirmed conceptual schema is `SystemTemplate(key, language)` plus `PartnerTemplateOverride(partner, key, language)`.
 - System templates define default text/label, content type, allowed placeholders, and whether the template is required.
 - Partner overrides are optional and language-specific.
-- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (140 keys on 2026-11-14, 69 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
+- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (159 keys on 2026-12-10, 78 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
 - Partner should have broad control over bot content in MVP, including as many user-facing bot messages and button labels as is practical for the initial release.
 - MVP editable content should include booking flow, reminders, cancellation/reschedule, client profile, broadcast buttons, contact master, penalties, and no-show related messages/buttons.
 - MVP editable content key groups start with: start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.
-- Common navigation buttons such as back, next, cancel, confirm, retry, and view details are system-only localized in MVP.
-- System error/service texts such as "something went wrong", "slot already taken", and "no available slots" are system-only localized in MVP.
+- Common navigation buttons such as back, next, cancel, confirm, retry, and view details are system-only localized in MVP. Shared labels live in the registry as system-only `common.*` keys.
+- System error/service texts such as "something went wrong", "slot already taken", and "no available slots" are system-only localized in MVP (`error.generic`, `error.slot_taken`, `error.no_slots`). An unexpected bot error answers the client with `error.generic` instead of staying silent.
 - Partner-editable start/welcome message is included and can be overridden per language.
 - Initial editable `start/welcome` keys:
   - `start.welcome` with `{partner_name}`.
   - `start.choose_language` with no placeholders.
-  - `start.profile_incomplete` with `{missing_fields}`.
+  - `start.profile_incomplete` with `{missing_fields}`. `/start` appends it when the partner requires a phone for booking and the client profile has none.
 - Initial editable `booking` keys:
   - `booking.category_select` with no placeholders.
   - `booking.service_select` with `{category_name}`.
@@ -585,7 +594,7 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   - `booking.request_cancelled_by_client` with `{date}`, `{time}`.
   - `booking.request_confirmed_by_master` with `{partner_name}`, `{date}`, `{time}`, `{services}`.
   - `booking.request_declined_by_master` with `{partner_name}`, `{date}`, `{time}`, `{reason}`.
-- `booking.slot_taken` and "no available slots" remain system-only localized service texts in MVP.
+- `error.slot_taken` and `error.no_slots` remain system-only localized service texts in MVP.
 - Ordinary client booking summary/final confirmation does not show penalties unless penalties have already been explicitly applied to that appointment.
 - Initial editable `cancellation/reschedule` keys:
   - `appointment.cancel_confirm_prompt` with `{date}`, `{time}`, `{services}`.
@@ -617,8 +626,10 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   - `reminder.master_morning_digest` with `{date}`, `{appointments}`.
   - `reminder.stale_requested` with `{client_name}`, `{date}`, `{time}`, `{services}`, `{request_age}`.
   - `reminder.failed_delivery_to_master` with `{client_name}`, `{date}`, `{time}`, `{services}`, `{failure_reason}`.
+  - `master.proposal_delivery_failed` (added 2026-12-10) with the same placeholders, for an exhausted appointment proposal.
+- Appointment change proposal keys (added 2026-12-10, partner-editable): `appointment.change_proposed` with `{partner_name}`, `{date}`, `{time}`, `{services}`, `{total}`, `{proposal_expires_at}`; `appointment.change_proposal_accepted` with `{date}`, `{time}`, `{services}`, `{total}`; `appointment.change_proposal_declined` and `appointment.change_proposal_expired` with `{date}`, `{time}`, `{services}`; `master.client_accepted_change` with `{client_name}`, `{date}`, `{time}`, `{services}`, `{total}`; `master.client_declined_change` and `master.change_proposal_expired` with `{client_name}`, `{date}`, `{time}`, `{services}`.
 - Repeated stale requested reminders reuse `reminder.stale_requested`; no separate repeated template is needed in MVP.
-- `reminder.manual_retry_sent` and `reminder.manual_retry_failed` remain system-only localized in MVP.
+- `reminder.manual_retry_sent` and `reminder.manual_retry_failed` remain system-only localized in MVP; since 2026-12-10 their wording says "message" because they also answer proposal retries.
 - `{failure_reason}` shown to partners must be business-friendly and must not expose raw technical payloads.
 - Initial editable `client profile` keys:
   - `profile.main` with `{client_name}`, `{phone}`, `{language}`, `{visit_count}`, `{extra_text}`.
@@ -645,11 +656,11 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   - `master.penalty_created` with `{client_name}`, `{penalty_reason}`, `{penalty_amount}`, `{currency}`.
   - `master.penalty_paid` with `{client_name}`, `{penalty_amount}`, `{currency}`.
   - `master.penalty_waived` with `{client_name}`, `{penalty_amount}`, `{currency}`.
+- The primary master Telegram contact receives a penalty notice for every penalty creation, payment, and waiver, including those the master made; the client receives `penalty.applied_to_appointment` when a penalty is added to an appointment total.
 - Internal penalty status labels such as `unpaid`, `applied_to_appointment`, `paid`, and `waived` remain system-only localized.
 - Technical penalty validation errors, "penalties disabled" explanations, and admin-only correction confirmations remain system-only localized in MVP.
 - Template placeholder `{penalty_reason}` must be a localized business label such as "late cancellation", "no-show", or "late arrival", not a raw enum value.
 - Initial editable `client-master messaging` keys:
-  - `messaging.contact_master_prompt` with `{partner_name}`.
   - `messaging.client_message_received_for_master` with `{client_name}`, `{client_phone}`, `{message_preview}`.
   - `messaging.master_reply_received_for_client` with `{partner_name}`, `{message_text}`.
 - Client confirmation after sending a message to the master remains system-only localized in MVP.
@@ -663,8 +674,8 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - Broadcast message body is partner-authored content, either typed manually for a campaign or reused from the partner's saved broadcast templates.
 - The system should not provide generic marketing body defaults for partners in MVP; system defaults are needed for reusable button labels and service messages.
 - Broadcast button labels are language-specific partner overrides with the same fallback rule as other editable button labels.
+- A campaign may leave a button label empty: each recipient then sees the `broadcast.default_cta_*` label in their own language (with the partner's override for that language). A label typed in the campaign is partner-authored text and is sent to every recipient unchanged.
 - If a partner leaves a broadcast button label override empty for a language, the system default for that language is used.
-- `broadcast.unsubscribe_confirmed` remains system-only localized in MVP.
 - Broadcast delivery/statistics status labels and service errors remain system-only localized in MVP.
 - Partner-editable button labels are also language-specific.
 - Partner is not required to provide overrides for all languages.
@@ -687,13 +698,13 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 
 - Critical partner settings should show a warning/confirmation before saving. Examples include bot token, auto-confirm/manual-confirm mode, cancellation deadline, penalties, reminder timings, quiet hours, and required booking fields.
 - Critical settings use a normal confirmation modal in MVP; typed confirmations such as entering `CONFIRM` are not required.
-- Settings screens should show a short local change history for that setting area where useful.
+- Settings screens should show a short local change history for that setting area where useful. Each Bot workspace tab lists its five most recent Activity Log entries with time and actor, plus a link to the full log.
 - The full settings history remains in the partner-visible activity log/audit log.
 - Partner-editable settings should be validated during save where possible.
 - Invalid save-time values should be rejected with a clear validation error instead of saved and handled later.
 - Reminder settings, cancellation settings, quiet hours, required booking fields, and other numeric/time settings should use explicit min/max constraints in admin/UI.
 - The system should not try to execute nonsensical settings such as reminder timing of `0 minutes` or an extreme value such as `999 days`; those values should be blocked or constrained during configuration.
-- If a previously saved setting becomes invalid after a system change, migration, or stricter validation, runtime should use safe defaults/fallbacks where possible and show a warning to the partner in admin.
+- If a previously saved setting becomes invalid after a system change, migration, or stricter validation, runtime should use safe defaults/fallbacks where possible and show a warning to the partner in admin. Database constraints keep stored values usable at runtime; the Bot workspace shows a "Settings need attention" warning naming each area (booking, notifications, reminders, penalties) whose stored values fail today's validation.
 - Invalid legacy settings must not crash bot runtime or background jobs.
 
 ### Reminders And Notifications

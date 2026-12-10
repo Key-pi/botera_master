@@ -19,6 +19,15 @@
     .client-operations--summary {
       margin-top: 0;
     }
+    .client-merge-suggestions {
+      background: var(--message-warning-bg, #ffc);
+      margin: 0 16px 16px;
+      padding: 12px 16px;
+    }
+    .client-merge-suggestions p,
+    .client-merge-suggestions ul {
+      margin: 0 0 6px;
+    }
     .client-summary {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -128,6 +137,26 @@
             {% translate "No Telegram connection" %}
           {% endif %}
         </p>
+        {% if merge_suggestions %}
+          <div class="client-merge-suggestions" role="note">
+            <p>
+              {% if original.telegram_identity %}
+                {% translate "A client without Telegram has the same phone. If it is the same person, merge that profile into this one so the history and reminders follow the client." %}
+              {% else %}
+                {% translate "A Telegram client has the same phone. If it is the same person, merge this profile into the Telegram one so the history and reminders follow the client." %}
+              {% endif %}
+            </p>
+            <ul>
+              {% for suggestion in merge_suggestions %}
+                <li>
+                  {{ suggestion.profile.display_name }}
+                  {% if suggestion.profile.telegram_identity %}({% translate "Telegram" %}){% else %}({% translate "no Telegram" %}){% endif %}
+                  · <a href="{{ suggestion.url }}">{% translate "Review and merge" %}</a>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
       </fieldset>
     </div>
   {% endif %}

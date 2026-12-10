@@ -19,6 +19,7 @@ from apps.audit.services import (
     record_platform_diagnostic,
     record_worker_heartbeat,
 )
+from apps.bot.models import BotInstance
 from apps.broadcasts.models import BroadcastCampaign
 from apps.notifications.models import ScheduledNotification
 from apps.partners.models import Partner
@@ -197,6 +198,8 @@ def test_platform_health_snapshot_combines_runtime_lag_broadcasts_and_diagnostic
 ):
     now = timezone.now()
     partner = audit_context["first"].partner
+    Partner.objects.filter(id=partner.id).update(status=Partner.Status.ACTIVE)
+    BotInstance.objects.create(partner=partner, status=BotInstance.Status.ACTIVE)
     for component, _label in EXPECTED_RUNTIME_COMPONENTS:
         record_worker_heartbeat(component=component, seen_at=now)
 

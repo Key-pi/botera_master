@@ -34,6 +34,26 @@ EDITABLE_CAMPAIGN_STATUSES = {
 }
 
 
+BUTTON_TYPE_LABELS = {
+    "book": _("Book"),
+    "my_appointments": _("My appointments"),
+    "external_link": _("External link"),
+}
+
+
+def broadcast_buttons_summary(buttons) -> str:
+    """List campaign buttons; an empty label is shown as the localized default."""
+
+    parts = []
+    for button in buttons or []:
+        label = str(button.get("label", "")).strip()
+        if not label:
+            type_label = BUTTON_TYPE_LABELS.get(button.get("type"), button.get("type", ""))
+            label = _("%(type)s (default label)") % {"type": type_label}
+        parts.append(str(label))
+    return ", ".join(parts) or str(_("None"))
+
+
 @admin.register(BroadcastCampaign)
 class BroadcastCampaignAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
     form = BroadcastCampaignAdminForm
@@ -197,8 +217,7 @@ class BroadcastCampaignAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
 
     @admin.display(description=_("Buttons"))
     def buttons_display(self, obj):
-        labels = [button.get("label", "") for button in (obj.buttons or [])]
-        return ", ".join(label for label in labels if label) or _("None")
+        return broadcast_buttons_summary(obj.buttons)
 
     @admin.display(description=_("Progress"))
     def progress_display(self, obj):
@@ -401,8 +420,7 @@ class BroadcastTemplateAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
 
     @admin.display(description=_("Buttons"))
     def buttons_display(self, obj):
-        labels = [button.get("label", "") for button in (obj.buttons or [])]
-        return ", ".join(label for label in labels if label) or _("None")
+        return broadcast_buttons_summary(obj.buttons)
 
     @admin.display(description=_("Reuse"))
     def create_campaign_link(self, obj):

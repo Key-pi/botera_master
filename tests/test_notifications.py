@@ -20,6 +20,7 @@ from apps.appointments.services import (
     transition_appointment_status,
 )
 from apps.audit.models import AuditEvent
+from apps.bot.models import BotInstance
 from apps.catalog.services import create_service, create_service_category
 from apps.clients.services import (
     create_manual_client_profile,
@@ -27,7 +28,12 @@ from apps.clients.services import (
     upsert_telegram_identity,
 )
 from apps.finance.models import Penalty
-from apps.finance.services import create_penalty, mark_penalty_paid
+from apps.finance.services import (
+    apply_penalties_to_appointment,
+    create_penalty,
+    mark_penalty_paid,
+    waive_penalty,
+)
 from apps.notifications.models import (
     DeliveryAttempt,
     PartnerNotificationSettings,
@@ -37,12 +43,15 @@ from apps.notifications.models import (
 from apps.notifications.services import (
     DeliveryResult,
     apply_quiet_hours,
+    cancel_pending_notifications_for_appointment,
     dispatch_notification,
     get_or_create_notification_settings,
     retry_failed_notification,
     schedule_client_schedule_conflict_reschedule_request,
     schedule_failed_delivery_to_master,
+    schedule_reminders_for_confirmed_appointment,
 )
+from apps.partners.models import Partner
 from apps.partners.services import create_partner_with_owner
 from apps.schedule.selectors import (
     default_booking_resource_for_partner,
@@ -107,6 +116,17 @@ def future_start():
 
 def _service_input(service):
     return AppointmentServiceItemInput(service=service)
+
+
+def _enable_partner_delivery(partner):
+    """Make the partner and its bot active; delivery is held otherwise."""
+
+    Partner.objects.filter(id=partner.id).update(status=Partner.Status.ACTIVE)
+    BotInstance.objects.update_or_create(
+        partner=partner,
+        defaults={"status": BotInstance.Status.ACTIVE},
+    )
+    partner.refresh_from_db()
 
 
 @pytest.mark.django_db
@@ -704,6 +724,7 @@ def test_successful_manual_retry_makes_queued_failure_marker_stale(
     future_start,
 ):
     context = notification_context
+    _enable_partner_delivery(context["partner"])
     PartnerNotificationSettings.objects.filter(partner=context["partner"]).update(
         quiet_hours_enabled=False,
     )
@@ -982,3 +1003,280 @@ def test_sent_stale_requested_reminder_schedules_next_repeat(
         status=ScheduledNotification.Status.QUEUED,
         stale_sequence=1,
     ).exists()
+
+
+def _queued_types(appointment) -> list[str]:
+    return sorted(
+        ScheduledNotification.objects.filter(
+            appointment=appointment,
+            status=ScheduledNotification.Status.QUEUED,
+        ).values_list("type", flat=True)
+    )
+
+
+@pytest.mark.django_db
+def test_restoring_cancelled_appointment_requeues_reminders_and_notifies_client(
+    notification_context,
+    future_start,
+    django_capture_on_commit_callbacks,
+):
+    context = notification_context
+    with django_capture_on_commit_callbacks(execute=True):
+        appointment = create_confirmed_appointment(
+            actor=context["owner"],
+            partner=context["partner"],
+            booking_resource=context["resource"],
+            client_profile=context["telegram_client"],
+            start_at=future_start,
+            service_items=[_service_input(context["service"])],
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        transition_appointment_status(
+            actor=context["owner"],
+            appointment=appointment,
+            new_status=Appointment.Status.CANCELLED_BY_MASTER,
+        )
+    assert ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER not in _queued_types(
+        appointment
+    )
+
+    with django_capture_on_commit_callbacks(execute=True):
+        correct_final_appointment_status(
+            actor=context["owner"],
+            appointment=appointment,
+            new_status=Appointment.Status.CONFIRMED,
+            reason="Cancelled by mistake.",
+            client_visible_reason="Sorry, the slot is yours again.",
+        )
+
+    appointment.refresh_from_db()
+    assert appointment.client_visible_reason == "Sorry, the slot is yours again."
+    assert appointment.last_correction_reason == "Cancelled by mistake."
+    assert _queued_types(appointment) == sorted(
+        [
+            ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER,
+            ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER,
+            ScheduledNotification.Type.CLIENT_APPOINTMENT_RESTORED,
+            ScheduledNotification.Type.MASTER_APPOINTMENT_REMINDER,
+        ]
+    )
+    revived = ScheduledNotification.objects.filter(
+        appointment=appointment,
+        type=ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER,
+    )
+    assert all(reminder.attempt_count == 0 for reminder in revived)
+
+
+@pytest.mark.django_db
+def test_rescheduling_reminders_does_not_repeat_an_already_sent_reminder(
+    notification_context,
+    future_start,
+    django_capture_on_commit_callbacks,
+):
+    context = notification_context
+    with django_capture_on_commit_callbacks(execute=True):
+        appointment = create_confirmed_appointment(
+            actor=context["owner"],
+            partner=context["partner"],
+            booking_resource=context["resource"],
+            client_profile=context["telegram_client"],
+            start_at=future_start,
+            service_items=[_service_input(context["service"])],
+        )
+    sent_reminder = ScheduledNotification.objects.filter(
+        appointment=appointment,
+        type=ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER,
+    ).first()
+    ScheduledNotification.objects.filter(id=sent_reminder.id).update(
+        status=ScheduledNotification.Status.SENT,
+    )
+    cancel_pending_notifications_for_appointment(appointment=appointment)
+
+    schedule_reminders_for_confirmed_appointment(appointment=appointment)
+
+    sent_reminder.refresh_from_db()
+    assert sent_reminder.status == ScheduledNotification.Status.SENT
+    assert _queued_types(appointment) == sorted(
+        [
+            ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER,
+            ScheduledNotification.Type.MASTER_APPOINTMENT_REMINDER,
+        ]
+    )
+
+
+@pytest.mark.django_db
+def test_correction_to_cancelled_by_client_notifies_client_once(
+    notification_context,
+    django_capture_on_commit_callbacks,
+):
+    context = notification_context
+    with django_capture_on_commit_callbacks(execute=True):
+        appointment = create_confirmed_appointment(
+            actor=context["owner"],
+            partner=context["partner"],
+            booking_resource=context["resource"],
+            client_profile=context["telegram_client"],
+            start_at=timezone.now() - timedelta(hours=2),
+            service_items=[_service_input(context["service"])],
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        transition_appointment_status(
+            actor=context["owner"],
+            appointment=appointment,
+            new_status=Appointment.Status.NO_SHOW,
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        correct_final_appointment_status(
+            actor=context["owner"],
+            appointment=appointment,
+            new_status=Appointment.Status.CANCELLED_BY_CLIENT,
+            reason="Client called to cancel before the visit.",
+        )
+
+    assert _queued_types(appointment) == [
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_CORRECTED_TO_CANCELLED_BY_CLIENT
+    ]
+    assert ScheduledNotification.objects.filter(
+        appointment=appointment,
+        type=ScheduledNotification.Type.CLIENT_APPOINTMENT_NO_SHOW,
+        status=ScheduledNotification.Status.STALE,
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_restore_notice_is_not_created_for_manual_client(
+    notification_context,
+    future_start,
+    django_capture_on_commit_callbacks,
+):
+    context = notification_context
+    with django_capture_on_commit_callbacks(execute=True):
+        appointment = create_confirmed_appointment(
+            actor=context["owner"],
+            partner=context["partner"],
+            booking_resource=context["resource"],
+            client_profile=context["manual_client"],
+            start_at=future_start,
+            service_items=[_service_input(context["service"])],
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        transition_appointment_status(
+            actor=context["owner"],
+            appointment=appointment,
+            new_status=Appointment.Status.CANCELLED_BY_MASTER,
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        correct_final_appointment_status(
+            actor=context["owner"],
+            appointment=appointment,
+            new_status=Appointment.Status.CONFIRMED,
+            reason="Cancelled by mistake.",
+        )
+
+    assert _queued_types(appointment) == [ScheduledNotification.Type.MASTER_APPOINTMENT_REMINDER]
+
+
+@pytest.mark.django_db
+def test_penalty_lifecycle_queues_master_notices_and_applied_client_notice(
+    notification_context,
+    future_start,
+    django_capture_on_commit_callbacks,
+):
+    context = notification_context
+    with django_capture_on_commit_callbacks(execute=True):
+        source = create_confirmed_appointment(
+            actor=context["owner"],
+            partner=context["partner"],
+            booking_resource=context["resource"],
+            client_profile=context["telegram_client"],
+            start_at=timezone.now() - timedelta(days=2),
+            service_items=[_service_input(context["service"])],
+        )
+        next_visit = create_confirmed_appointment(
+            actor=context["owner"],
+            partner=context["partner"],
+            booking_resource=context["resource"],
+            client_profile=context["telegram_client"],
+            start_at=future_start,
+            service_items=[_service_input(context["service"])],
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        penalty = create_penalty(
+            actor=context["owner"],
+            partner=context["partner"],
+            client_profile=context["telegram_client"],
+            source_appointment=source,
+            reason=Penalty.Reason.NO_SHOW,
+            amount=5000,
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        apply_penalties_to_appointment(
+            actor=context["owner"],
+            appointment=next_visit,
+            penalties=[penalty],
+        )
+
+    penalty_types = set(
+        ScheduledNotification.objects.filter(penalty=penalty).values_list("type", flat=True)
+    )
+    assert penalty_types == {
+        ScheduledNotification.Type.CLIENT_PENALTY_CREATED,
+        ScheduledNotification.Type.MASTER_PENALTY_CREATED,
+        ScheduledNotification.Type.CLIENT_PENALTY_APPLIED,
+    }
+    applied = ScheduledNotification.objects.get(
+        penalty=penalty,
+        type=ScheduledNotification.Type.CLIENT_PENALTY_APPLIED,
+    )
+    assert applied.appointment_id == next_visit.id
+
+    with django_capture_on_commit_callbacks(execute=True):
+        transition_appointment_status(
+            actor=context["owner"],
+            appointment=next_visit,
+            new_status=Appointment.Status.CANCELLED_BY_MASTER,
+        )
+    applied.refresh_from_db()
+    if applied.status == ScheduledNotification.Status.QUEUED:
+        status = dispatch_notification(
+            notification=applied,
+            deliver=lambda _notification: pytest.fail("released penalty must not be announced"),
+        )
+        assert status == ScheduledNotification.Status.STALE
+
+
+@pytest.mark.django_db
+def test_master_penalty_notice_is_created_for_manual_client(
+    notification_context,
+    django_capture_on_commit_callbacks,
+):
+    context = notification_context
+    with django_capture_on_commit_callbacks(execute=True):
+        source = create_confirmed_appointment(
+            actor=context["owner"],
+            partner=context["partner"],
+            booking_resource=context["resource"],
+            client_profile=context["manual_client"],
+            start_at=timezone.now() - timedelta(days=2),
+            service_items=[_service_input(context["service"])],
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        penalty = create_penalty(
+            actor=context["owner"],
+            partner=context["partner"],
+            client_profile=context["manual_client"],
+            source_appointment=source,
+            reason=Penalty.Reason.NO_SHOW,
+            amount=5000,
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        waive_penalty(actor=context["owner"], penalty=penalty)
+
+    assert sorted(
+        ScheduledNotification.objects.filter(penalty=penalty).values_list("type", flat=True)
+    ) == sorted(
+        [
+            ScheduledNotification.Type.MASTER_PENALTY_CREATED,
+            ScheduledNotification.Type.MASTER_PENALTY_WAIVED,
+        ]
+    )

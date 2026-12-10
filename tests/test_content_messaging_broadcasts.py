@@ -96,9 +96,10 @@ def test_content_template_override_validation_and_language_fallback(content_cont
 
     assert SystemTemplate.objects.filter(key="start.welcome", language="uk").exists()
     required_field_template = SystemTemplate.objects.get(
-        key="error.required_field_missing",
+        key="profile.missing_fields_prompt",
         language="en",
     )
+    generic_error_template = SystemTemplate.objects.get(key="error.generic", language="en")
     final_confirm_template = SystemTemplate.objects.get(
         key="booking.final_confirm",
         language="en",
@@ -139,8 +140,9 @@ def test_content_template_override_validation_and_language_fallback(content_cont
         key="master.workspace_private_note_prompt",
         language="en",
     )
-    assert required_field_template.editable is False
+    assert required_field_template.editable is True
     assert required_field_template.placeholder_allowlist == ["missing_fields"]
+    assert generic_error_template.editable is False
     assert "comment" in final_confirm_template.placeholder_allowlist
     assert master_request_template.editable is True
     assert "fit_note" in master_request_template.placeholder_allowlist
@@ -206,7 +208,7 @@ def test_content_template_override_validation_and_language_fallback(content_cont
         set_partner_template_override(
             actor=created.owner,
             partner=created.partner,
-            key="booking.slot_taken",
+            key="error.slot_taken",
             language="uk",
             body="custom",
         )
@@ -373,3 +375,145 @@ def test_broadcast_dispatch_success_and_skip_after_opt_out(communication_context
     assert second_recipient.status == BroadcastRecipient.Status.SKIPPED
     assert second_campaign.status == BroadcastCampaign.Status.COMPLETED
     assert second_campaign.skipped_count == 1
+
+
+@pytest.mark.django_db
+def test_seed_drops_retired_system_templates_but_keeps_partner_overrides(content_context):
+    created = content_context
+    SystemTemplate.objects.create(
+        key="messaging.contact_master_prompt",
+        language="uk",
+        body="retired",
+        content_type="message",
+        editable=True,
+    )
+    PartnerTemplateOverride.objects.create(
+        partner=created.partner,
+        key="messaging.contact_master_prompt",
+        language="uk",
+        body="partner text",
+    )
+
+    seed_system_templates()
+
+    assert not SystemTemplate.objects.filter(key="messaging.contact_master_prompt").exists()
+    assert PartnerTemplateOverride.objects.filter(
+        partner=created.partner,
+        key="messaging.contact_master_prompt",
+    ).exists()
+    assert SystemTemplate.objects.filter(key="common.back", language="ru").exists()
+
+
+def test_common_labels_come_from_system_only_registry_keys():
+    from apps.bot.content import (
+        COMMON_LABEL_KEYS,
+        SYSTEM_TEMPLATE_DEFINITION_BY_KEY,
+        common_label,
+        system_text,
+    )
+
+    for key in COMMON_LABEL_KEYS.values():
+        assert SYSTEM_TEMPLATE_DEFINITION_BY_KEY[key].editable is False
+    assert common_label("back", "en") == "Back"
+    assert common_label("cancel", "ru") == "Отменить"
+    assert common_label("not-common", "uk") is None
+    assert system_text("error.generic", "de").startswith("Щось пішло не так")
+    with pytest.raises(ValueError):
+        system_text("start.welcome", "uk")
+
+
+def test_every_registry_key_is_rendered_by_the_bot():
+    import pathlib
+
+    from apps.bot.content import COMMON_LABEL_KEYS, SYSTEM_TEMPLATE_DEFINITIONS
+
+    root = pathlib.Path(__file__).resolve().parent.parent / "apps"
+    code = "".join(
+        path.read_text()
+        for path in root.rglob("*.py")
+        if "migrations" not in path.parts
+        and not path.name == "content.py"
+        and not (path.parent.name == "bot" and path.name == "views.py")
+    )
+    # Adapter label names reach common.* keys through COMMON_LABEL_KEYS.
+    used_through_labels = set(COMMON_LABEL_KEYS.values())
+    unused = [
+        definition.key
+        for definition in SYSTEM_TEMPLATE_DEFINITIONS
+        if f'"{definition.key}"' not in code and definition.key not in used_through_labels
+    ]
+    assert unused == [], f"registry keys never rendered: {unused}"
+
+
+@pytest.mark.django_db
+def test_broadcast_pacing_is_per_partner_bot(content_context):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.accounts.models import User
+    from apps.bot.models import BotInstance
+    from apps.broadcasts.models import BroadcastCampaign, BroadcastRecipient
+    from apps.broadcasts.services import (
+        BroadcastDeliveryResult,
+        dispatch_due_broadcast_recipients,
+    )
+    from apps.clients.services import (
+        resolve_client_profile_for_telegram_identity,
+        upsert_telegram_identity,
+    )
+    from apps.partners.models import Partner
+    from apps.partners.services import create_partner_with_owner
+
+    first = content_context
+    superuser = User.objects.filter(is_superuser=True).first() or User.objects.create_superuser(
+        username="pacing-root",
+        password="secret",
+    )
+    second = create_partner_with_owner(
+        actor=superuser,
+        partner_name="Second Pacing Partner",
+        owner_username="second-pacing-owner",
+        owner_password="secret",
+    )
+    now = timezone.now()
+    for index, created in enumerate((first, second)):
+        Partner.objects.filter(id=created.partner.id).update(status=Partner.Status.ACTIVE)
+        BotInstance.objects.update_or_create(
+            partner=created.partner,
+            defaults={"status": BotInstance.Status.ACTIVE},
+        )
+        campaign = BroadcastCampaign.objects.create(
+            partner=created.partner,
+            text="Hello",
+            status=BroadcastCampaign.Status.QUEUED,
+            queued_count=2,
+        )
+        for client_index in range(2):
+            profile = resolve_client_profile_for_telegram_identity(
+                partner=created.partner,
+                telegram_identity=upsert_telegram_identity(
+                    telegram_user_id=990000 + index * 10 + client_index,
+                    username=f"pace-{index}-{client_index}",
+                ),
+            )
+            BroadcastRecipient.objects.create(
+                partner=created.partner,
+                campaign=campaign,
+                client_profile=profile,
+                next_attempt_at=now - timedelta(seconds=1),
+            )
+    delivered = []
+
+    def deliver(recipient):
+        delivered.append(recipient.partner_id)
+        return BroadcastDeliveryResult(success=True)
+
+    dispatch_due_broadcast_recipients(deliver=deliver, now=now)
+    assert sorted(delivered) == sorted([first.partner.id, second.partner.id])
+
+    dispatch_due_broadcast_recipients(deliver=deliver, now=now + timedelta(milliseconds=200))
+    assert len(delivered) == 2
+
+    dispatch_due_broadcast_recipients(deliver=deliver, now=now + timedelta(seconds=1))
+    assert len(delivered) == 4

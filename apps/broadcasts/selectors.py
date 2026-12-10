@@ -6,6 +6,7 @@ from django.db.models import Exists, OuterRef, QuerySet
 from django.utils import timezone
 
 from apps.appointments.models import Appointment, AppointmentServiceItem
+from apps.bot.selectors import deliverable_partner_filter
 from apps.broadcasts.models import BroadcastCampaign, BroadcastRecipient
 from apps.clients.models import ClientProfile
 from apps.partners.models import Partner
@@ -45,6 +46,7 @@ def due_broadcast_recipients(*, now=None) -> QuerySet[BroadcastRecipient]:
             status=BroadcastRecipient.Status.QUEUED,
         )
         .filter(next_attempt_at__lte=current_time)
+        .filter(deliverable_partner_filter())
         .select_related(
             "partner",
             "campaign",

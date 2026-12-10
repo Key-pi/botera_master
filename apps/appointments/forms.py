@@ -15,6 +15,7 @@ from apps.accounts.selectors import partner_ids_for_user
 from apps.appointments.models import Appointment
 from apps.appointments.proposals import AppointmentProposalOptionInput
 from apps.appointments.services import (
+    MAX_APPOINTMENT_PRIVATE_NOTE_LENGTH,
     AppointmentServiceItemInput,
     available_appointment_status_targets,
 )
@@ -194,12 +195,142 @@ class AppointmentStatusAdminForm(forms.Form):
             self.fields["reason"].help_text = _(
                 "Required audit reason for correcting a final appointment status."
             )
+            self.fields["client_message"] = forms.CharField(
+                label=_("Message to client"),
+                required=False,
+                max_length=1000,
+                widget=forms.Textarea(attrs={"rows": 3}),
+                help_text=_(
+                    "Optional. Shown to the client with the correction notice when the "
+                    "client has a Telegram connection."
+                ),
+            )
 
     def clean_reason(self) -> str:
         reason = self.cleaned_data.get("reason", "").strip()
         if self.appointment.is_final and not reason:
             raise forms.ValidationError(_("Correction reason is required."))
         return reason
+
+
+class AppointmentPrivateNoteAdminForm(forms.Form):
+    """Edit the master-only note of one appointment."""
+
+    private_master_note = forms.CharField(
+        label=_("Private note"),
+        required=False,
+        max_length=MAX_APPOINTMENT_PRIVATE_NOTE_LENGTH,
+        widget=forms.Textarea(attrs={"rows": 5}),
+        help_text=_(
+            "Only you see this note. The client is not notified, and the text is not "
+            "written to the activity log. Leave empty to remove the note."
+        ),
+    )
+
+
+class AppointmentChangeAdminForm(forms.Form):
+    """Collect a client-visible appointment change (time and comment).
+
+    Service lines come from ``ManualAppointmentServiceItemFormSet`` next to it.
+    """
+
+    start_at = forms.SplitDateTimeField(
+        label=_("Start time"),
+        widget=AdminSplitDateTime,
+    )
+    client_comment = forms.CharField(
+        label=_("Comment visible to the client"),
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+    reason = forms.CharField(
+        label=_("Reason"),
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text=_("Optional. Saved in the activity log."),
+    )
+
+    def __init__(self, *args, appointment: Appointment, **kwargs) -> None:
+        self.appointment = appointment
+        kwargs.setdefault("initial", appointment_change_initial(appointment))
+        super().__init__(*args, **kwargs)
+        self.fields["start_at"].help_text = _("Enter local time in %(timezone)s.") % {
+            "timezone": appointment.partner.timezone,
+        }
+
+    def clean_start_at(self):
+        localized = _partner_local_datetime(
+            self.cleaned_data["start_at"],
+            self.appointment.partner.timezone,
+        )
+        if localized <= timezone.now():
+            raise forms.ValidationError(_("Choose a time in the future."))
+        return localized
+
+    def clean_client_comment(self) -> str:
+        return self.cleaned_data.get("client_comment", "").strip()
+
+    def clean_reason(self) -> str:
+        return self.cleaned_data.get("reason", "").strip()
+
+
+class AppointmentChangeProposalAdminForm(AppointmentChangeAdminForm):
+    """Collect client-visible changes that the client must accept first."""
+
+    reason = None
+    message = forms.CharField(
+        label=_("Message to the client"),
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text=_("Optional. Shown to the client with the proposed changes."),
+    )
+
+    def clean_message(self) -> str:
+        return self.cleaned_data.get("message", "").strip()
+
+
+def appointment_change_initial(appointment: Appointment) -> dict:
+    local_start = timezone.localtime(
+        appointment.start_at,
+        get_zone(appointment.partner.timezone),
+    ).replace(tzinfo=None)
+    return {"start_at": local_start, "client_comment": appointment.client_comment}
+
+
+def appointment_service_line_initial(
+    appointment: Appointment,
+    *,
+    service_queryset: QuerySet[Service],
+) -> list[dict]:
+    """Prefill one service row per booked line with its booked price and duration.
+
+    A line whose catalog service is no longer selectable is offered as a custom
+    line with the booked name, so saving the form unchanged keeps it as it was.
+    """
+
+    selectable_ids = set(service_queryset.values_list("id", flat=True))
+    rows: list[dict] = []
+    for item in appointment.service_items.select_related("service").order_by("sort_order"):
+        row = {
+            "description": item.description_snapshot,
+            "price": Decimal(item.price_amount) / 100,
+            "duration_minutes": item.duration_minutes,
+        }
+        if item.service_id is not None and item.service_id in selectable_ids:
+            row["service"] = item.service_id
+        else:
+            row["custom_name"] = item.service_name_snapshot
+        if item.service is not None and item.description_snapshot == item.service.description:
+            row["description"] = ""
+        rows.append(row)
+    return rows
+
+
+def _partner_local_datetime(value, timezone_name: str):
+    wall_clock = value
+    if timezone.is_aware(wall_clock):
+        wall_clock = timezone.make_naive(wall_clock, timezone.get_current_timezone())
+    return timezone.make_aware(wall_clock, get_zone(timezone_name))
 
 
 class AppointmentProposalAdminForm(forms.Form):

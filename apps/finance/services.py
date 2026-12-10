@@ -49,6 +49,26 @@ def get_or_create_penalty_settings(*, partner: Partner) -> PartnerPenaltySetting
     return settings
 
 
+def stored_penalty_settings_problems(*, partner: Partner) -> tuple[str, ...]:
+    """Return areas whose stored penalty values fail today's validation (read-only)."""
+
+    settings = PartnerPenaltySettings.objects.filter(partner=partner).first()
+    if settings is None:
+        return ()
+    try:
+        for field_name in (
+            "late_cancel_penalty_amount",
+            "no_show_penalty_amount",
+            "late_arrival_penalty_amount",
+        ):
+            _validate_non_negative_money(getattr(settings, field_name), field_name)
+        if settings.late_arrival_threshold_minutes <= 0:
+            raise ValidationError({"late_arrival_threshold_minutes": "Must be positive."})
+    except ValidationError:
+        return ("penalties",)
+    return ()
+
+
 def update_penalty_settings(
     *,
     actor: User,
@@ -330,6 +350,8 @@ def apply_penalties_to_appointment(
             )
 
         _recalculate_appointment_penalty_total(appointment=appointment)
+        for application in applications:
+            _on_commit_schedule_penalty_applied_notification(application_id=application.id)
     return tuple(applications)
 
 
@@ -763,7 +785,10 @@ def _on_commit_schedule_penalty_notification(*, penalty_id, event: str) -> None:
 
 
 def _schedule_penalty_notification_after_commit(*, penalty_id, event: str) -> None:
-    from apps.notifications.services import schedule_client_penalty_notification
+    from apps.notifications.services import (
+        schedule_client_penalty_notification,
+        schedule_master_penalty_notification,
+    )
 
     penalty = (
         Penalty.objects.select_related(
@@ -778,6 +803,31 @@ def _schedule_penalty_notification_after_commit(*, penalty_id, event: str) -> No
     if penalty is None:
         return
     schedule_client_penalty_notification(penalty=penalty, event=event)
+    schedule_master_penalty_notification(penalty=penalty, event=event)
+
+
+def _on_commit_schedule_penalty_applied_notification(*, application_id) -> None:
+    transaction.on_commit(
+        partial(_schedule_penalty_applied_notification_after_commit, application_id=application_id)
+    )
+
+
+def _schedule_penalty_applied_notification_after_commit(*, application_id) -> None:
+    from apps.notifications.services import schedule_client_penalty_applied_notification
+
+    application = (
+        PenaltyApplication.objects.select_related(
+            "partner",
+            "appointment",
+            "penalty",
+            "penalty__client_profile",
+        )
+        .filter(id=application_id)
+        .first()
+    )
+    if application is None:
+        return
+    schedule_client_penalty_applied_notification(application=application)
 
 
 def _recalculate_appointment_penalty_total(*, appointment: Appointment) -> None:

@@ -5288,3 +5288,304 @@ msgstr "Нет активных конфликтов расписания"
 #: templates/schedule/conflicts.html:468
 msgid "Future confirmed appointments fit the current availability and blocked-time rules, or their current conflicts were already kept as is."
 msgstr "Будущие подтвержденные записи соответствуют текущей доступности и правилам заблокированного времени либо их конфликты уже оставлены без изменений."
+
+msgid "Message to client"
+msgstr "Сообщение клиенту"
+
+msgid "Optional. Shown to the client with the correction notice when the client has a Telegram connection."
+msgstr "Необязательно. Клиент увидит его вместе с уведомлением об исправлении, если подключён через Telegram."
+
+msgid "Client appointment restored"
+msgstr "Клиенту: запись восстановлена"
+
+msgid "Client appointment corrected to cancelled by client"
+msgstr "Клиенту: статус исправлен на «отменено клиентом»"
+
+msgid "Appointment restored by master"
+msgstr "Запись восстановлена мастером"
+
+msgid "Appointment status corrected to cancelled by client"
+msgstr "Статус записи исправлен на «отменено клиентом»"
+
+msgid "This partner is suspended by the platform. You can view data, but changes are disabled until the suspension is lifted."
+msgstr "Этот партнёр приостановлен платформой. Данные можно просматривать, но изменения отключены, пока приостановку не снимут."
+
+msgid "This partner is suspended. Changes are disabled until the platform restores it."
+msgstr "Партнёр приостановлен. Изменения отключены, пока платформа его не восстановит."
+
+msgid "Client penalty applied"
+msgstr "Клиенту: штраф добавлен к записи"
+
+msgid "Master penalty created"
+msgstr "Мастеру: штраф создан"
+
+msgid "Master penalty paid"
+msgstr "Мастеру: штраф оплачен"
+
+msgid "Master penalty waived"
+msgstr "Мастеру: штраф списан"
+
+msgid "Leave empty to show the default label in each client's language (Bot > Content > Broadcast buttons)."
+msgstr "Оставьте пустым, чтобы каждый клиент видел стандартную подпись на своём языке (Бот > Тексты > Кнопки рассылок)."
+
+msgid "Leave empty to show the default label in each client's language."
+msgstr "Оставьте пустым, чтобы каждый клиент видел стандартную подпись на своём языке."
+
+msgid "Book"
+msgstr "Записаться"
+
+msgid "My appointments"
+msgstr "Мои записи"
+
+msgid "External link"
+msgstr "Внешняя ссылка"
+
+msgid "%(type)s (default label)"
+msgstr "%(type)s (стандартная подпись)"
+
+msgid "Settings need attention"
+msgstr "Настройки требуют внимания"
+
+msgid "Recent changes"
+msgstr "Последние изменения"
+
+msgid "Full activity log"
+msgstr "Весь журнал действий"
+
+msgid "No changes recorded in this section yet."
+msgstr "В этом разделе ещё нет изменений."
+
+msgid "Booking rules contain a value that current validation no longer accepts. Open the Booking tab, review the values, and save them again."
+msgstr "Правила записи содержат значение, которое текущая проверка больше не принимает. Откройте вкладку «Запись», проверьте значения и сохраните их снова."
+
+msgid "Notification timing contains a value that current validation no longer accepts. Open the Notifications tab and save valid values."
+msgstr "Время уведомлений содержит значение, которое текущая проверка больше не принимает. Откройте вкладку «Уведомления» и сохраните корректные значения."
+
+msgid "Appointment reminder rules contain a value that current validation no longer accepts. Open the Notifications tab and save the reminder rules again."
+msgstr "Правила напоминаний содержат значение, которое текущая проверка больше не принимает. Откройте вкладку «Уведомления» и сохраните правила напоминаний снова."
+
+msgid "Penalty rules contain a value that current validation no longer accepts. Open the Penalties tab and save valid values."
+msgstr "Правила штрафов содержат значение, которое текущая проверка больше не принимает. Откройте вкладку «Штрафы» и сохраните корректные значения."
+
+msgid "Private note"
+msgstr "Приватная заметка"
+
+msgid "Edit private note"
+msgstr "Изменить приватную заметку"
+
+msgid "Save note"
+msgstr "Сохранить заметку"
+
+msgid "Private note saved."
+msgstr "Приватная заметка сохранена."
+
+msgid "Only you see this note. The client is not notified, and the text is not written to the activity log. Leave empty to remove the note."
+msgstr "Эту заметку видите только вы. Клиент не получает уведомление, а текст не записывается в журнал действий. Оставьте пустым, чтобы удалить заметку."
+
+msgid "Occurrences"
+msgstr "Повторов"
+
+msgid "Mark selected diagnostics resolved"
+msgstr "Отметить выбранную диагностику решённой"
+
+msgid "Reopen selected diagnostics"
+msgstr "Вернуть выбранную диагностику в работу"
+
+msgid "%(count)s diagnostic marked resolved."
+msgid_plural "%(count)s diagnostics marked resolved."
+msgstr[0] "Решённой отмечено диагностик: %(count)s."
+msgstr[1] "Решённой отмечено диагностик: %(count)s."
+msgstr[2] "Решённой отмечено диагностик: %(count)s."
+msgstr[3] "Решённой отмечено диагностик: %(count)s."
+
+msgid "%(count)s diagnostic reopened."
+msgid_plural "%(count)s diagnostics reopened."
+msgstr[0] "Возвращено в работу диагностик: %(count)s."
+msgstr[1] "Возвращено в работу диагностик: %(count)s."
+msgstr[2] "Возвращено в работу диагностик: %(count)s."
+msgstr[3] "Возвращено в работу диагностик: %(count)s."
+
+msgid "Availability window changed"
+msgstr "Окно доступности изменено"
+
+msgid "Availability window deleted"
+msgstr "Окно доступности удалено"
+
+msgid "Notification not found."
+msgstr "Уведомление не найдено."
+
+msgid "Notification queued for resend"
+msgstr "Уведомление поставлено на повторную отправку"
+
+msgid "Proposal not delivered to client"
+msgstr "Предложение не доставлено клиенту"
+
+msgid "Resend selected failed notifications"
+msgstr "Повторно отправить выбранные неудачные уведомления"
+
+msgid "Save anyway; the listed appointments will appear in schedule conflicts"
+msgstr "Всё равно сохранить; эти записи появятся в конфликтах расписания"
+
+msgid "The notification is queued for sending again."
+msgstr "Уведомление поставлено в очередь на повторную отправку."
+
+msgid "This notification is not waiting for a resend."
+msgstr "Это уведомление не ожидает повторной отправки."
+
+msgid "Resend"
+msgstr "Отправить ещё раз"
+
+msgid "Select a time range to create an item"
+msgstr "Выберите промежуток времени, чтобы создать запись"
+
+msgid "Drag across the time cells of a day (or tap the first and the last cell) to create availability, blocked time, or an appointment for that range."
+msgstr "Протяните по ячейкам времени в дне (или нажмите первую и последнюю ячейку), чтобы создать доступность, блокировку или запись на этот промежуток."
+
+msgid "This change leaves %(count)s confirmed appointment(s) outside availability: %(appointments)s. Confirm to save; the appointments stay as they are and appear in schedule conflicts."
+msgstr "После этого изменения подтверждённые записи (%(count)s) окажутся вне доступности: %(appointments)s. Подтвердите сохранение; записи останутся без изменений и появятся в конфликтах расписания."
+
+msgid "Deleting this window leaves %(counter)s confirmed appointment outside availability. It stays as it is and appears in schedule conflicts."
+msgid_plural "Deleting this window leaves %(counter)s confirmed appointments outside availability. They stay as they are and appear in schedule conflicts."
+msgstr[0] "После удаления этого окна подтверждённые записи (%(counter)s) окажутся вне доступности. Они останутся без изменений и появятся в конфликтах расписания."
+msgstr[1] "После удаления этого окна подтверждённые записи (%(counter)s) окажутся вне доступности. Они останутся без изменений и появятся в конфликтах расписания."
+msgstr[2] "После удаления этого окна подтверждённые записи (%(counter)s) окажутся вне доступности. Они останутся без изменений и появятся в конфликтах расписания."
+msgstr[3] "После удаления этого окна подтверждённые записи (%(counter)s) окажутся вне доступности. Они останутся без изменений и появятся в конфликтах расписания."
+
+msgid "%(count)s notification queued for sending again."
+msgid_plural "%(count)s notifications queued for sending again."
+msgstr[0] "Поставлено на повторную отправку уведомлений: %(count)s."
+msgstr[1] "Поставлено на повторную отправку уведомлений: %(count)s."
+msgstr[2] "Поставлено на повторную отправку уведомлений: %(count)s."
+msgstr[3] "Поставлено на повторную отправку уведомлений: %(count)s."
+
+msgid "Appointment changed. The client was not notified."
+msgstr "Запись изменена. Клиент не уведомлён."
+
+msgid "Change appointment directly"
+msgstr "Изменить запись напрямую"
+
+msgid "Choose a time in the future."
+msgstr "Выберите время в будущем."
+
+msgid "Comment visible to the client"
+msgstr "Комментарий, который видит клиент"
+
+msgid "Merge clients"
+msgstr "Объединить клиентов"
+
+msgid "No matching client to merge."
+msgstr "Нет подходящего клиента для объединения."
+
+msgid "Optional. Saved in the activity log."
+msgstr "Необязательно. Сохраняется в журнале действий."
+
+msgid "Only a future requested or confirmed appointment of a client without a working Telegram connection can be changed directly."
+msgstr "Напрямую можно изменить только будущий запрос или подтверждённую запись клиента без рабочей связи в Telegram."
+
+msgid "Clients merged. Moved %(appointments)s appointment(s) and %(penalties)s penalty(ies) to the Telegram client."
+msgstr "Клиенты объединены. К Telegram-клиенту перенесено записей: %(appointments)s, штрафов: %(penalties)s."
+
+msgid "A Telegram client has the same phone. If it is the same person, merge this profile into the Telegram one so the history and reminders follow the client."
+msgstr "У Telegram-клиента такой же телефон. Если это тот же человек, объедините этот профиль с Telegram-профилем, чтобы история и напоминания перешли к клиенту."
+
+msgid "A client without Telegram has the same phone. If it is the same person, merge that profile into this one so the history and reminders follow the client."
+msgstr "У клиента без Telegram такой же телефон. Если это тот же человек, объедините тот профиль с этим, чтобы история и напоминания перешли к клиенту."
+
+msgid "Change time or services"
+msgstr "Изменить время или услуги"
+
+msgid "Comment and reason"
+msgstr "Комментарий и причина"
+
+msgid "Future confirmed appointments get Telegram reminders after the merge. The client is not sent a separate message about the merge. This cannot be undone."
+msgstr "После объединения будущие подтверждённые записи получат напоминания в Telegram. Отдельного сообщения об объединении клиент не получит. Это действие нельзя отменить."
+
+msgid "Possibly the same person as a client without Telegram (same phone):"
+msgstr "Возможно, тот же человек, что и клиент без Telegram (тот же телефон):"
+
+msgid "Review and merge"
+msgstr "Просмотреть и объединить"
+
+msgid "The bot cannot reach this client, so they cannot confirm the change and will not be notified. The change is saved at once and recorded in the activity log."
+msgstr "Бот не может связаться с этим клиентом, поэтому клиент не сможет подтвердить изменение и не получит уведомление. Изменение сохранится сразу и попадёт в журнал действий."
+
+msgid "This client has no Telegram connection, so they cannot confirm the change and will not be notified. The change is saved at once and recorded in the activity log."
+msgstr "У этого клиента нет связи в Telegram, поэтому он не сможет подтвердить изменение и не получит уведомление. Изменение сохранится сразу и попадёт в журнал действий."
+
+msgid "The end time follows from the service durations. The time may be outside availability, but a confirmed appointment cannot overlap another confirmed appointment."
+msgstr "Время окончания определяется длительностью услуг. Время может быть вне доступности, но подтверждённая запись не может пересекаться с другой подтверждённой записью."
+
+msgid "What happens"
+msgstr "Что произойдёт"
+
+msgid "no Telegram"
+msgstr "без Telegram"
+
+msgid "Save change"
+msgstr "Сохранить изменение"
+
+msgid "%(client)s, now %(start)s (%(status)s)."
+msgstr "%(client)s, сейчас %(start)s (%(status)s)."
+
+msgid "The client without Telegram “%(manual)s” is merged into the Telegram client “%(telegram)s”. Its appointments, penalties, and notes move to the Telegram client, and the manual profile is deleted. The Telegram client keeps their own name, phone, and language; empty values are filled from the manual profile."
+msgstr "Клиент без Telegram «%(manual)s» будет объединён с Telegram-клиентом «%(telegram)s». Его записи, штрафы и заметки перейдут к Telegram-клиенту, а ручной профиль будет удалён. Telegram-клиент сохраняет своё имя, телефон и язык; пустые значения заполняются из ручного профиля."
+
+msgid "To move: %(visits)s completed visit(s), %(future)s future appointment(s), %(penalties)s unpaid penalty(ies)."
+msgstr "Будет перенесено: завершённых визитов — %(visits)s, будущих записей — %(future)s, неоплаченных штрафов — %(penalties)s."
+
+msgid "Clients merged"
+msgstr "Клиенты объединены"
+
+msgid "Appointment changed without client confirmation"
+msgstr "Запись изменена без подтверждения клиента"
+
+msgid "Appointment change offer expired"
+msgstr "Предложение изменений записи устарело"
+
+msgid "Appointment changes accepted"
+msgstr "Изменения записи приняты"
+
+msgid "Appointment changes declined"
+msgstr "Изменения записи отклонены"
+
+msgid "Appointment changes proposed"
+msgstr "Предложены изменения записи"
+
+msgid "Client accepted appointment changes"
+msgstr "Клиент принял изменения записи"
+
+msgid "Client declined appointment changes"
+msgstr "Клиент отклонил изменения записи"
+
+msgid "Message to the client"
+msgstr "Сообщение клиенту"
+
+msgid "Optional. Shown to the client with the proposed changes."
+msgstr "Необязательно. Клиент увидит его вместе с предложенными изменениями."
+
+msgid "Propose appointment changes"
+msgstr "Предложить изменения записи"
+
+msgid "changes client comment"
+msgstr "меняет комментарий клиента"
+
+msgid "proposed client comment"
+msgstr "предложенный комментарий клиента"
+
+msgid "Comment and message"
+msgstr "Комментарий и сообщение"
+
+msgid "Propose changes"
+msgstr "Предложить изменения"
+
+msgid "The client gets these changes in Telegram with Accept and Decline buttons. The appointment stays as it is until the client accepts; the offer expires after 48 hours."
+msgstr "Клиент получит эти изменения в Telegram с кнопками «Принять» и «Отклонить». До согласия клиента запись остаётся без изменений; предложение действует 48 часов."
+
+msgid "Changes can be proposed only for a future confirmed appointment of a client the bot can reach."
+msgstr "Предложить изменения можно только для будущей подтверждённой записи клиента, с которым бот может связаться."
+
+msgid "Changes sent to the client. The appointment stays as it is until the client accepts."
+msgstr "Изменения отправлены клиенту. До его согласия запись остаётся без изменений."
+
+msgid "Send to the client"
+msgstr "Отправить клиенту"

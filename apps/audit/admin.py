@@ -3,10 +3,12 @@ from __future__ import annotations
 import json
 
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.urls import NoReverseMatch, reverse
 from django.utils.html import format_html, format_html_join
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 
 from apps.audit.models import AuditEvent, PlatformDiagnostic, WorkerHeartbeat
 from apps.audit.presentation import (
@@ -23,7 +25,11 @@ from apps.audit.selectors import (
     platform_diagnostics_visible_to_user,
     platform_health_snapshot,
 )
-from apps.audit.services import evaluate_worker_heartbeat
+from apps.audit.services import (
+    evaluate_worker_heartbeat,
+    mark_diagnostic_resolved,
+    reopen_diagnostic,
+)
 from core.admin import PartnerScopedAdminMixin
 from core.timezones import to_partner_time
 
@@ -277,7 +283,18 @@ class AuditEventAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
 
 @admin.register(PlatformDiagnostic)
 class PlatformDiagnosticAdmin(admin.ModelAdmin):
-    list_display = ["component", "severity", "code", "partner", "queue", "worker", "created_at"]
+    list_display = [
+        "component",
+        "severity",
+        "code",
+        "partner",
+        "occurrences",
+        "queue",
+        "worker",
+        "created_at",
+        "resolved_at",
+    ]
+    actions = ["mark_resolved", "reopen"]
     list_filter = [DiagnosticResolutionFilter, "component", "severity", "code", "partner"]
     search_fields = ["code", "message", "queue", "worker", "target_type", "target_id"]
     autocomplete_fields = ["partner"]
@@ -291,6 +308,46 @@ class PlatformDiagnosticAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         return platform_diagnostics_visible_to_user(request.user)
+
+    @admin.display(description=_("Occurrences"))
+    def occurrences(self, obj: PlatformDiagnostic) -> int:
+        return int((obj.metadata or {}).get("occurrences", 1))
+
+    @admin.action(description=_("Mark selected diagnostics resolved"))
+    def mark_resolved(self, request, queryset):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        resolved = 0
+        for diagnostic in queryset.filter(resolved_at__isnull=True):
+            mark_diagnostic_resolved(diagnostic)
+            resolved += 1
+        self.message_user(
+            request,
+            ngettext(
+                "%(count)s diagnostic marked resolved.",
+                "%(count)s diagnostics marked resolved.",
+                resolved,
+            )
+            % {"count": resolved},
+        )
+
+    @admin.action(description=_("Reopen selected diagnostics"))
+    def reopen(self, request, queryset):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        reopened = 0
+        for diagnostic in queryset.filter(resolved_at__isnull=False):
+            reopen_diagnostic(diagnostic)
+            reopened += 1
+        self.message_user(
+            request,
+            ngettext(
+                "%(count)s diagnostic reopened.",
+                "%(count)s diagnostics reopened.",
+                reopened,
+            )
+            % {"count": reopened},
+        )
 
     def has_add_permission(self, request):
         return request.user.is_superuser

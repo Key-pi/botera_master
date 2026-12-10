@@ -76,6 +76,10 @@ EVENT_PRESENTATIONS = {
         _("Appointment change declined"),
         "appointments",
     ),
+    "appointment.changed_directly": ActivityPresentation(
+        _("Appointment changed without client confirmation"),
+        "appointments",
+    ),
     "appointment.proposal_cancelled": ActivityPresentation(
         _("Appointment change proposal cancelled"),
         "appointments",
@@ -106,6 +110,14 @@ EVENT_PRESENTATIONS = {
     ),
     "schedule.conflict_reschedules_requested": ActivityPresentation(
         _("Conflict reschedules requested"),
+        "calendar",
+    ),
+    "schedule.availability_window_updated": ActivityPresentation(
+        _("Availability window changed"),
+        "calendar",
+    ),
+    "schedule.availability_window_deleted": ActivityPresentation(
+        _("Availability window deleted"),
         "calendar",
     ),
     "schedule.settings_updated": ActivityPresentation(
@@ -151,6 +163,10 @@ EVENT_PRESENTATIONS = {
         "messages",
     ),
     "notification.sent": ActivityPresentation(_("Notification sent"), "notifications"),
+    "notification.resend_requested": ActivityPresentation(
+        _("Notification queued for resend"),
+        "notifications",
+    ),
     "notification.failed": ActivityPresentation(_("Notification delivery failed"), "notifications"),
     "notification.settings_updated": ActivityPresentation(
         _("Notification settings updated"),
@@ -181,6 +197,7 @@ EVENT_PRESENTATIONS = {
     "partner.settings_updated": ActivityPresentation(_("Partner settings updated"), "settings"),
     "client.created": ActivityPresentation(_("Client created"), "clients_catalog"),
     "client.updated": ActivityPresentation(_("Client updated"), "clients_catalog"),
+    "client.profiles_merged": ActivityPresentation(_("Clients merged"), "clients_catalog"),
     "catalog.service_created": ActivityPresentation(_("Service created"), "clients_catalog"),
     "catalog.service_updated": ActivityPresentation(_("Service updated"), "clients_catalog"),
 }

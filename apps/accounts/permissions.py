@@ -25,7 +25,7 @@ PARTNER_OWNER_PERMISSION_RULES = (
         "availabilitytemplatewindow",
         ("view", "add", "change", "delete"),
     ),
-    ("schedule", "availabilitywindow", ("view", "add")),
+    ("schedule", "availabilitywindow", ("view", "add", "change", "delete")),
     ("schedule", "blockedtime", ("view", "add", "change", "delete")),
     ("appointments", "appointment", ("view", "add", "change")),
     ("appointments", "appointmentserviceitem", ("view",)),

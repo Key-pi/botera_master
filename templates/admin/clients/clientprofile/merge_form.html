@@ -1,0 +1,38 @@
+{% extends "admin/base_site.html" %}
+{% load admin_urls i18n %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+    &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+    &rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+    &rsaquo; <a href="{{ change_url }}">{{ client_profile }}</a>
+    &rsaquo; {% translate "Merge clients" %}
+  </div>
+{% endblock %}
+
+{% block content %}
+  <div id="content-main">
+    <fieldset class="module aligned">
+      <h2>{% translate "What happens" %}</h2>
+      <div class="form-row">
+        <p>
+          {% blocktranslate with manual=manual_profile.display_name telegram=telegram_profile.display_name %}The client without Telegram “{{ manual }}” is merged into the Telegram client “{{ telegram }}”. Its appointments, penalties, and notes move to the Telegram client, and the manual profile is deleted. The Telegram client keeps their own name, phone, and language; empty values are filled from the manual profile.{% endblocktranslate %}
+        </p>
+        <p>
+          {% blocktranslate with visits=manual_summary.completed_visit_count future=manual_summary.future_appointment_count penalties=manual_summary.outstanding_penalty_count %}To move: {{ visits }} completed visit(s), {{ future }} future appointment(s), {{ penalties }} unpaid penalty(ies).{% endblocktranslate %}
+        </p>
+        <p>
+          {% translate "Future confirmed appointments get Telegram reminders after the merge. The client is not sent a separate message about the merge. This cannot be undone." %}
+        </p>
+      </div>
+    </fieldset>
+    <form method="post">
+      {% csrf_token %}
+      <div class="submit-row">
+        <input type="submit" value="{% translate 'Merge clients' %}" class="default">
+        <a href="{{ change_url }}">{% translate "Cancel" %}</a>
+      </div>
+    </form>
+  </div>
+{% endblock %}

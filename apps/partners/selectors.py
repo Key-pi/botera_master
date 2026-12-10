@@ -17,6 +17,8 @@ from apps.appointments.selectors import (
 )
 from apps.bot.models import BotInstance, PartnerTelegramContact
 from apps.bot.selectors import bot_instance_for_partner, primary_master_telegram_contact
+from apps.clients.models import ClientProfile
+from apps.clients.selectors import telegram_clients_with_manual_phone_match
 from apps.finance.selectors import FinanceReport, finance_report_for_partner
 from apps.notifications.models import ScheduledNotification
 from apps.notifications.selectors import failed_notifications_visible_to_partner
@@ -98,6 +100,8 @@ class PartnerDashboardSnapshot:
     schedule_conflicts: tuple[ScheduleConflict, ...]
     schedule_conflict_count: int
     today_finance: FinanceReport
+    merge_candidate_clients: tuple[ClientProfile, ...] = ()
+    merge_candidate_count: int = 0
 
 
 def visible_partners_for_user(user: User) -> QuerySet[Partner]:
@@ -157,6 +161,7 @@ def partner_dashboard_snapshot(
     )
     onboarding = partner_onboarding_snapshot(partner=partner)
     setup_status = onboarding.setup_status
+    merge_candidates = telegram_clients_with_manual_phone_match(partner)
 
     return PartnerDashboardSnapshot(
         partner=partner,
@@ -182,6 +187,8 @@ def partner_dashboard_snapshot(
             end_date=local_today,
             now=current_time,
         ),
+        merge_candidate_clients=tuple(merge_candidates[:DASHBOARD_LIST_LIMIT]),
+        merge_candidate_count=merge_candidates.count(),
     )
 
 
@@ -241,6 +248,45 @@ def partner_onboarding_snapshot(*, partner: Partner) -> PartnerOnboardingSnapsho
         required_steps=required_steps,
         operational_steps=operational_steps,
     )
+
+
+SETTINGS_PROBLEM_MESSAGES = {
+    "booking": _(
+        "Booking rules contain a value that current validation no longer accepts. "
+        "Open the Booking tab, review the values, and save them again."
+    ),
+    "notifications": _(
+        "Notification timing contains a value that current validation no longer accepts. "
+        "Open the Notifications tab and save valid values."
+    ),
+    "reminders": _(
+        "Appointment reminder rules contain a value that current validation no longer accepts. "
+        "Open the Notifications tab and save the reminder rules again."
+    ),
+    "penalties": _(
+        "Penalty rules contain a value that current validation no longer accepts. "
+        "Open the Penalties tab and save valid values."
+    ),
+}
+
+
+def partner_settings_warnings(partner: Partner) -> tuple[str, ...]:
+    """Explain stored partner settings that today's validation would reject.
+
+    Stored values stay usable (database constraints guard them), so this is an
+    admin warning, not a runtime error.
+    """
+
+    from apps.finance.services import stored_penalty_settings_problems
+    from apps.notifications.services import stored_notification_settings_problems
+    from apps.schedule.services import stored_schedule_settings_problems
+
+    problems = (
+        *stored_schedule_settings_problems(partner=partner),
+        *stored_notification_settings_problems(partner=partner),
+        *stored_penalty_settings_problems(partner=partner),
+    )
+    return tuple(str(SETTINGS_PROBLEM_MESSAGES[problem]) for problem in problems)
 
 
 def setup_required_partners() -> QuerySet[Partner]:

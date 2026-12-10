@@ -2,7 +2,7 @@
 
 Status: finalized MVP domain model on 2026-08-20, not final database schema. Concepts here are
 implemented; exact persistence is in `SCHEMA_DRAFT.md` and the Django models. Last checked against
-the implementation on 2026-11-14.
+the implementation on 2026-12-10.
 
 Last reviewed: 2026-08-20.
 
@@ -89,6 +89,7 @@ Meaning:
 - `active` means the bot should be running normally.
 - `paused` means the bot was voluntarily/manually stopped.
 - `suspended` means the platform stopped the bot because of payment, administrative, or policy reasons.
+- Outbound delivery through the bot (reminders, notifications, broadcasts, messages) runs only while both the bot and its partner are `active`; in every other state queued work is held and resumes when both are active again.
 - `error` means the bot cannot run because of invalid token, Telegram error, or another runtime/configuration problem.
 
 Runtime eligibility:
@@ -231,7 +232,7 @@ Language rule:
 - Initial editable content groups are start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.
 - Common navigation buttons and system error/service texts are system-only localized in MVP.
 - Initial editable `start/welcome` and `booking` keys are confirmed as the first content-key group.
-- `booking.slot_taken` and "no available slots" remain system-only localized service texts in MVP.
+- `error.slot_taken` and `error.no_slots` are system-only localized service texts in MVP.
 - Ordinary client booking summary/final confirmation does not show penalties unless penalties have already been explicitly applied to that appointment.
 - Initial editable cancellation/reschedule keys are confirmed as the second content-key group.
 - `appointment.late_cancel_blocked` remains system-only localized in MVP.

@@ -8,14 +8,17 @@ from typing import Any
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
+from django.db.models import Min
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.accounts.services import ensure_partner_access
+from apps.audit.emitters import emit_broadcast_backoff, emit_broadcast_campaign_failed
 from apps.audit.services import record_audit_event
 from apps.broadcasts.models import (
     BROADCAST_RECIPIENT_RETAIN_DAYS,
     DEFAULT_BROADCAST_MAX_ATTEMPTS,
+    MIN_BROADCAST_SEND_INTERVAL_SECONDS,
     BroadcastCampaign,
     BroadcastRecipient,
     BroadcastTemplate,
@@ -477,13 +480,17 @@ def dispatch_due_broadcast_recipients(
     now=None,
     limit: int = 100,
 ) -> BroadcastDispatchSummary:
-    """Dispatch queued broadcast recipients with durable per-recipient state."""
+    """Dispatch at most one due recipient per partner bot, paced per bot.
+
+    `limit` caps how many partner bots are served in one call. A bot that sent a
+    broadcast message less than `MIN_BROADCAST_SEND_INTERVAL_SECONDS` ago is
+    skipped until a later call, so each bot respects its own Telegram pace while
+    campaigns of different partners progress side by side.
+    """
 
     current_time = now or timezone.now()
     summary = BroadcastDispatchSummary()
-    recipient_ids = list(
-        due_broadcast_recipients(now=current_time).values_list("id", flat=True)[:limit]
-    )
+    recipient_ids = _next_paced_recipient_ids(now=current_time, limit=limit)
     for recipient_id in recipient_ids:
         recipient = BroadcastRecipient.objects.get(id=recipient_id)
         status = dispatch_broadcast_recipient(
@@ -493,6 +500,37 @@ def dispatch_due_broadcast_recipients(
         )
         summary = summary.add(status)
     return summary
+
+
+def _next_paced_recipient_ids(*, now, limit: int) -> list:
+    due = due_broadcast_recipients(now=now)
+    partner_ids = list(
+        due.values("partner_id")
+        .annotate(first_due_at=Min("next_attempt_at"))
+        .order_by("first_due_at", "partner_id")
+        .values_list("partner_id", flat=True)[:limit]
+    )
+    pace_cutoff = now - timedelta(seconds=MIN_BROADCAST_SEND_INTERVAL_SECONDS)
+    recently_sent = set(
+        DeliveryAttempt.objects.filter(
+            partner_id__in=partner_ids,
+            broadcast_recipient__isnull=False,
+            attempted_at__gt=pace_cutoff,
+        ).values_list("partner_id", flat=True)
+    )
+    recipient_ids = []
+    for partner_id in partner_ids:
+        if partner_id in recently_sent:
+            continue
+        recipient_id = (
+            due.filter(partner_id=partner_id)
+            .order_by("next_attempt_at", "created_at")
+            .values_list("id", flat=True)
+            .first()
+        )
+        if recipient_id is not None:
+            recipient_ids.append(recipient_id)
+    return recipient_ids
 
 
 def dispatch_broadcast_recipient(
@@ -649,6 +687,11 @@ def _apply_broadcast_delivery_failure(
             recipient=recipient,
             result=result,
         )
+        if result.retry_after_seconds or result.failure_code in RATE_LIMIT_FAILURE_CODES:
+            emit_broadcast_backoff(
+                recipient=recipient,
+                retry_after_seconds=result.retry_after_seconds,
+            )
         return
 
     recipient.status = BroadcastRecipient.Status.FAILED
@@ -770,6 +813,8 @@ def _finalize_campaign_if_done(campaign: BroadcastCampaign) -> None:
             else "Broadcast campaign completed."
         ),
     )
+    if stored.status == BroadcastCampaign.Status.FAILED_PARTIAL:
+        emit_broadcast_campaign_failed(campaign=stored)
     campaign.status = stored.status
     campaign.finished_at = stored.finished_at
 
@@ -901,8 +946,7 @@ def _clean_broadcast_buttons(buttons: list[dict[str, Any]]) -> list[dict[str, An
         url = str(button.get("url", "")).strip()
         if button_type not in ALLOWED_BROADCAST_BUTTON_TYPES:
             raise ValidationError({"buttons": f"Unsupported button type: {button_type}."})
-        if not label:
-            raise ValidationError({"buttons": "Button label is required."})
+        # An empty label means "use the localized default for each recipient".
         if len(label) > 64:
             raise ValidationError({"buttons": "Button label must be 64 characters or shorter."})
         if button_type == "external_link" and not url:

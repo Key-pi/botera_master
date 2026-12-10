@@ -9,52 +9,7 @@
 {% block extrastyle %}
   {{ block.super }}
   <link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">
-  <style>
-    .manual-appointment-form .form-row {
-      overflow: visible;
-    }
-    .manual-appointment-form .service-lines {
-      display: grid;
-      gap: 12px;
-      margin-bottom: 12px;
-    }
-    .manual-appointment-form .service-line {
-      margin: 0;
-      padding: 12px;
-    }
-    .manual-appointment-form .service-line-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px 16px;
-    }
-    .manual-appointment-form .service-line-grid > div {
-      min-width: 0;
-    }
-    .manual-appointment-form .service-line-grid select,
-    .manual-appointment-form .service-line-grid input,
-    .manual-appointment-form .service-line-grid textarea {
-      box-sizing: border-box;
-      max-width: 100%;
-      width: 100%;
-    }
-    .manual-appointment-form .service-line-delete {
-      align-items: center;
-      display: flex;
-      gap: 8px;
-      margin-top: 10px;
-    }
-    .manual-appointment-form .service-line-delete input {
-      width: auto;
-    }
-    .manual-appointment-form .service-line-errors {
-      margin-bottom: 8px;
-    }
-    @media (max-width: 767px) {
-      .manual-appointment-form .service-line-grid {
-        grid-template-columns: minmax(0, 1fr);
-      }
-    }
-  </style>
+  {% include "admin/appointments/includes/service_lines_style.html" %}
 {% endblock %}
 
 {% block coltype %}colM{% endblock %}
@@ -70,7 +25,7 @@
 {% endblock %}
 
 {% block content %}
-  <div id="content-main" class="manual-appointment-form">
+  <div id="content-main" class="manual-appointment-form service-lines-form">
     <form method="post" novalidate>
       {% csrf_token %}
 
@@ -108,43 +63,7 @@
         {% endfor %}
       </fieldset>
 
-      <fieldset class="module">
-        <h2>{% translate "Services" %}</h2>
-        {% if service_formset.non_form_errors %}
-          <div class="errornote">{{ service_formset.non_form_errors }}</div>
-        {% endif %}
-        {{ service_formset.management_form }}
-        <div id="service-lines" class="service-lines">
-          {% for service_form in service_formset %}
-            <fieldset class="module aligned service-line">
-              <h3>{% blocktranslate with number=forloop.counter %}Service line {{ number }}{% endblocktranslate %}</h3>
-              {% if service_form.non_field_errors %}
-                <div class="service-line-errors">{{ service_form.non_field_errors }}</div>
-              {% endif %}
-              <div class="service-line-grid">
-                {% for field in service_form.visible_fields %}
-                  {% if field.name != "DELETE" %}
-                    <div class="form-row{% if field.errors %} errors{% endif %}">
-                      {{ field.errors }}
-                      {{ field.label_tag }}
-                      {{ field }}
-                      {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
-                    </div>
-                  {% endif %}
-                {% endfor %}
-              </div>
-              <div class="service-line-delete">
-                {{ service_form.DELETE }}
-                {{ service_form.DELETE.label_tag }}
-              </div>
-              {% for hidden in service_form.hidden_fields %}{{ hidden }}{% endfor %}
-            </fieldset>
-          {% endfor %}
-        </div>
-        <button type="button" class="button" id="add-service-line">
-          {% translate "Add service line" %}
-        </button>
-      </fieldset>
+      {% include "admin/appointments/includes/service_lines.html" %}
 
       <fieldset class="module aligned">
         <h2>{% translate "Notes" %}</h2>
@@ -166,51 +85,5 @@
     </form>
   </div>
 
-  <template id="empty-service-line">
-    <fieldset class="module aligned service-line">
-      <h3>{% translate "Service line" %}</h3>
-      <div class="service-line-grid">
-        {% for field in service_formset.empty_form.visible_fields %}
-          {% if field.name != "DELETE" %}
-            <div class="form-row">
-              {{ field.label_tag }}
-              {{ field }}
-              {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
-            </div>
-          {% endif %}
-        {% endfor %}
-      </div>
-      <div class="service-line-delete">
-        {{ service_formset.empty_form.DELETE }}
-        {{ service_formset.empty_form.DELETE.label_tag }}
-      </div>
-      {% for hidden in service_formset.empty_form.hidden_fields %}{{ hidden }}{% endfor %}
-    </fieldset>
-  </template>
-
-  <script>
-    (() => {
-      const addButton = document.getElementById("add-service-line");
-      const lines = document.getElementById("service-lines");
-      const template = document.getElementById("empty-service-line");
-      const totalForms = document.getElementById("id_service_items-TOTAL_FORMS");
-
-      addButton.addEventListener("click", () => {
-        const index = Number(totalForms.value);
-        const fragment = template.content.cloneNode(true);
-        fragment.querySelectorAll("*").forEach((element) => {
-          for (const attribute of ["for", "id", "name"]) {
-            if (element.hasAttribute(attribute)) {
-              element.setAttribute(
-                attribute,
-                element.getAttribute(attribute).replaceAll("__prefix__", String(index)),
-              );
-            }
-          }
-        });
-        lines.appendChild(fragment);
-        totalForms.value = String(index + 1);
-      });
-    })();
-  </script>
+  {% include "admin/appointments/includes/service_lines_script.html" %}
 {% endblock %}

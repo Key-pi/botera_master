@@ -27,6 +27,7 @@ from apps.partners.models import Partner
 from apps.schedule.models import PartnerScheduleSettings
 from core.timezones import to_partner_time
 
+from .content import common_label, system_text
 from .services import render_content_template
 
 MASTER_REQUEST_CALLBACK_PREFIX = "mr"
@@ -616,7 +617,7 @@ def _proposal_pagination_rows(
     if page.has_previous:
         row.append(
             InlineKeyboardButton(
-                text="<",
+                text=system_text("common.previous", "uk"),
                 callback_data=_callback(
                     action,
                     appointment_id,
@@ -629,7 +630,7 @@ def _proposal_pagination_rows(
     if page.has_next:
         row.append(
             InlineKeyboardButton(
-                text=">",
+                text=system_text("common.next", "uk"),
                 callback_data=_callback(
                     action,
                     appointment_id,
@@ -781,10 +782,11 @@ def _timestamp_token(value: datetime) -> int:
 
 
 def _label(key: str, language: str) -> str:
+    common = common_label(key, language)
+    if common is not None:
+        return common
     labels = {
-        "back": {"uk": "Назад", "ru": "Назад", "en": "Back"},
         "comment": {"uk": "Коментар", "ru": "Комментарий", "en": "Comment"},
-        "confirm": {"uk": "Підтвердити", "ru": "Подтвердить", "en": "Confirm"},
         "confirm_decline": {
             "uk": "Так, відхилити",
             "ru": "Да, отклонить",

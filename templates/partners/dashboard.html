@@ -315,7 +315,7 @@
         </div>
       </dl>
 
-      {% if snapshot.missing_setup_labels or not snapshot.bot_instance or snapshot.bot_instance.status == "error" or snapshot.bot_instance.status == "suspended" or snapshot.bot_instance.status == "paused" or snapshot.failed_notification_count or snapshot.schedule_conflict_count %}
+      {% if snapshot.missing_setup_labels or not snapshot.bot_instance or snapshot.bot_instance.status == "error" or snapshot.bot_instance.status == "suspended" or snapshot.bot_instance.status == "paused" or snapshot.failed_notification_count or snapshot.schedule_conflict_count or snapshot.merge_candidate_count %}
         <section class="dashboard-attention" aria-labelledby="attention-heading">
           <h2 id="attention-heading">{% translate "Needs attention" %}</h2>
           <ul>
@@ -359,6 +359,15 @@
                     {{ counter }} confirmed appointments need schedule review.
                   {% endblocktranslate %}
                 </a>
+              </li>
+            {% endif %}
+            {% if snapshot.merge_candidate_count %}
+              <li>
+                {% translate "Possibly the same person as a client without Telegram (same phone):" %}
+                {% for candidate in snapshot.merge_candidate_clients %}
+                  <a href="{% url 'admin:clients_clientprofile_change' candidate.pk %}">{{ candidate.display_name }}</a>{% if not forloop.last %}, {% endif %}
+                {% endfor %}
+                {% if snapshot.merge_candidate_count > snapshot.merge_candidate_clients|length %}…{% endif %}
               </li>
             {% endif %}
           </ul>
@@ -420,6 +429,7 @@
                       <th>{% translate "Notification" %}</th>
                       <th>{% translate "Target" %}</th>
                       <th>{% translate "Failure" %}</th>
+                      <th>{% translate "Action" %}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -445,6 +455,15 @@
                             {{ notification.last_failure_code }}
                           {% else %}
                             {% translate "Delivery failed" %}
+                          {% endif %}
+                        </td>
+                        <td data-label="{% translate 'Action' %}">
+                          {% if not partner_read_only %}
+                            <form method="post" action="{% url 'admin:notifications_schedulednotification_resend' notification.pk %}">
+                              {% csrf_token %}
+                              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                              <button type="submit" class="button">{% translate "Resend" %}</button>
+                            </form>
                           {% endif %}
                         </td>
                       </tr>

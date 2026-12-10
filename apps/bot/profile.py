@@ -48,6 +48,7 @@ from core.money import Money
 from core.timezones import to_partner_time
 
 from .appointment_display import appointment_service_details, telegram_safe_appointment_text
+from .content import common_label, system_text
 from .pagination import paginate_telegram_entities
 from .services import render_content_template
 
@@ -119,7 +120,7 @@ def _profile_main_markup(*, language: str) -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton(
-                text=_label("future", language),
+                text=_label("my_appointments", language),
                 callback_data=_callback("future", 1),
             ),
             InlineKeyboardButton(
@@ -610,7 +611,12 @@ def build_appointment_details_reply(
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=_label("review_proposal", language),
+                    text=_label(
+                        "review_changes"
+                        if pending_proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE
+                        else "review_proposal",
+                        language,
+                    ),
                     callback_data=_callback(
                         "proposal",
                         pending_proposal.id.hex,
@@ -765,7 +771,7 @@ def build_reschedule_slots_reply(
     dates_callback = _callback("rsd", appointment.id.hex, return_page, 1)
     if not slots_page.items:
         return BotProfileReply(
-            text=_render(partner=partner, key="booking.no_slots", language=language),
+            text=_render(partner=partner, key="error.no_slots", language=language),
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[[_back_button(dates_callback, language)]]
             ),
@@ -839,7 +845,7 @@ def build_reschedule_final_confirm_reply(
         return BotProfileReply(
             text=_render(
                 partner=partner,
-                key="booking.slot_taken",
+                key="error.slot_taken",
                 language=client_profile.language,
             ),
             reply_markup=InlineKeyboardMarkup(
@@ -985,6 +991,15 @@ def build_appointment_proposal_reply(
         raise ValidationError({"proposal": "Proposal has no options."})
 
     language = client_profile.language
+    if proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE:
+        return _appointment_change_proposal_reply(
+            partner=partner,
+            proposal=proposal,
+            option=options[0],
+            language=language,
+            return_action=return_action,
+            return_page=return_page,
+        )
     first_start = _proposal_option_start(proposal=proposal, option=options[0])
     first_local = to_partner_time(first_start, partner.timezone)
     expiry_local = to_partner_time(proposal.expires_at, partner.timezone)
@@ -1064,6 +1079,96 @@ def build_appointment_proposal_reply(
         ]
     )
     return BotProfileReply(text=text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+def _appointment_change_proposal_reply(
+    *,
+    partner: Partner,
+    proposal: AppointmentProposal,
+    option: AppointmentProposalOption,
+    language: str,
+    return_action: str,
+    return_page: int,
+) -> BotProfileReply:
+    """Show the booking as it would be after the change, next to how it is now."""
+
+    appointment = proposal.appointment
+    new_start = to_partner_time(
+        _proposal_option_start(proposal=proposal, option=option),
+        partner.timezone,
+    )
+    option_items = list(option.service_items.all())
+    new_services = (
+        ", ".join(item.service_name_snapshot for item in option_items)
+        if option_items
+        else _appointment_services_label(appointment)
+    )
+    expiry_local = to_partner_time(proposal.expires_at, partner.timezone)
+    text = _render(
+        partner=partner,
+        key="appointment.change_proposed",
+        language=language,
+        context={
+            "partner_name": partner.name,
+            "date": new_start.date().isoformat(),
+            "time": new_start.strftime("%H:%M"),
+            "services": new_services,
+            "total": _money_with_currency(option.total_amount, option.currency),
+            "proposal_expires_at": expiry_local.strftime("%Y-%m-%d %H:%M"),
+        },
+    )
+    current_start = to_partner_time(appointment.start_at, partner.timezone)
+    lines = [
+        text,
+        "",
+        (
+            f"{_label('current_booking', language)}: "
+            f"{current_start.strftime('%Y-%m-%d %H:%M')}, "
+            f"{_appointment_services_label(appointment)}, "
+            f"{_money_with_currency(appointment.total_amount, appointment.currency)}"
+        ),
+    ]
+    if option.changes_client_comment:
+        lines.append(
+            f"{_label('new_comment', language)}: {option.client_comment}"
+            if option.client_comment
+            else _label("comment_removed", language)
+        )
+    if proposal.message.strip():
+        lines.append(f"{_label('master_message', language)}: {proposal.message.strip()}")
+    rows = [
+        [
+            InlineKeyboardButton(
+                text=_label("accept_changes", language),
+                callback_data=_callback("proposalgo", option.id, return_action, return_page),
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text=_label("decline_changes", language),
+                callback_data=_callback(
+                    "proposalno",
+                    proposal.id.hex,
+                    return_action,
+                    return_page,
+                ),
+            )
+        ],
+        [
+            _back_button(
+                _callback("details", appointment.id.hex, return_action, return_page),
+                language,
+            )
+        ],
+    ]
+    return BotProfileReply(
+        text="\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+    )
+
+
+def _money_with_currency(amount: int, currency: str) -> str:
+    return f"{Money(amount=amount, currency=currency).to_major_decimal()} {currency}"
 
 
 def build_requested_alternative_dates_reply(
@@ -1190,7 +1295,7 @@ def build_requested_alternative_slots_reply(
     )
     if not slots_page.items:
         return BotProfileReply(
-            text=_render(partner=partner, key="booking.no_slots", language=language),
+            text=_render(partner=partner, key="error.no_slots", language=language),
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[[_back_button(dates_callback, language)]]
             ),
@@ -1273,7 +1378,7 @@ def build_requested_alternative_final_confirm_reply(
         return BotProfileReply(
             text=_render(
                 partner=partner,
-                key="booking.slot_taken",
+                key="error.slot_taken",
                 language=language,
             ),
             reply_markup=InlineKeyboardMarkup(
@@ -1430,16 +1535,29 @@ def accept_appointment_proposal_reply(
     )
     language = client_profile.language
     partner_time = to_partner_time(appointment.start_at, partner.timezone)
-    text = _render(
-        partner=partner,
-        key="appointment.reschedule_proposal_accepted",
-        language=language,
-        context={
-            "new_date": partner_time.date().isoformat(),
-            "new_time": partner_time.strftime("%H:%M"),
-            "services": _appointment_services_label(appointment),
-        },
-    )
+    if option.proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE:
+        text = _render(
+            partner=partner,
+            key="appointment.change_proposal_accepted",
+            language=language,
+            context={
+                "date": partner_time.date().isoformat(),
+                "time": partner_time.strftime("%H:%M"),
+                "services": _appointment_services_label(appointment),
+                "total": _money_with_currency(appointment.total_amount, appointment.currency),
+            },
+        )
+    else:
+        text = _render(
+            partner=partner,
+            key="appointment.reschedule_proposal_accepted",
+            language=language,
+            context={
+                "new_date": partner_time.date().isoformat(),
+                "new_time": partner_time.strftime("%H:%M"),
+                "services": _appointment_services_label(appointment),
+            },
+        )
     return BotProfileReply(
         text=text,
         reply_markup=InlineKeyboardMarkup(
@@ -1486,7 +1604,11 @@ def decline_appointment_proposal_reply(
     partner_time = to_partner_time(declined.appointment.start_at, partner.timezone)
     text = _render(
         partner=partner,
-        key="appointment.reschedule_proposal_declined",
+        key=(
+            "appointment.change_proposal_declined"
+            if declined.type == AppointmentProposal.Type.APPOINTMENT_CHANGE
+            else "appointment.reschedule_proposal_declined"
+        ),
         language=language,
         context={
             "date": partner_time.date().isoformat(),
@@ -1914,10 +2036,20 @@ def _reschedule_pagination_rows(
 
     row: list[InlineKeyboardButton] = []
     if page.has_previous:
-        row.append(InlineKeyboardButton(text="<", callback_data=callback(page.page - 1)))
+        row.append(
+            InlineKeyboardButton(
+                text=system_text("common.previous", "uk"),
+                callback_data=callback(page.page - 1),
+            )
+        )
     row.append(InlineKeyboardButton(text=page.indicator, callback_data=_callback("noop")))
     if page.has_next:
-        row.append(InlineKeyboardButton(text=">", callback_data=callback(page.page + 1)))
+        row.append(
+            InlineKeyboardButton(
+                text=system_text("common.next", "uk"),
+                callback_data=callback(page.page + 1),
+            )
+        )
     return [row]
 
 
@@ -1955,10 +2087,20 @@ def _requested_alternative_pagination_rows(
 
     row: list[InlineKeyboardButton] = []
     if page.has_previous:
-        row.append(InlineKeyboardButton(text="<", callback_data=callback(page.page - 1)))
+        row.append(
+            InlineKeyboardButton(
+                text=system_text("common.previous", "uk"),
+                callback_data=callback(page.page - 1),
+            )
+        )
     row.append(InlineKeyboardButton(text=page.indicator, callback_data=_callback("noop")))
     if page.has_next:
-        row.append(InlineKeyboardButton(text=">", callback_data=callback(page.page + 1)))
+        row.append(
+            InlineKeyboardButton(
+                text=system_text("common.next", "uk"),
+                callback_data=callback(page.page + 1),
+            )
+        )
     return [row]
 
 
@@ -1998,7 +2140,7 @@ def _pagination_rows(action: str, current_page: int, page):
     if page.has_previous:
         row.append(
             InlineKeyboardButton(
-                text="<",
+                text=system_text("common.previous", "uk"),
                 callback_data=_callback(action, current_page - 1),
             )
         )
@@ -2011,7 +2153,7 @@ def _pagination_rows(action: str, current_page: int, page):
     if page.has_next:
         row.append(
             InlineKeyboardButton(
-                text=">",
+                text=system_text("common.next", "uk"),
                 callback_data=_callback(action, current_page + 1),
             )
         )
@@ -2230,6 +2372,12 @@ def _penalty_total_context(penalties: tuple[Penalty, ...]) -> tuple[str, str]:
     )
 
 
+def penalty_reason_label(reason: str, language: str) -> str:
+    """Return the localized business label for a penalty reason."""
+
+    return _penalty_reason_label(reason, language)
+
+
 def _penalty_reason_label(reason: str, language: str) -> str:
     labels = {
         Penalty.Reason.LATE_CANCEL: {
@@ -2335,18 +2483,14 @@ def _profile_updated_reply(
 
 
 def _label(key: str, language: str) -> str:
+    common = common_label(key, language)
+    if common is not None:
+        return common
     labels = {
-        "back": {"uk": "Назад", "ru": "Назад", "en": "Back"},
-        "book": {"uk": "Записатися", "ru": "Записаться", "en": "Book"},
         "cancel_appointment": {
             "uk": "Скасувати запис",
             "ru": "Отменить запись",
             "en": "Cancel booking",
-        },
-        "contact_master": {
-            "uk": "Написати майстру",
-            "ru": "Написать мастеру",
-            "en": "Message master",
         },
         "comment": {"uk": "Коментар", "ru": "Комментарий", "en": "Comment"},
         "confirm_cancel": {
@@ -2375,7 +2519,6 @@ def _label(key: str, language: str) -> str:
             "ru": "Дополнительная информация",
             "en": "Additional information",
         },
-        "future": {"uk": "Мої записи", "ru": "Мои записи", "en": "My bookings"},
         "history": {"uk": "Історія", "ru": "История", "en": "History"},
         "language": {"uk": "Мова", "ru": "Язык", "en": "Language"},
         "marketing": {"uk": "Розсилки", "ru": "Рассылки", "en": "Broadcasts"},
@@ -2426,6 +2569,23 @@ def _label(key: str, language: str) -> str:
             "ru": "Выбрать это время",
             "en": "Choose this time",
         },
+        "accept_changes": {
+            "uk": "Прийняти зміни",
+            "ru": "Принять изменения",
+            "en": "Accept changes",
+        },
+        "decline_changes": {
+            "uk": "Відхилити зміни",
+            "ru": "Отклонить изменения",
+            "en": "Decline changes",
+        },
+        "current_booking": {"uk": "Зараз", "ru": "Сейчас", "en": "Now"},
+        "new_comment": {"uk": "Новий коментар", "ru": "Новый комментарий", "en": "New comment"},
+        "comment_removed": {
+            "uk": "Коментар буде видалено",
+            "ru": "Комментарий будет удалён",
+            "en": "The comment will be removed",
+        },
         "decline_proposal": {
             "uk": "Відхилити пропозицію",
             "ru": "Отклонить предложение",
@@ -2440,6 +2600,11 @@ def _label(key: str, language: str) -> str:
             "uk": "Переглянути запропонований час",
             "ru": "Посмотреть предложенное время",
             "en": "Review proposed time",
+        },
+        "review_changes": {
+            "uk": "Переглянути запропоновані зміни",
+            "ru": "Посмотреть предложенные изменения",
+            "en": "Review proposed changes",
         },
     }
     translations = labels[key]

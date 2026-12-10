@@ -13,9 +13,14 @@ from apps.clients.selectors import client_operational_summary
 from apps.messaging.services import create_master_reply_to_client
 from apps.notifications.models import ScheduledNotification
 from apps.notifications.selectors import notification_for_partner_by_id
-from apps.notifications.services import DeliveryResult, retry_failed_notification
+from apps.notifications.services import (
+    MASTER_FAILURE_MARKER_SOURCE_TYPES,
+    DeliveryResult,
+    retry_failed_notification,
+)
 from apps.partners.models import Partner
 
+from .content import common_label
 from .services import render_content_template
 
 FAILED_NOTIFICATION_CALLBACK_PREFIX = "nf"
@@ -79,6 +84,11 @@ def retry_failed_client_reminder_reply(
     if retried.status == ScheduledNotification.Status.SENT:
         return BotFailedDeliveryReply(
             text=_render(partner=partner, key="reminder.manual_retry_sent")
+        )
+    if retried.status == ScheduledNotification.Status.QUEUED:
+        # Delivery is held while the partner or bot is not active.
+        return BotFailedDeliveryReply(
+            text=_render(partner=partner, key="reminder.manual_retry_queued")
         )
     if retried.status in {
         ScheduledNotification.Status.SKIPPED,
@@ -309,7 +319,7 @@ def _failed_client_reminder_for_master(
     )
     if (
         source is None
-        or source.type != ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER
+        or source.type not in MASTER_FAILURE_MARKER_SOURCE_TYPES
         or source.status != ScheduledNotification.Status.FAILED
         or not source.failed_visible_to_partner
         or source.appointment_id is None
@@ -360,10 +370,12 @@ def _callback(action: str, notification_id: UUID) -> str:
 
 
 def _label(key: str, language: str) -> str:
+    common = common_label(key, language)
+    if common is not None:
+        return common
     labels = {
         "retry": {"uk": "Надіслати ще раз", "ru": "Отправить ещё раз", "en": "Retry"},
         "message": {"uk": "Написати клієнту", "ru": "Написать клиенту", "en": "Message client"},
         "client": {"uk": "Переглянути клієнта", "ru": "Посмотреть клиента", "en": "View client"},
-        "cancel": {"uk": "Скасувати", "ru": "Отменить", "en": "Cancel"},
     }
     return labels[key].get(language, labels[key]["uk"])

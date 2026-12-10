@@ -4,6 +4,7 @@ from uuid import UUID
 
 from django.db.models import QuerySet
 
+from apps.bot.selectors import deliverable_partner_filter
 from apps.clients.models import ClientProfile
 from apps.messaging.models import ConversationMessage
 from apps.partners.models import Partner
@@ -42,6 +43,7 @@ def queued_conversation_messages() -> QuerySet[ConversationMessage]:
         ConversationMessage.objects.filter(
             delivery_status=ConversationMessage.DeliveryStatus.QUEUED,
         )
+        .filter(deliverable_partner_filter())
         .select_related(
             "partner",
             "client_profile",

@@ -116,7 +116,7 @@ def test_pilot_readiness_command_fails_with_actionable_missing_contact(
     )
 
 
-def test_broadcast_task_uses_conservative_pilot_batch(monkeypatch) -> None:
+def test_broadcast_task_serves_a_bounded_number_of_partner_bots(monkeypatch) -> None:
     observed = {}
 
     def fake_dispatch(*, deliver, limit):
@@ -129,8 +129,10 @@ def test_broadcast_task_uses_conservative_pilot_batch(monkeypatch) -> None:
         fake_dispatch,
     )
 
+    from apps.broadcasts.tasks import BROADCAST_BOTS_PER_TICK
+
     assert dispatch_due_recipients_task() == 1
-    assert observed["limit"] == 1
+    assert observed["limit"] == BROADCAST_BOTS_PER_TICK == 20
 
 
 def test_beat_schedule_routes_urgent_and_bulk_work_to_separate_queues(settings) -> None:

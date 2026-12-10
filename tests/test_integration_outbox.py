@@ -195,3 +195,132 @@ def test_deliver_pending_events_task_is_disabled_until_target_exists(settings) -
 
     assert processed == 0
     assert event.status == IntegrationEvent.Status.PENDING
+
+
+@pytest.fixture
+def lifecycle_context():
+    from apps.accounts.models import User
+    from apps.catalog.services import create_service, create_service_category
+    from apps.partners.services import create_partner_with_owner
+    from apps.schedule.selectors import default_booking_resource_for_partner
+
+    superuser = User.objects.create_superuser(username="outbox-root", password="secret")
+    created = create_partner_with_owner(
+        actor=superuser,
+        partner_name="Outbox Partner",
+        owner_username="outbox-owner",
+        owner_password="secret",
+    )
+    category = create_service_category(actor=created.owner, partner=created.partner, name="N")
+    service = create_service(
+        actor=created.owner,
+        partner=created.partner,
+        category=category,
+        name="Manicure",
+        price_amount=50_000,
+        duration_minutes=60,
+    )
+    return {
+        "created": created,
+        "service": service,
+        "resource": default_booking_resource_for_partner(created.partner),
+    }
+
+
+@pytest.mark.django_db
+def test_record_integration_fact_is_idempotent_per_fact() -> None:
+    from apps.integrations.services import record_integration_fact
+
+    first = record_integration_fact(event_type="client.created", fact_key="x", payload={"a": 1})
+    second = record_integration_fact(event_type="client.created", fact_key="x", payload={"a": 2})
+    other = record_integration_fact(event_type="client.created", fact_key="y", payload={})
+
+    assert first.id == second.id
+    assert second.payload == {"a": 1}
+    assert other.id != first.id
+
+
+@pytest.mark.django_db
+def test_appointment_lifecycle_and_new_clients_are_recorded_without_personal_data(
+    lifecycle_context,
+):
+    from apps.appointments.models import Appointment
+    from apps.appointments.services import (
+        AppointmentServiceItemInput,
+        confirm_requested_appointment,
+        correct_final_appointment_status,
+        create_requested_appointment,
+        transition_appointment_status,
+    )
+    from apps.clients.services import (
+        create_manual_client_profile,
+        resolve_client_profile_for_telegram_identity,
+        upsert_telegram_identity,
+    )
+
+    created = lifecycle_context["created"]
+    telegram_client = resolve_client_profile_for_telegram_identity(
+        partner=created.partner,
+        telegram_identity=upsert_telegram_identity(telegram_user_id=770001, username="olena"),
+    )
+    manual_client = create_manual_client_profile(
+        actor=created.owner,
+        partner=created.partner,
+        name="Olena Manual",
+        phone="+380501112233",
+    )
+    appointment = create_requested_appointment(
+        actor=None,
+        partner=created.partner,
+        booking_resource=lifecycle_context["resource"],
+        client_profile=telegram_client,
+        start_at=timezone.now() + timedelta(days=3),
+        service_items=[AppointmentServiceItemInput(service=lifecycle_context["service"])],
+    )
+    confirm_requested_appointment(actor=created.owner, appointment=appointment)
+    appointment.refresh_from_db()
+    transition_appointment_status(
+        actor=created.owner,
+        appointment=appointment,
+        new_status=Appointment.Status.CANCELLED_BY_MASTER,
+    )
+    correct_final_appointment_status(
+        actor=created.owner,
+        appointment=appointment,
+        new_status=Appointment.Status.CONFIRMED,
+        reason="Mistake.",
+    )
+
+    events = list(IntegrationEvent.objects.order_by("created_at", "id"))
+    types = [event.event_type for event in events]
+    assert types == [
+        "client.created",
+        "client.created",
+        "appointment.created",
+        "appointment.confirmed",
+        "appointment.cancelled",
+        "appointment.confirmed",
+    ]
+    assert {event.status for event in events} == {IntegrationEvent.Status.PENDING}
+    assert events[1].payload["source"] == "manual"
+    assert events[4].payload["cancelled_by"] == "master"
+    assert events[5].payload["correction"] is True
+    assert events[2].source_business_id == created.partner.id
+    serialized = str([event.payload for event in events])
+    assert "Olena" not in serialized
+    assert "380501112233" not in serialized
+    assert manual_client.id is not None
+
+
+@pytest.mark.django_db
+def test_outbox_event_rolls_back_with_its_business_transaction(lifecycle_context):
+    from django.db import transaction
+
+    from apps.clients.services import create_manual_client_profile
+
+    created = lifecycle_context["created"]
+    with pytest.raises(RuntimeError), transaction.atomic():
+        create_manual_client_profile(actor=created.owner, partner=created.partner, name="Gone")
+        raise RuntimeError("abort the business change")
+
+    assert not IntegrationEvent.objects.filter(event_type="client.created").exists()

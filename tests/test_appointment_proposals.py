@@ -190,6 +190,16 @@ def test_accepting_requested_alternative_confirms_appointment_after_recheck(
     assert accepted.start_at == _option_start(rounded_future_start)
     assert proposal.status == AppointmentProposal.Status.ACCEPTED
     assert proposal.selected_option_id == option.id
+    from apps.integrations.models import IntegrationEvent
+
+    outbox = IntegrationEvent.objects.filter(
+        payload__appointment_id=str(requested.id),
+    ).values_list("event_type", flat=True)
+    assert set(outbox) == {
+        "appointment.created",
+        "appointment.confirmed",
+        "appointment.rescheduled",
+    }
 
 
 @pytest.mark.django_db

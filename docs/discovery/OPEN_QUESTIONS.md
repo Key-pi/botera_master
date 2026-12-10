@@ -11,48 +11,52 @@ No blocking open questions remain. All approved MVP milestones are implemented.
 
 ## Decisions Needed After Pilot Acceptance
 
-Raised by the documentation/code audit on 2026-11-14. Details are in
-`docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps After Pilot Acceptance.
-
-- Should owners be able to edit or delete a concrete availability window, and if so, how should
-  the change surface conflicts with confirmed appointments?
-- Is manual client to Telegram profile linking (phone-match suggestion plus master confirmation)
-  needed for the first pilot, or can it move after the pilot?
-- Is the date/time quick-create form an acceptable MVP replacement for mouse/touch range selection
-  in the calendar?
-- Which platform diagnostic emitters are required first? The bot runner (startup failure, skipped
-  config, token decrypt) and Telegram delivery failures are the obvious candidates.
-- A token revoked while polling already runs is not detected (aiogram keeps retrying). Should the
-  runner check bot tokens periodically, or is a connection check after a partner report enough?
-- Should the next slice implement client-visible appointment change proposals (services, price,
-  duration, comment) in admin, in the master Telegram workspace, or in both?
-- For clients without Telegram, should the master edit time/services/price directly in admin with
-  an audit record, as `PRODUCT_REQUIREMENTS.md` describes, and is a reason required?
-- Which business facts should the integration outbox record first, given that no Partnership or
-  Discovery consumer exists yet?
-- Should failed proposal and other non-reminder service notifications get a manual resend action?
-- Should the `common.*` / `error.*` registry keys from the 2026-10-02 decisions be created, or should
-  the decision be updated to accept code-owned system-only labels in the bot adapters?
+None. The questions raised by the 2026-11-14 audit were answered on 2026-12-10 (see below).
 
 ## Implementation Design Details
 
 Resolved by the implementation:
 - Calendar treatment: week view by default with day/month views, quick-create form, copy
   day/week, appointment detail panel, conflict list with bulk actions, and a 390 px mobile smoke
-  check. Mouse/touch range selection is still open above.
+  check, and mouse/touch range selection on a 30-minute time strip.
 - Localized wording: seeded for `uk`, `ru`, and `en` in `apps/bot/content.py`.
 - Pagination controls and appointment history labels: implemented as localized system-only text.
 - Broadcast backoff: up to 3 attempts per recipient in total, waiting 1 minute and then 5 minutes,
   or Telegram's `retry_after` when present. Worker health thresholds are in the runbook.
-- Broadcast pacing: Beat dispatches one recipient per second for the whole platform. This is
-  stricter than the approved minimum of 0.5 s per bot, but several simultaneous campaigns share
-  the same budget. `MIN_BROADCAST_SEND_INTERVAL_SECONDS` is declared but unused.
+- Broadcast pacing: each Beat tick (1 s) serves up to 20 partner bots with one recipient each,
+  and a bot that sent a broadcast message less than `MIN_BROADCAST_SEND_INTERVAL_SECONDS` (0.5 s)
+  ago waits for a later tick. Campaigns of different partners progress side by side.
 - Minimum pilot path: `IMPLEMENTATION_PLAN.md` > First Pilot Cut; the full MVP was implemented.
 
 Still open:
 - Global broadcast safety limits and alerting thresholds beyond the worker health dashboard.
 
 ## Resolved During Later Consistency Passes
+
+- 2026-12-10: Client-visible appointment change proposals exist both in admin and in the master
+  Telegram workspace.
+- 2026-12-10: Clients the bot cannot reach get direct, audited appointment changes in admin; the
+  reason is optional.
+- 2026-12-10: Manual clients are linked by merging them into the phone-matched Telegram profile
+  after the master confirms; the Telegram profile stays.
+- 2026-12-10: Owners can edit or delete a future availability window; appointments left outside
+  availability are listed, need confirmation, and then appear in the conflict list.
+- 2026-12-10: The calendar has mouse/touch range selection in day and week views; the date/time
+  quick-create form stays as the second way.
+- 2026-12-10: Every partner-visible failed notification can be resent from admin; failed
+  appointment proposals also get the master's Telegram failure alert with a retry button.
+- 2026-12-10: Platform diagnostics are emitted for every runtime situation the application can
+  observe (runner, Telegram delivery, Celery task failures, notification retries, broadcasts,
+  health, stranded work, token decryption, content fallbacks, cleanup); see
+  `DIAGNOSTICS_TAXONOMY.md` > Implementation Status. Superusers can mark diagnostics resolved.
+- 2026-12-10: The integration outbox records the appointment lifecycle and new partner clients;
+  delivery stays disabled until a consumer product exists.
+- 2026-12-10: The polling runner checks every running bot's token with `getMe` every 5 minutes and
+  stops only the bot whose token Telegram revoked.
+- 2026-12-10: Compiled translations stay out of git; the test session compiles stale `.po`
+  catalogs with a small built-in compiler, so a bare checkout without GNU gettext passes.
+- 2026-12-10: The `common.*` / `error.*` keys are registry keys. Only keys a bot flow uses are
+  created (10 `common.*`, 4 `error.*`); the rest of the 2026-10-02 list is not created.
 
 - 2026-12-10: A Telegram token rejection when the polling runner starts moves only that bot to
   `error` and writes `bot_runner.token_validation_failed`; the runner keeps polling the other

@@ -29,7 +29,7 @@ class AuditEvent(PartnerBoundModel, RetainUntilModel):
     class Meta:
         verbose_name = _("audit event")
         verbose_name_plural = _("audit events")
-        ordering = ["-created_at"]
+        ordering = ["-created_at", "-id"]
         indexes = [
             models.Index(fields=["partner", "created_at"]),
             models.Index(fields=["partner", "event_type", "created_at"]),
@@ -99,7 +99,7 @@ class PlatformDiagnostic(TimeStampedModel, RetainUntilModel):
     class Meta:
         verbose_name = _("platform diagnostic")
         verbose_name_plural = _("platform diagnostics")
-        ordering = ["-created_at"]
+        ordering = ["-created_at", "-id"]
         indexes = [
             models.Index(fields=["partner", "created_at"]),
             models.Index(fields=["component", "created_at"]),

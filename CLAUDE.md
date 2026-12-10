@@ -29,7 +29,7 @@
 | Что ещё не сделано | `docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps After Pilot Acceptance |
 | Решения, которых ждём от пользователя | `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance |
 | Принятые решения | `docs/discovery/DECISION_LOG.md` |
-| Тексты бота (uk/ru/en) | `apps/bot/content.py` (реестр, 140 ключей) |
+| Тексты бота (uk/ru/en) | `apps/bot/content.py` (реестр, 159 ключей) |
 | Права владельца партнёра в админке | `apps/accounts/permissions.py` |
 | Коды диагностики и что реально пишется | `docs/spec/DIAGNOSTICS_TAXONOMY.md` > Implementation Status |
 
@@ -48,10 +48,10 @@
   - `.venv/Scripts/python -m pytest -q`
 - Ожидаемые падения на Windows-хосте, не регрессии: 9 тестов в `test_docker_workflow.py`,
   `test_operations_scripts.py`, `test_production_ingress.py` (запускают `.sh`, WinError 193).
-  Если `locale/*/LC_MESSAGES/django.mo` ещё не скомпилированы, падают и 4 теста
-  `test_admin_i18n.py`: `.mo` не коммитятся, их собирает `init` при
-  `./scripts/compose.sh dev up` (или `compilemessages` с установленным gettext). Всё остальное
-  должно проходить; на Linux с `.mo` на 2026-12-10 проходят все 442 теста.
+  `.mo` не коммитятся: тестовая сессия сама компилирует устаревшие каталоги
+  (`tests/conftest.py`, `tests/po_compile.py`), gettext для тестов не нужен. Всё остальное
+  должно проходить; на Linux на 2026-12-10 проходят все 513 тестов, 3 пропуска — тесты, которым
+  нужен Docker CLI.
 - Полный набор на PostgreSQL (advisory locks, `select_for_update`) — только в Docker, и всегда с
   явным модулем настроек: контейнер экспортирует `core.settings.local`, а pytest-django ставит
   переменную окружения выше `pyproject.toml`.
@@ -79,16 +79,17 @@
 
 ## Ловушки, о которых легко забыть
 
-- Платформенная диагностика почти пустая: пишутся только `cleanup.deleted_records` и
-  `bot_runner.token_validation_failed`. При отладке смотреть `DeliveryAttempt`, `*.failure_code`,
-  `BotInstance.last_error_code`, `WorkerHeartbeat` и логи контейнеров.
+- Платформенная диагностика пишется через `apps/audit/emitters.py`; повторы за час
+  схлопываются в `metadata.occurrences`. Какие коды пишутся, а какие нет — в
+  `DIAGNOSTICS_TAXONOMY.md` > Implementation Status. Итоги доставки по-прежнему в
+  `DeliveryAttempt`, `*.failure_code`, `BotInstance.last_error_code`.
 - Деньги в базе — целые копейки; формы для партнёра принимают и показывают гривны.
 - Настоящий токен бота нельзя писать в команды, файлы, логи и документы; хук
   `.claude/hooks/block-raw-bot-token.sh` блокирует такие вызовы. В тестах используется фейковый
   `VALID_TOKEN` с хвостом `ABCDEFGHIJKLMNOPQRSTUVWXYZ...`.
 - `brag-output/` — локальный вывод skill `/brag`, игнорируется git. Ничего оттуда не коммитить.
-- Переводы `.po` компилируются в `.mo` при сборке Docker-образа (gettext в Dockerfile) и в
-  локальном `init`; сами `.mo` в git не попадают. Новые строки интерфейса добавлять в
-  `locale/uk` и `locale/ru`.
+- Переводы `.po` компилируются в `.mo` при сборке Docker-образа (gettext в Dockerfile), в
+  локальном `init` и в начале тестовой сессии; сами `.mo` в git не попадают. Новые строки
+  интерфейса добавлять в `locale/uk` и `locale/ru`.
 - Перед переносом любого паттерна из TableOS прочитать `docs/spec/IMPLEMENTATION_PLAN.md` >
   TableOS Reuse Policy.

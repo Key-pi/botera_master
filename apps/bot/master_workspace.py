@@ -13,6 +13,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.accounts.services import ensure_partner_access
 from apps.appointments.models import Appointment
+from apps.appointments.proposals import appointment_allows_change_proposal
 from apps.appointments.selectors import (
     appointment_for_partner_by_id,
     appointments_for_partner,
@@ -26,6 +27,7 @@ from apps.appointments.services import (
     update_appointment_private_master_note,
 )
 from apps.bot.master import master_booking_request_markup
+from apps.bot.master_change import master_change_start_callback
 from apps.bot.master_reschedule import master_reschedule_start_callback
 from apps.finance.models import PartnerPenaltySettings, Penalty
 from apps.finance.selectors import active_penalty_applications_for_appointment
@@ -42,6 +44,7 @@ from core.money import Money
 from core.timezones import get_zone, to_partner_time
 
 from .appointment_display import appointment_service_details, telegram_safe_appointment_text
+from .content import common_label
 from .services import render_content_template
 
 MASTER_WORKSPACE_CALLBACK_PREFIX = "mw"
@@ -329,6 +332,15 @@ def build_master_appointment_detail_reply(
                     InlineKeyboardButton(
                         text=_label("propose_reschedule", language),
                         callback_data=master_reschedule_start_callback(appointment.id),
+                    )
+                ]
+            )
+        if appointment_allows_change_proposal(appointment, now=current_time):
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        text=_label("propose_changes", language),
+                        callback_data=master_change_start_callback(appointment.id),
                     )
                 ]
             )
@@ -1703,16 +1715,21 @@ def _render(
 
 
 def _label(key: str, language: str) -> str:
+    common = common_label(key, language)
+    if common is not None:
+        return common
     labels = {
         "requests": {"uk": "Заявки", "ru": "Заявки", "en": "Requests"},
+        "propose_changes": {
+            "uk": "Запропонувати зміни послуг",
+            "ru": "Предложить изменения услуг",
+            "en": "Propose service changes",
+        },
         "today": {"uk": "Сьогодні", "ru": "Сегодня", "en": "Today"},
         "tomorrow": {"uk": "Завтра", "ru": "Завтра", "en": "Tomorrow"},
         "upcoming": {"uk": "Найближчі", "ru": "Ближайшие", "en": "Upcoming"},
         "language": {"uk": "Мова", "ru": "Язык", "en": "Language"},
         "main": {"uk": "Головна", "ru": "Главная", "en": "Home"},
-        "back": {"uk": "Назад", "ru": "Назад", "en": "Back"},
-        "previous": {"uk": "←", "ru": "←", "en": "←"},
-        "next": {"uk": "→", "ru": "→", "en": "→"},
         "comment": {"uk": "Коментар", "ru": "Комментарий", "en": "Comment"},
         "reason": {"uk": "Причина", "ru": "Причина", "en": "Reason"},
         "service_total": {
@@ -1784,7 +1801,6 @@ def _label(key: str, language: str) -> str:
             "ru": "Предложить перенос",
             "en": "Propose reschedule",
         },
-        "cancel": {"uk": "Скасувати", "ru": "Отмена", "en": "Cancel"},
     }
     translations = labels[key]
     return translations.get(language, translations["uk"])

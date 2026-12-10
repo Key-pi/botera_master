@@ -19,6 +19,7 @@ from apps.appointments.services import (
     AppointmentServiceItemInput,
     cancel_appointment_by_client,
     confirm_requested_appointment,
+    correct_final_appointment_status,
     create_confirmed_appointment,
     create_manual_appointment,
     create_requested_appointment,
@@ -33,11 +34,13 @@ from apps.bot.services import (
     handle_start_command,
     render_invalid_master_contact_link_message,
     set_bot_token,
+    set_partner_template_override,
 )
 from apps.broadcasts.models import BroadcastRecipient
 from apps.broadcasts.services import create_broadcast_campaign, queue_broadcast_campaign
 from apps.broadcasts.tasks import dispatch_due_recipients_task
 from apps.catalog.services import create_service, create_service_category
+from apps.clients.models import ClientProfile
 from apps.clients.services import (
     resolve_client_profile_for_telegram_identity,
     upsert_telegram_identity,
@@ -59,6 +62,7 @@ from apps.notifications.tasks import (
 )
 from apps.partners.models import Partner
 from apps.partners.services import create_partner_with_owner
+from apps.schedule.models import PartnerScheduleSettings
 from apps.schedule.selectors import (
     default_booking_resource_for_partner,
     schedule_conflicts_for_partner_period,
@@ -92,6 +96,25 @@ def partner_with_bot_username():
         telegram_username="PilotMasterBot",
     )
     return created
+
+
+def _set_deliverable_bot_token(created):
+    """Store the test token and make partner + bot active so workers may deliver.
+
+    Outbound delivery is held while the partner or bot is not active, and saving
+    a new token pauses the bot until it is launched again.
+    """
+
+    bot_instance = set_bot_token(
+        actor=created.owner,
+        partner=created.partner,
+        raw_token=VALID_TOKEN,
+    )
+    Partner.objects.filter(id=created.partner.id).update(status=Partner.Status.ACTIVE)
+    BotInstance.objects.filter(id=bot_instance.id).update(status=BotInstance.Status.ACTIVE)
+    created.partner.refresh_from_db()
+    bot_instance.refresh_from_db()
+    return bot_instance
 
 
 @pytest.mark.django_db
@@ -462,11 +485,7 @@ def test_broadcast_task_dispatches_through_telegram_adapter(
     monkeypatch,
 ):
     created = partner_with_bot_username
-    bot_instance = set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    bot_instance = _set_deliverable_bot_token(created)
     bot_instance.telegram_username = "PilotMasterBot"
     bot_instance.save(update_fields=["telegram_username"])
     identity = upsert_telegram_identity(telegram_user_id=555005, username="client")
@@ -514,11 +533,7 @@ def test_manual_appointment_notice_dispatches_to_linked_client(
     monkeypatch,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -579,11 +594,7 @@ def test_booking_request_dispatches_actionable_notice_to_primary_master(
     django_capture_on_commit_callbacks,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -691,11 +702,7 @@ def test_booking_request_resolution_dispatches_to_client(
     expected_text,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -766,11 +773,7 @@ def test_auto_confirmed_client_booking_dispatches_to_primary_master(
     django_capture_on_commit_callbacks,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -870,11 +873,7 @@ def test_master_final_status_dispatches_to_client(
     expected_text,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -945,11 +944,7 @@ def test_penalty_lifecycle_dispatches_localized_client_notifications(
     django_capture_on_commit_callbacks,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -996,6 +991,12 @@ def test_penalty_lifecycle_dispatches_localized_client_notifications(
         start_at=timezone.now() - timedelta(days=2),
         service_items=[AppointmentServiceItemInput(service=service)],
     )
+    PartnerTelegramContact.objects.create(
+        partner=created.partner,
+        telegram_identity=upsert_telegram_identity(telegram_user_id=555064, username="pm"),
+        user=created.owner,
+        is_primary=True,
+    )
     sent_payloads = []
 
     async def fake_send(token, chat_id, text, photo="", reply_markup=None):
@@ -1009,11 +1010,11 @@ def test_penalty_lifecycle_dispatches_localized_client_notifications(
             appointment=appointment,
             late_by_minutes=15,
         )
-    assert dispatch_due_notifications_task() == 1
+    assert dispatch_due_notifications_task() == 2
 
     with django_capture_on_commit_callbacks(execute=True):
         mark_penalty_paid(actor=created.owner, penalty=paid_penalty)
-    assert dispatch_due_notifications_task() == 1
+    assert dispatch_due_notifications_task() == 2
 
     with django_capture_on_commit_callbacks(execute=True):
         waived_penalty = create_late_arrival_penalty_for_appointment(
@@ -1021,17 +1022,25 @@ def test_penalty_lifecycle_dispatches_localized_client_notifications(
             appointment=waived_appointment,
             late_by_minutes=20,
         )
-    assert dispatch_due_notifications_task() == 1
+    assert dispatch_due_notifications_task() == 2
 
     with django_capture_on_commit_callbacks(execute=True):
         waive_penalty(actor=created.owner, penalty=waived_penalty)
-    assert dispatch_due_notifications_task() == 1
+    assert dispatch_due_notifications_task() == 2
 
-    assert [payload["chat_id"] for payload in sent_payloads] == [555063] * 4
-    assert "запізнення на 15 хв: 20.00 UAH" in sent_payloads[0]["text"]
-    assert sent_payloads[1]["text"] == "Штраф оплачено: 20.00 UAH."
-    assert "запізнення на 20 хв: 20.00 UAH" in sent_payloads[2]["text"]
-    assert sent_payloads[3]["text"] == "Штраф списано: 20.00 UAH."
+    client_texts = [p["text"] for p in sent_payloads if p["chat_id"] == 555063]
+    master_texts = [p["text"] for p in sent_payloads if p["chat_id"] == 555064]
+    assert len(client_texts) == 4
+    assert "запізнення на 15 хв: 20.00 UAH" in client_texts[0]
+    assert client_texts[1] == "Штраф оплачено: 20.00 UAH."
+    assert "запізнення на 20 хв: 20.00 UAH" in client_texts[2]
+    assert client_texts[3] == "Штраф списано: 20.00 UAH."
+    assert master_texts == [
+        "Штраф для Ira: запізнення, 20.00 UAH.",
+        "Ira оплатив штраф 20.00 UAH.",
+        "Штраф для Ira: запізнення, 20.00 UAH.",
+        "Штраф для Ira списано: 20.00 UAH.",
+    ]
 
 
 @pytest.mark.django_db
@@ -1042,11 +1051,7 @@ def test_client_cancellation_notice_dispatches_to_primary_master(
     django_capture_on_commit_callbacks,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -1132,11 +1137,7 @@ def test_appointment_proposal_notice_dispatches_with_client_action(
     django_capture_on_commit_callbacks,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -1219,11 +1220,7 @@ def test_client_reschedule_request_and_acceptance_dispatch_to_each_side(
     django_capture_on_commit_callbacks,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -1323,11 +1320,7 @@ def test_schedule_conflict_reschedule_request_dispatches_client_actions(
     monkeypatch,
 ):
     created = partner_with_bot_username
-    set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    _set_deliverable_bot_token(created)
     PartnerNotificationSettings.objects.filter(partner=created.partner).update(
         quiet_hours_enabled=False,
     )
@@ -1455,11 +1448,7 @@ def test_conversation_task_delivers_client_message_to_primary_master_contact(
     monkeypatch,
 ):
     created = partner_with_bot_username
-    bot_instance = set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    bot_instance = _set_deliverable_bot_token(created)
     bot_instance.telegram_username = "PilotMasterBot"
     bot_instance.save(update_fields=["telegram_username"])
     master_identity = upsert_telegram_identity(
@@ -1526,11 +1515,7 @@ def test_conversation_task_delivers_master_reply_to_linked_client(
     monkeypatch,
 ):
     created = partner_with_bot_username
-    bot_instance = set_bot_token(
-        actor=created.owner,
-        partner=created.partner,
-        raw_token=VALID_TOKEN,
-    )
+    bot_instance = _set_deliverable_bot_token(created)
     bot_instance.telegram_username = "PilotMasterBot"
     bot_instance.save(update_fields=["telegram_username"])
     client_identity = upsert_telegram_identity(
@@ -1565,3 +1550,191 @@ def test_conversation_task_delivers_master_reply_to_linked_client(
             "text": "Pilot Partner відповідає: Sure, I will check it.",
         }
     ]
+
+
+@pytest.mark.django_db
+def test_restored_appointment_notice_dispatches_with_client_message(
+    bot_token_settings,
+    partner_with_bot_username,
+    monkeypatch,
+    django_capture_on_commit_callbacks,
+):
+    created = partner_with_bot_username
+    _set_deliverable_bot_token(created)
+    PartnerNotificationSettings.objects.filter(partner=created.partner).update(
+        quiet_hours_enabled=False,
+    )
+    category = create_service_category(actor=created.owner, partner=created.partner, name="Nails")
+    service = create_service(
+        actor=created.owner,
+        partner=created.partner,
+        category=category,
+        name="Manicure",
+        price_amount=50_000,
+        duration_minutes=60,
+    )
+    client_profile = resolve_client_profile_for_telegram_identity(
+        partner=created.partner,
+        telegram_identity=upsert_telegram_identity(telegram_user_id=555070, username="restored"),
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        appointment = create_confirmed_appointment(
+            actor=created.owner,
+            partner=created.partner,
+            booking_resource=default_booking_resource_for_partner(created.partner),
+            client_profile=client_profile,
+            start_at=timezone.now() + timedelta(days=3),
+            service_items=[AppointmentServiceItemInput(service=service)],
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        transition_appointment_status(
+            actor=created.owner,
+            appointment=appointment,
+            new_status=Appointment.Status.CANCELLED_BY_MASTER,
+        )
+    ScheduledNotification.objects.filter(appointment=appointment).update(
+        status=ScheduledNotification.Status.SENT,
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        correct_final_appointment_status(
+            actor=created.owner,
+            appointment=appointment,
+            new_status=Appointment.Status.CONFIRMED,
+            reason="Cancelled by mistake.",
+            client_visible_reason="The slot is yours again.",
+        )
+    sent_payloads = []
+
+    async def fake_send(token, chat_id, text, photo="", reply_markup=None):
+        sent_payloads.append({"chat_id": chat_id, "text": text})
+
+    monkeypatch.setattr("apps.bot.delivery._send_telegram_payload", fake_send)
+
+    dispatch_due_notifications_task()
+
+    notice = ScheduledNotification.objects.get(
+        appointment=appointment,
+        type=ScheduledNotification.Type.CLIENT_APPOINTMENT_RESTORED,
+    )
+    assert notice.status == ScheduledNotification.Status.SENT
+    assert sent_payloads == [
+        {
+            "chat_id": 555070,
+            "text": sent_payloads[0]["text"],
+        }
+    ]
+    assert "Pilot Partner відновив ваш запис" in sent_payloads[0]["text"]
+    assert "The slot is yours again." in sent_payloads[0]["text"]
+
+
+@pytest.mark.django_db
+def test_broadcast_button_without_label_uses_each_clients_language_and_override(
+    bot_token_settings,
+    partner_with_bot_username,
+    monkeypatch,
+):
+    created = partner_with_bot_username
+    _set_deliverable_bot_token(created)
+    set_partner_template_override(
+        actor=created.owner,
+        partner=created.partner,
+        key="broadcast.default_cta_book",
+        language="en",
+        body="Reserve now",
+    )
+    ukrainian = resolve_client_profile_for_telegram_identity(
+        partner=created.partner,
+        telegram_identity=upsert_telegram_identity(telegram_user_id=555201, username="uk"),
+    )
+    english = resolve_client_profile_for_telegram_identity(
+        partner=created.partner,
+        telegram_identity=upsert_telegram_identity(telegram_user_id=555202, username="en"),
+    )
+    english.language = "en"
+    english.save(update_fields=["language", "updated_at"])
+    campaign = create_broadcast_campaign(
+        actor=created.owner,
+        partner=created.partner,
+        text="Hello clients",
+        buttons=[
+            {"type": "book", "label": ""},
+            {"type": "my_appointments", "label": "Custom for all"},
+        ],
+    )
+    queue_broadcast_campaign(actor=created.owner, campaign=campaign)
+    labels_by_chat = {}
+
+    async def fake_send(token, chat_id, text, photo="", reply_markup=None):
+        labels_by_chat[chat_id] = [row[0].text for row in reply_markup.inline_keyboard]
+
+    monkeypatch.setattr("apps.bot.delivery._send_telegram_payload", fake_send)
+
+    from apps.bot.delivery import deliver_broadcast_recipient
+    from apps.broadcasts.services import dispatch_due_broadcast_recipients
+
+    # One bot sends at most one recipient per pacing interval.
+    start = timezone.now()
+    for offset in range(3):
+        dispatch_due_broadcast_recipients(
+            deliver=deliver_broadcast_recipient,
+            now=start + timedelta(seconds=offset),
+        )
+
+    assert ukrainian.telegram_identity.telegram_user_id in labels_by_chat
+    assert labels_by_chat[555201] == ["Записатися", "Custom for all"]
+    assert labels_by_chat[555202] == ["Reserve now", "Custom for all"]
+
+
+@pytest.mark.django_db
+def test_start_reminds_client_about_partner_required_phone(partner_with_bot_username):
+    created = partner_with_bot_username
+    PartnerScheduleSettings.objects.update_or_create(
+        partner=created.partner,
+        defaults={"require_phone_for_booking": True},
+    )
+
+    first = handle_start_command(partner=created.partner, telegram_user_id=555301)
+    profile = ClientProfile.objects.get(id=first.client_profile_id)
+    profile.phone = "+380501112233"
+    profile.save(update_fields=["phone", "updated_at"])
+    second = handle_start_command(partner=created.partner, telegram_user_id=555301)
+
+    assert first.text.endswith("Потрібно заповнити: номер телефону.")
+    assert "Потрібно заповнити" not in second.text
+
+
+@pytest.mark.django_db
+def test_unexpected_handler_error_uses_the_clients_language(partner_with_bot_username):
+    from apps.bot.routers import _generic_error_language
+
+    created = partner_with_bot_username
+    profile = resolve_client_profile_for_telegram_identity(
+        partner=created.partner,
+        telegram_identity=upsert_telegram_identity(telegram_user_id=555302, username="err"),
+    )
+    profile.language = "en"
+    profile.save(update_fields=["language", "updated_at"])
+
+    assert _generic_error_language(partner=created.partner, telegram_user_id=555302) == "en"
+    assert _generic_error_language(partner=created.partner, telegram_user_id=1) == "uk"
+    assert _generic_error_language(partner=None, telegram_user_id=555302) == "uk"
+
+
+def test_unexpected_handler_error_answers_callback_with_generic_system_text(monkeypatch):
+    from apps.bot import routers
+
+    monkeypatch.setattr(routers, "_generic_error_language", lambda **_kwargs: "en")
+    callback_message = SimpleNamespace(answer=AsyncMock())
+    callback = SimpleNamespace(
+        from_user=SimpleNamespace(id=1),
+        answer=AsyncMock(),
+        message=callback_message,
+    )
+    update = SimpleNamespace(message=None, callback_query=callback)
+
+    asyncio.run(routers._answer_generic_error(update=update, partner=None))
+
+    callback.answer.assert_awaited_once_with()
+    callback_message.answer.assert_awaited_once_with(
+        "Something went wrong. Please try again a little later."
+    )

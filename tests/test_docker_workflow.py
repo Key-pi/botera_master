@@ -12,6 +12,7 @@ import pytest
 from django.core.management import call_command
 
 from apps.accounts.models import PartnerMembership, User
+from apps.audit.models import PlatformDiagnostic
 from apps.bot.management.commands.run_partner_bots import Command as RunBotsCommand
 from apps.bot.runtime import RuntimeLoadResult
 from apps.catalog.models import Service, ServiceCategory
@@ -65,6 +66,7 @@ def test_seed_pilot_demo_is_idempotent_and_does_not_print_passwords(monkeypatch)
     assert "local-owner-password" not in rendered
 
 
+@pytest.mark.django_db
 def test_empty_bot_runner_can_wait_for_an_explicit_restart(monkeypatch) -> None:
     waited = []
 
@@ -85,6 +87,11 @@ def test_empty_bot_runner_can_wait_for_an_explicit_restart(monkeypatch) -> None:
 
     assert waited == [True]
     assert "restart it after launching a partner bot" in output.getvalue()
+    # Runner lifecycle is recorded as platform diagnostics (2026-12-10).
+    assert set(PlatformDiagnostic.objects.values_list("code", flat=True)) >= {
+        "bot_runner.startup_started",
+        "bot_runner.startup_completed",
+    }
 
 
 @pytest.mark.skipif(shutil.which("docker") is None, reason="Docker Compose is unavailable")

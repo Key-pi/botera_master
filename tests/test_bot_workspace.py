@@ -3,6 +3,7 @@ from urllib.parse import urlencode
 
 import pytest
 from cryptography.fernet import Fernet
+from django.core.exceptions import ValidationError
 from django.urls import reverse
 
 from apps.accounts.models import User
@@ -750,7 +751,7 @@ def test_content_workspace_resets_override_to_language_default(bot_workspace_con
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     ("key", "language"),
-    (("booking.slot_taken", "uk"), ("start.welcome", "de"), ("missing.key", "uk")),
+    (("error.slot_taken", "uk"), ("start.welcome", "de"), ("missing.key", "uk")),
 )
 def test_content_workspace_rejects_system_only_unknown_keys_and_languages(
     bot_workspace_context,
@@ -829,3 +830,53 @@ def test_workspace_rejects_duplicate_token_without_exposing_other_tenant(
     assert "already used" in content
     assert SECOND_VALID_TOKEN not in content
     assert "Foreign Workspace Studio" not in content
+
+
+@pytest.mark.django_db
+def test_workspace_tab_shows_its_short_local_change_history(bot_workspace_context) -> None:
+    context = bot_workspace_context
+    partner = context["first"].partner
+    context["http_client"].post(
+        _workspace_url(partner_id=partner.id, tab="booking"),
+        {
+            "action": "save_booking_settings",
+            "confirmation_mode": PartnerScheduleSettings.ConfirmationMode.AUTO,
+            "slot_step_minutes": "20",
+            "booking_horizon_days": "180",
+            "near_fit_tolerance_minutes": "12",
+            "cancellation_deadline_hours": "8",
+        },
+    )
+
+    booking = context["http_client"].get(_workspace_url(partner_id=partner.id, tab="booking"))
+    penalties = context["http_client"].get(_workspace_url(partner_id=partner.id, tab="penalties"))
+
+    assert [change.title for change in booking.context["recent_setting_changes"]] == [
+        "Booking settings updated"
+    ]
+    assert booking.context["recent_setting_changes"][0].actor
+    assert "Recent changes" in booking.content.decode()
+    assert penalties.context["recent_setting_changes"] == ()
+    assert "No changes recorded in this section yet." in penalties.content.decode()
+
+
+@pytest.mark.django_db
+def test_workspace_warns_about_stored_settings_that_fail_current_validation(
+    bot_workspace_context,
+    monkeypatch,
+) -> None:
+    context = bot_workspace_context
+    partner = context["first"].partner
+    healthy = context["http_client"].get(_workspace_url(partner_id=partner.id))
+    from apps.schedule import services as schedule_services
+
+    def stricter_horizon(value):
+        raise ValidationError({"booking_horizon_days": "Stricter rule."})
+
+    monkeypatch.setattr(schedule_services, "_validate_booking_horizon", stricter_horizon)
+    warned = context["http_client"].get(_workspace_url(partner_id=partner.id))
+
+    assert healthy.context["settings_warnings"] == ()
+    assert len(warned.context["settings_warnings"]) == 1
+    assert "Booking rules" in warned.context["settings_warnings"][0]
+    assert "Settings need attention" in warned.content.decode()

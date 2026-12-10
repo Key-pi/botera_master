@@ -10,6 +10,7 @@ from django.utils import timezone
 from apps.accounts.services import ensure_partner_access
 from apps.clients.models import ClientProfile, TelegramIdentity
 from apps.clients.phone import normalize_phone
+from apps.integrations.services import record_integration_fact
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -83,6 +84,8 @@ def resolve_client_profile_for_telegram_identity(
                 "language": default_language,
             },
         )
+        if created:
+            _record_client_created_fact(profile, source="telegram")
         update_fields: list[str] = []
         if not created:
             if not profile.name and default_name:
@@ -130,13 +133,168 @@ def create_manual_client_profile(
         private_master_note=private_master_note,
         extra_client_text=extra_client_text,
     )
-    return ClientProfile.objects.create(
-        partner=partner,
-        name=details.name,
-        phone=details.phone,
-        language=details.language,
-        private_master_note=details.private_master_note,
-        extra_client_text=details.extra_client_text,
+    with transaction.atomic():
+        profile = ClientProfile.objects.create(
+            partner=partner,
+            name=details.name,
+            phone=details.phone,
+            language=details.language,
+            private_master_note=details.private_master_note,
+            extra_client_text=details.extra_client_text,
+        )
+        _record_client_created_fact(profile, source="manual")
+    return profile
+
+
+@dataclass(frozen=True, slots=True)
+class ClientMergeResult:
+    """What a manual-into-Telegram profile merge moved."""
+
+    client_profile: ClientProfile
+    appointment_count: int
+    penalty_count: int
+
+
+def merge_manual_client_into_telegram_client(
+    *,
+    actor: User,
+    manual_profile: ClientProfile,
+    telegram_profile: ClientProfile,
+) -> ClientMergeResult:
+    """Move a manual client's history into the Telegram client and delete the manual profile.
+
+    The master confirms the merge explicitly; nothing is merged automatically.
+    Appointments, penalties, and any other partner records move to the Telegram
+    profile. Its own name, phone, and language win; empty values and notes are
+    filled from the manual profile.
+    """
+
+    from apps.appointments.models import Appointment
+    from apps.appointments.services import refresh_confirmed_notifications_after_commit
+    from apps.audit.services import record_audit_event
+    from apps.broadcasts.models import BroadcastRecipient
+    from apps.finance.models import Penalty
+    from apps.messaging.models import ConversationMessage
+    from apps.notifications.models import ScheduledNotification
+
+    ensure_partner_access(actor, telegram_profile.partner)
+    with transaction.atomic():
+        profiles = {
+            profile.id: profile
+            for profile in ClientProfile.objects.select_for_update().filter(
+                id__in=[manual_profile.id, telegram_profile.id]
+            )
+        }
+        manual = profiles.get(manual_profile.id)
+        telegram = profiles.get(telegram_profile.id)
+        if manual is None or telegram is None or manual.id == telegram.id:
+            raise ValidationError({"client_profile": "Choose two different client profiles."})
+        if manual.partner_id != telegram.partner_id:
+            raise ValidationError({"client_profile": "Both clients must belong to one partner."})
+        if manual.telegram_identity_id is not None:
+            raise ValidationError(
+                {"client_profile": "The profile to merge must not have a Telegram connection."}
+            )
+        if telegram.telegram_identity_id is None:
+            raise ValidationError(
+                {"client_profile": "The profile to keep must have a Telegram connection."}
+            )
+
+        appointment_ids = list(
+            Appointment.objects.filter(client_profile=manual).values_list("id", flat=True)
+        )
+        Appointment.objects.filter(id__in=appointment_ids).update(client_profile=telegram)
+        penalty_count = Penalty.objects.filter(client_profile=manual).update(
+            client_profile=telegram
+        )
+        ScheduledNotification.objects.filter(client_profile=manual).update(
+            client_profile=telegram
+        )
+        ConversationMessage.objects.filter(client_profile=manual).update(
+            client_profile=telegram
+        )
+        kept_campaigns = BroadcastRecipient.objects.filter(client_profile=telegram).values(
+            "campaign_id"
+        )
+        BroadcastRecipient.objects.filter(client_profile=manual).exclude(
+            campaign_id__in=kept_campaigns
+        ).update(client_profile=telegram)
+
+        update_fields = ["updated_at"]
+        if not telegram.name and manual.name:
+            telegram.name = manual.name
+            update_fields.append("name")
+        if not telegram.phone and manual.phone:
+            telegram.phone = manual.phone
+            update_fields.append("phone")
+        for field_name in ("private_master_note", "extra_client_text"):
+            merged_text = _merged_text(getattr(telegram, field_name), getattr(manual, field_name))
+            if merged_text != getattr(telegram, field_name):
+                setattr(telegram, field_name, merged_text)
+                update_fields.append(field_name)
+        telegram.save(update_fields=update_fields)
+
+        manual_id = manual.id
+        manual.delete()
+        record_audit_event(
+            partner=telegram.partner,
+            actor=actor,
+            event_type="client.profiles_merged",
+            target=telegram,
+            message="Manual client merged into the Telegram client.",
+            payload={
+                "merged_client_profile_id": str(manual_id),
+                "appointment_count": len(appointment_ids),
+                "penalty_count": penalty_count,
+            },
+        )
+        record_integration_fact(
+            event_type="client.merged",
+            fact_key=f"{manual_id}:into:{telegram.id}",
+            payload={
+                "partner_id": str(telegram.partner_id),
+                "client_profile_id": str(telegram.id),
+                "merged_client_profile_id": str(manual_id),
+            },
+            source_business_id=telegram.partner_id,
+        )
+        now = timezone.now()
+        for appointment_id in Appointment.objects.filter(
+            id__in=appointment_ids,
+            status=Appointment.Status.CONFIRMED,
+            start_at__gt=now,
+        ).values_list("id", flat=True):
+            refresh_confirmed_notifications_after_commit(appointment_id)
+    return ClientMergeResult(
+        client_profile=telegram,
+        appointment_count=len(appointment_ids),
+        penalty_count=penalty_count,
+    )
+
+
+def _merged_text(kept: str, merged: str) -> str:
+    kept = kept.strip()
+    merged = merged.strip()
+    if not merged or merged == kept:
+        return kept
+    if not kept:
+        return merged
+    return f"{kept}\n\n{merged}"
+
+
+def _record_client_created_fact(profile: ClientProfile, *, source: str) -> None:
+    """Record the integration-safe "new partner client" fact (no name or phone)."""
+
+    record_integration_fact(
+        event_type="client.created",
+        fact_key=str(profile.id),
+        payload={
+            "client_profile_id": str(profile.id),
+            "partner_id": str(profile.partner_id),
+            "source": source,
+            "has_telegram": bool(profile.telegram_identity_id),
+        },
+        source_business_id=profile.partner_id,
     )
 
 

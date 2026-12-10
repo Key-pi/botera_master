@@ -16,15 +16,18 @@ def queue_due_campaigns_task(limit: int = 100) -> int:
     return queue_due_scheduled_broadcast_campaigns(limit=max(1, limit))
 
 
-@shared_task(name="broadcasts.dispatch_due_recipients")
-def dispatch_due_recipients_task(limit: int = 1) -> int:
-    """Dispatch a bounded batch through the real Telegram delivery adapter.
+# Partner bots served per Beat tick. Each bot sends at most one recipient per
+# tick and never faster than MIN_BROADCAST_SEND_INTERVAL_SECONDS.
+BROADCAST_BOTS_PER_TICK = 20
 
-    Beat invokes this task once per second with the conservative pilot default
-    of one recipient. Durable recipient state keeps subsequent invocations
-    resumable, while avoiding an accidental Telegram burst when the scheduler
-    is first enabled. A future per-bot rate gate can raise this batch size
-    without changing campaign or recipient semantics.
+
+@shared_task(name="broadcasts.dispatch_due_recipients")
+def dispatch_due_recipients_task(limit: int = BROADCAST_BOTS_PER_TICK) -> int:
+    """Dispatch one due recipient per partner bot through the Telegram adapter.
+
+    Beat invokes this task once per second. Pacing is per bot, so concurrent
+    campaigns of different partners no longer share one platform-wide budget.
+    Durable recipient state keeps every invocation resumable.
     """
 
     summary = dispatch_due_broadcast_recipients(
