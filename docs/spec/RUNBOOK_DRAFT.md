@@ -2,7 +2,7 @@
 
 Status: implemented operational baseline after the Pilot Acceptance And Release Hardening
 milestone. The file keeps its historical `_DRAFT` name.
-Last updated: 2026-12-10.
+Last updated: 2026-12-11.
 
 This runbook covers the implemented single-host Docker Compose pilot. Durable
 business state remains in PostgreSQL; Redis and Celery transport work but do not
@@ -82,10 +82,9 @@ bot runner after changing their code. Bot token/status changes also require
 and does not implement hot reload.
 
 Before treating a pilot/release candidate as ready, run the complete suite in
-the web container as well as the fast host-side suite. The four
-`tests/test_admin_i18n.py` tests need compiled `locale/*/LC_MESSAGES/django.mo`
-files; on a host without them, run the Compose stack once (init compiles them) or
-run `python manage.py compilemessages` with GNU gettext installed. The container run uses
+the web container as well as the fast host-side suite. The test session compiles stale
+`locale/*/LC_MESSAGES/django.mo` catalogs itself (`tests/po_compile.py`), so the host run needs
+no GNU gettext. The container run uses
 an isolated PostgreSQL test database and covers backend-specific advisory-lock
 and row-lock behavior that SQLite cannot validate:
 
@@ -231,12 +230,20 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/admin/notifications/schedulednotification/<id>/resend/` | POST only: queue one partner-visible failed notification again (used by the dashboard button; the changelist also has a bulk **Resend selected failed notifications** action) |
 | `/admin/schedule/availabilitywindow/<id>/change/` and `.../delete/` | Owners edit or delete a future availability window; appointments left outside availability are listed and need confirmation |
 | `/admin/clients/clientprofile/add/` | Create a client without Telegram (name or phone required); a later Telegram client with the same phone gets a merge suggestion |
+| `/admin/appointments/appointment/<id>/status/` | Change the status, or correct a final status with the required reason and an optional message to the client |
+| `/admin/appointments/appointment/<id>/propose-time/` | Propose new times to a reachable client (any future time without a confirmed overlap) |
+| `/admin/appointments/appointment/<id>/penalties/` | Apply the client's unpaid debts to the appointment |
+| `/admin/appointments/appointment/<id>/penalties/no-show/` and `.../late-arrival/` | Create the no-show or late-arrival penalty for the appointment |
+| `/admin/appointments/appointment/<id>/private-note/` | Edit the master's private note (never shown to the client) |
 | `/admin/appointments/appointment/<id>/cancel-proposal/` | POST only: withdraw the master's pending proposal |
 | `/admin/appointments/appointment/<id>/penalties/settle/` | POST only: mark every penalty applied to the appointment as paid |
 | `/admin/appointments/appointment/<id>/penalties/late-cancel/` | Optional late-cancellation penalty for an appointment cancelled after the deadline |
 | `/admin/appointments/appointment/<id>/propose-change/` | Send a reachable client a proposal to change time, services, price, duration, or comment |
 | `/admin/appointments/appointment/<id>/change-directly/` | Direct time/service/price/comment change for a client the bot cannot reach (audited, optional reason) |
 | `/admin/clients/clientprofile/<id>/merge/<other_id>/` | Confirm and merge a phone-matched manual client into the Telegram client |
+| `/admin/clients/clientprofile/<id>/penalties/<penalty_id>/action/` | Mark one client penalty paid or waive it |
+| `/admin/messaging/conversationmessage/client/<client_id>/reply/` | Reply to a client from admin |
+| `/i18n/` | Django's language switch for the admin interface |
 | `/health/` | Process liveness probe used by Compose; not a business health check |
 
 ## PostgreSQL Backup And Restore Safety
@@ -447,20 +454,20 @@ flow.
    immediate request with **Confirm**, **Decline**, and **Propose another time**
    actions. Exercise the needed action in Telegram and verify the
    appointment/proposal state in partner admin. From a past confirmed visit,
-   verify that master cancellation, **Completed**, and **No-show** each create
+   verify that master cancellation, **Complete**, and **No-show** each create
    the corresponding durable client notification.
    From the already linked master account, send `/start` and verify that the
    master workspace opens instead of the client menu. Check **Requests**,
    **Today**, **Tomorrow**, **Upcoming**, one appointment detail, and the
    workspace language switch. For a confirmed appointment, verify cancellation
-   requires a second click and **Completed**/**No-show** appear only after its
+   requires a second click and **Complete**/**No-show** appear only after its
    start. Add, replace, and explicitly clear the appointment private note; verify
    it appears only in the verified master workspace, creates no client notification,
    and its raw text is absent from audit payloads and technical logs. Verify both
    client and master appointment details show each snapshotted service price and
    duration, and mark a manually overridden catalog service as changed by the master.
    For an appointment with applied penalties, verify the combined amount
-   is visible, **Completed** does not silently settle the debt, and the separate
+   is visible, **Complete** does not silently settle the debt, and the separate
    **Mark penalties paid** confirmation settles each active application exactly once.
    With penalties enabled, **No-show** should offer (but not silently
    create) the configured no-show penalty. A started confirmed/completed visit
@@ -473,6 +480,12 @@ flow.
    that the original appointment time remains confirmed while a pending
    proposal/client notification is created. `/master`, `/requests`, `/today`,
    and `/tomorrow` are equivalent direct entry commands for the linked master.
+   The operations added on 2026-12-10 work in the same workspace: answer a client's
+   reschedule request from the appointment or from its notification (an older button for a
+   replaced request only shows the current state), withdraw a pending proposal, add the
+   client's unpaid debts (the confirmation shows the list again if it changed), change
+   services/price/duration/comment directly for a client the bot cannot reach, and correct a
+   final status with a reason (completed/no-show only for a started visit).
 7. From the client profile, send a message to the master. Verify the linked master
    contact receives it with **Reply**, then answer in Telegram and verify the client
    receives the queued reply through the partner bot. Open **Edit profile** and update
@@ -528,8 +541,8 @@ process answered. It shows:
   emitted codes are listed in `DIAGNOSTICS_TAXONOMY.md` > Implementation Status).
   Repeats of one problem within an hour increase its **Occurrences** count instead
   of adding rows. After handling a problem, select it in **Audit > Platform
-  diagnostics** and run **Mark selected diagnostics resolved**; **Reopen** returns
-  it to the active list.
+  diagnostics** and run **Mark selected diagnostics resolved**; **Reopen selected
+  diagnostics** returns it to the active list.
 
 The PostgreSQL row is healthy when the dashboard's composed queries complete.
 The Redis/broker row is intentionally inferred from scheduled Celery heartbeat
@@ -628,7 +641,8 @@ If token passes save-time validation but Telegram later rejects it:
     `check_bot_connection`) sets `status=error` with `last_error_code`
     `bot_config_invalid` or `telegram_connection_failed`;
   - when `bot-runner` starts and Telegram rejects a token, only that bot moves to
-    `error` (`last_error_code=telegram_unauthorized`), a
+    `error` (`last_error_code=telegram_unauthorized`, or `bot_token_invalid` for a
+    malformed token), a
     `bot_runner.token_validation_failed` diagnostic is written, and the other bots
     keep polling;
   - a token revoked while polling already runs is caught by the runner's token
@@ -740,9 +754,10 @@ If one bot fails:
 - restart/redeploy `bot-runner` if runtime needs to reload active bot configs.
 
 If all bots fail:
-- check `bot-runner` service and its logs. All bots share one runner process, so
-  one bot that fails at polling startup can stop the process for every partner;
-  look for a restart loop.
+- check `bot-runner` service and its logs. All bots share one runner process, but
+  one bot's failure does not stop the others (a rejected token ends only that bot;
+  other errors are retried with backoff). If every bot is down, check that the process
+  runs at all.
 - check Telegram network reachability from the host.
 - check shared encryption key configuration (`token_decrypt_failed` skips).
 - check `duplicate_token` skips in the dry-run output.

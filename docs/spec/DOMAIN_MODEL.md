@@ -2,9 +2,7 @@
 
 Status: finalized MVP domain model on 2026-08-20, not final database schema. Concepts here are
 implemented; exact persistence is in `SCHEMA_DRAFT.md` and the Django models. Last checked against
-the implementation on 2026-12-10.
-
-Last reviewed: 2026-08-20.
+the implementation on 2026-12-11.
 
 This document describes MVP domain concepts, responsibilities, lifecycles, states, and business invariants. It does not define database tables, Django models, migrations, or final architecture.
 
@@ -659,7 +657,8 @@ Rules:
 - No-show penalty is suggested when master marks an appointment `no_show` and penalties are enabled.
 - Late-arrival penalty is suggested when master manually marks lateness above the configured threshold.
 - If penalties are enabled, client personal area shows active unpaid penalties separately from appointment history.
-- The master chooses which unpaid penalties to apply to the current appointment.
+- The master chooses which unpaid penalties to apply to the current appointment in admin; the
+  Telegram workspace applies all applicable unpaid penalties at once after a confirmation.
 - Applying a penalty to an appointment increases that appointment's total.
 - Penalty payment/waiver is managed as part of the client penalty/debt record, while the appointment can show which penalties were applied to its total.
 - Penalty-specific client messaging is not required in MVP; the general contact-master action is enough.

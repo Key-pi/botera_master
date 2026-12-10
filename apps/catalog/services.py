@@ -7,7 +7,12 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from apps.accounts.services import ensure_partner_access
-from apps.catalog.models import DEFAULT_CURRENCY, Service, ServiceCategory
+from apps.catalog.models import (
+    DEFAULT_CURRENCY,
+    MAX_SERVICE_DURATION_MINUTES,
+    Service,
+    ServiceCategory,
+)
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -243,6 +248,8 @@ def validate_service_input(
         raise ValidationError({"price_amount": "Price cannot be negative."})
     if duration_minutes <= 0:
         raise ValidationError({"duration_minutes": "Duration must be positive."})
+    if duration_minutes > MAX_SERVICE_DURATION_MINUTES:
+        raise ValidationError({"duration_minutes": "A service can last at most 24 hours."})
     if sort_order < 0:
         raise ValidationError({"sort_order": "Sort order cannot be negative."})
 

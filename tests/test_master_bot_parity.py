@@ -147,14 +147,16 @@ def test_master_accepts_and_declines_client_reschedule_request_in_bot(bot_parity
         created_by__isnull=True,
     ).exists()
 
+    request = AppointmentProposal.objects.get(appointment=appointment, created_by__isnull=True)
     detail = _detail(bot_parity, appointment)
     assert "Клієнт просить перенести запис" in detail.text
-    markup = client_request_markup(appointment_id=appointment.id, language="uk")
+    markup = client_request_markup(proposal_id=request.id, language="uk")
     markup_callbacks = [button.callback_data for row in markup.inline_keyboard for button in row]
     assert markup_callbacks == [
-        f"mw:rqok:{appointment.id.hex}:u:1",
-        f"mw:rqno:{appointment.id.hex}:u:1",
+        f"mw:rqok:{request.id.hex}:u:1",
+        f"mw:rqno:{request.id.hex}:u:1",
     ]
+    assert f"mw:rqok:{request.id.hex}:u:1" in _callbacks(detail)
 
     accepted = _press(bot_parity, _callback_with(detail, "mw:rqok:"))
 
@@ -203,7 +205,7 @@ def test_master_changes_services_directly_for_client_without_telegram(bot_parity
     prompt = master_change_result_from_callback(
         partner=bot_parity["partner"],
         actor=bot_parity["owner"],
-        data="ac:p:0",
+        data=f"ac:p:{started.draft.key}:0",
         draft=MasterChangeDraft.from_state(started.draft.to_state()),
     )
     priced = apply_master_change_input(
@@ -215,7 +217,7 @@ def test_master_changes_services_directly_for_client_without_telegram(bot_parity
     saved = master_change_result_from_callback(
         partner=bot_parity["partner"],
         actor=bot_parity["owner"],
-        data="ac:g",
+        data=f"ac:g:{priced.draft.key}",
         draft=priced.draft,
     )
 

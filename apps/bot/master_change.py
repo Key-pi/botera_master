@@ -8,6 +8,7 @@ accepts or declines it in the bot, and the appointment stays unchanged meanwhile
 from __future__ import annotations
 
 import re
+import secrets
 from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
@@ -28,8 +29,8 @@ from apps.appointments.proposals import (
     create_appointment_change_proposal,
 )
 from apps.appointments.selectors import appointment_for_partner_by_id
-from apps.appointments.services import AppointmentServiceItemInput
-from apps.catalog.models import Service
+from apps.appointments.services import MAX_APPOINTMENT_AMOUNT, AppointmentServiceItemInput
+from apps.catalog.models import MAX_SERVICE_DURATION_MINUTES, Service
 from apps.partners.models import Partner
 from core.money import Money
 
@@ -42,6 +43,10 @@ MAX_MASTER_CHANGE_COMMENT_LENGTH = 1000
 INPUT_COMMENT = "comment"
 INPUT_LINE_PREFIX = "line:"
 _LINE_INPUT_PATTERN = re.compile(r"^\s*(\d+(?:[.,]\d{1,2})?)?\s*(?:[/;\s]\s*(\d+))?\s*$")
+
+
+class StaleMasterChangeButton(ValidationError):
+    """A button from an older draft message; the current draft must stay as it is."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,10 +69,14 @@ class MasterChangeDraft:
     lines: tuple[MasterChangeLine, ...] = ()
     client_comment: str | None = None
     input_mode: str = ""
+    # Random per draft; every ``ac:`` button carries it, so a button from an older
+    # draft message cannot act on the draft that is in the FSM now.
+    key: str = ""
 
     def to_state(self) -> dict:
         return {
             "appointment_id": self.appointment_id.hex,
+            "key": self.key,
             "lines": [
                 {
                     "name": line.name,
@@ -105,6 +114,7 @@ class MasterChangeDraft:
                 lines=lines,
                 client_comment=None if comment is None else str(comment),
                 input_mode=str(data.get("input_mode") or ""),
+                key=str(data.get("key") or ""),
             )
         except (KeyError, TypeError, ValueError):
             return None
@@ -149,6 +159,7 @@ def start_master_change(
     )
     draft = MasterChangeDraft(
         appointment_id=appointment.id,
+        key=secrets.token_hex(4),
         lines=tuple(
             MasterChangeLine(
                 name=item.service_name_snapshot,
@@ -222,7 +233,7 @@ def build_master_change_overview(
         [
             InlineKeyboardButton(
                 text=f"✏️ {line.name[:40]}",
-                callback_data=_callback("l", index),
+                callback_data=_callback(draft, "l", index),
             )
         ]
         for index, line in enumerate(draft.lines)
@@ -232,18 +243,23 @@ def build_master_change_overview(
             [
                 InlineKeyboardButton(
                     text=_label("add_service", language),
-                    callback_data=_callback("a", 1),
+                    callback_data=_callback(draft, "a", 1),
                 )
             ]
         )
     rows.append(
-        [InlineKeyboardButton(text=_label("edit_comment", language), callback_data=_callback("c"))]
+        [
+            InlineKeyboardButton(
+                text=_label("edit_comment", language),
+                callback_data=_callback(draft, "c"),
+            )
+        ]
     )
     rows.append(
         [
             InlineKeyboardButton(
                 text=_label("save_directly" if _saves_directly(appointment) else "send", language),
-                callback_data=_callback("g"),
+                callback_data=_callback(draft, "g"),
             )
         ]
     )
@@ -276,7 +292,7 @@ def build_master_change_service_list(
                     f"{service.name[:40]} · {_money(service.price_amount, service.currency)} · "
                     f"{service.duration_minutes} {_label('minutes', language)}"
                 ),
-                callback_data=_callback("+", service.id.hex),
+                callback_data=_callback(draft, "+", service.id.hex),
             )
         ]
         for service in services
@@ -286,19 +302,19 @@ def build_master_change_service_list(
         navigation.append(
             InlineKeyboardButton(
                 text=system_text("common.previous", "uk"),
-                callback_data=_callback("a", services.previous_page_number()),
+                callback_data=_callback(draft, "a", services.previous_page_number()),
             )
         )
     if services.has_next():
         navigation.append(
             InlineKeyboardButton(
                 text=system_text("common.next", "uk"),
-                callback_data=_callback("a", services.next_page_number()),
+                callback_data=_callback(draft, "a", services.next_page_number()),
             )
         )
     if navigation:
         rows.append(navigation)
-    rows.append([_overview_button(language)])
+    rows.append([_overview_button(draft, language)])
     text = _label("choose_service", language) if rows[:-1] else _label("no_services", language)
     return BotMasterChangeReply(text=text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
@@ -355,16 +371,16 @@ def build_master_change_line(
         [
             InlineKeyboardButton(
                 text=_label("edit_price", language),
-                callback_data=_callback("p", index),
+                callback_data=_callback(draft, "p", index),
             )
         ],
         [
             InlineKeyboardButton(
                 text=_label("remove_line", language),
-                callback_data=_callback("-", index),
+                callback_data=_callback(draft, "-", index),
             )
         ],
-        [_overview_button(language)],
+        [_overview_button(draft, language)],
     ]
     return BotMasterChangeReply(
         text=_line_text(
@@ -443,7 +459,9 @@ def build_master_change_input_prompt(
     return MasterChangeResult(
         reply=BotMasterChangeReply(
             text=text,
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[_overview_button(language)]]),
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[[_overview_button(draft, language)]]
+            ),
             wait_for_text=True,
         ),
         draft=updated,
@@ -555,6 +573,10 @@ def send_master_change_proposal(
             if "Nothing was changed." in exc.messages
             else "time_taken"
             if "This time is already occupied." in exc.messages
+            else "amount_too_large"
+            if "The appointment total is too large." in exc.messages
+            else "comment_too_long"
+            if any(message.startswith("Keep this text within") for message in exc.messages)
             else ""
         )
         if not notice_key:
@@ -601,7 +623,11 @@ def master_change_result_from_callback(
         )
     if draft is None:
         raise ValidationError({"callback": "The change draft has expired."})
+    if len(parts) < 3 or not draft.key or parts[2] != draft.key:
+        raise StaleMasterChangeButton({"callback": "This button belongs to an older draft."})
     draft = replace(draft, input_mode="")
+    # Drop the draft key so the action arguments keep their positions.
+    parts = [parts[0], parts[1], *parts[3:]]
     if action == "o" and len(parts) == 2:
         return MasterChangeResult(
             reply=build_master_change_overview(partner=partner, actor=actor, draft=draft),
@@ -662,6 +688,12 @@ def master_change_result_from_callback(
     raise ValidationError({"callback": "Unsupported callback."})
 
 
+def master_change_stale_button_text(*, partner: Partner) -> str:
+    """Short alert for a button from an older draft message."""
+
+    return _label("stale_button", partner.default_language)
+
+
 def build_master_change_action_failed_reply(*, partner: Partner) -> BotMasterChangeReply:
     """Return a business-safe reply for a stale draft or appointment."""
 
@@ -720,10 +752,12 @@ def _parse_price_and_duration(value: str) -> tuple[int | None, int | None] | Non
             price_amount = int(Decimal(match.group(1).replace(",", ".")) * 100)
         except InvalidOperation:
             return None
+        if price_amount > MAX_APPOINTMENT_AMOUNT:
+            return None
     duration_minutes = None
     if match.group(2) is not None:
         duration_minutes = int(match.group(2))
-        if not 1 <= duration_minutes <= 24 * 60:
+        if not 1 <= duration_minutes <= MAX_SERVICE_DURATION_MINUTES:
             return None
     return price_amount, duration_minutes
 
@@ -748,8 +782,10 @@ def _money(amount: int, currency: str) -> str:
     return f"{Money(amount=amount, currency=currency).to_major_decimal()} {currency}"
 
 
-def _callback(action: str, *parts: object) -> str:
-    return ":".join([MASTER_CHANGE_CALLBACK_PREFIX, action, *(str(part) for part in parts)])
+def _callback(draft: MasterChangeDraft, action: str, *parts: object) -> str:
+    return ":".join(
+        [MASTER_CHANGE_CALLBACK_PREFIX, action, draft.key, *(str(part) for part in parts)]
+    )
 
 
 def _parse_uuid(value: str) -> UUID:
@@ -769,8 +805,11 @@ def _parse_int(value: str, *, minimum: int) -> int:
     return number
 
 
-def _overview_button(language: str) -> InlineKeyboardButton:
-    return InlineKeyboardButton(text=_label("back", language), callback_data=_callback("o"))
+def _overview_button(draft: MasterChangeDraft, language: str) -> InlineKeyboardButton:
+    return InlineKeyboardButton(
+        text=_label("back", language),
+        callback_data=_callback(draft, "o"),
+    )
 
 
 def _appointment_back_button(appointment_id: UUID, language: str) -> InlineKeyboardButton:
@@ -881,6 +920,23 @@ def _label(key: str, language: str) -> str:
             "uk": "Ви ще нічого не змінили.",
             "ru": "Вы ещё ничего не изменили.",
             "en": "Nothing has been changed yet.",
+        },
+        "stale_button": {
+            "uk": "Ця кнопка зі старого повідомлення. Користуйтеся останнім повідомленням зі "
+            "змінами.",
+            "ru": "Эта кнопка из старого сообщения. Пользуйтесь последним сообщением с "
+            "изменениями.",
+            "en": "This button is from an older message. Use the latest changes message.",
+        },
+        "comment_too_long": {
+            "uk": "Коментар задовгий: до 1000 символів. Скоротіть його.",
+            "ru": "Комментарий слишком длинный: до 1000 символов. Сократите его.",
+            "en": "The comment is too long: up to 1000 characters. Please shorten it.",
+        },
+        "amount_too_large": {
+            "uk": "Сума запису завелика. Зменшіть ціни.",
+            "ru": "Сумма записи слишком большая. Уменьшите цены.",
+            "en": "The booking total is too large. Lower the prices.",
         },
         "time_taken": {
             "uk": "З новою тривалістю запис перетинається з іншим підтвердженим записом.",

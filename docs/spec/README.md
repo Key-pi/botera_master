@@ -3,7 +3,7 @@
 Status: specification layer for the implemented MVP. Discovery was approved with
 `DISCOVERY_APPROVED`, the implementation plan with `IMPLEMENTATION_PLAN_APPROVED` on
 2026-10-08, and the Pilot Acceptance milestone was completed on 2026-11-11. The documents were
-reconciled with the code on 2026-11-14.
+reconciled with the code on 2026-11-14, 2026-12-10, and 2026-12-11.
 
 This folder describes product behavior, architecture, data, and operations. Application code,
 migrations, and project rules live outside it (`apps/`, `core/`, `AGENTS.md`). When a document

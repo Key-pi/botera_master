@@ -11,8 +11,15 @@ No blocking open questions remain. All approved MVP milestones are implemented.
 
 ## Decisions Needed After Pilot Acceptance
 
-The questions raised by the 2026-11-14 audit were answered on 2026-12-10 (see below). Open
-questions for the Telegram Mini App (`docs/spec/MINI_APP_PLAN.md`), each with the phase that
+The questions raised by the 2026-11-14 audit were answered on 2026-12-10 (see below).
+
+Raised by the 2026-12-11 audit (product behavior, not defects):
+- A no-show or late-cancellation penalty stays an unpaid debt after the master corrects the
+  status away from no-show or the cancellation. Should a correction offer to waive it?
+- Penalties marked paid through an appointment before the visit stop counting as actual revenue
+  if the appointment is cancelled later. Is that the intended finance report?
+
+Open questions for the Telegram Mini App (`docs/spec/MINI_APP_PLAN.md`), each with the phase that
 needs the answer:
 
 - Before the client API (phase 3): where idempotency keys for create endpoints live - a shared
@@ -49,7 +56,7 @@ Still open:
 - 2026-12-10: Client-visible appointment change proposals exist both in admin and in the master
   Telegram workspace.
 - 2026-12-10: Clients the bot cannot reach get direct, audited appointment changes in admin; the
-  reason is optional.
+  reason is optional. The Telegram workspace offers the same change without a time change.
 - 2026-12-10: Manual clients are linked by merging them into the phone-matched Telegram profile
   after the master confirms; the Telegram profile stays.
 - 2026-12-10: Owners can edit or delete a future availability window; appointments left outside

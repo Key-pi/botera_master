@@ -332,6 +332,7 @@ def build_master_appointment_detail_reply(
             master_booking_request_markup(
                 appointment_id=appointment.id,
                 language=language,
+                can_propose_time=actions.can_propose_time,
             ).inline_keyboard
         )
     else:
@@ -455,12 +456,8 @@ def build_master_appointment_detail_reply(
             appointment=appointment,
             actions=actions,
             language=language,
-            callback=lambda action: _appointment_callback(
-                action,
-                appointment=appointment,
-                period=return_period,
-                page=return_page,
-            ),
+            return_period=return_period,
+            return_page=return_page,
         )
     )
     rows.append(
@@ -1406,7 +1403,31 @@ def master_workspace_reply_from_callback_data(
         if parts[1] == "penalty":
             return build_master_no_show_penalty_confirmation_reply(**kwargs)
         return create_master_no_show_penalty_reply(**kwargs)
-    if len(parts) == 5 and parts[1] in {"rqok", "rqno", "pxc", "debt", "debtgo", "fix"}:
+    if len(parts) == 5 and parts[1] in {"rqok", "rqno", "pxc"}:
+        # These carry the proposal id, not the appointment id.
+        kwargs = {
+            "partner": partner,
+            "actor": actor,
+            "proposal_id": _parse_uuid(parts[2]),
+            "return_period": parts[3],
+            "return_page": _parse_page(parts[4]),
+        }
+        _validate_period(kwargs["return_period"])
+        if parts[1] == "pxc":
+            return withdraw_master_proposal_reply(**kwargs)
+        return answer_client_request_reply(accept=parts[1] == "rqok", **kwargs)
+    if len(parts) == 6 and parts[1] == "debtgo":
+        period = parts[4]
+        _validate_period(period)
+        return apply_debts_reply(
+            partner=partner,
+            actor=actor,
+            appointment_id=_parse_uuid(parts[2]),
+            fingerprint=parts[3],
+            return_period=period,
+            return_page=_parse_page(parts[5]),
+        )
+    if len(parts) == 5 and parts[1] in {"debt", "fix"}:
         kwargs = {
             "partner": partner,
             "actor": actor,
@@ -1415,14 +1436,8 @@ def master_workspace_reply_from_callback_data(
             "return_page": _parse_page(parts[4]),
         }
         _validate_period(kwargs["return_period"])
-        if parts[1] in {"rqok", "rqno"}:
-            return answer_client_request_reply(accept=parts[1] == "rqok", **kwargs)
-        if parts[1] == "pxc":
-            return withdraw_master_proposal_reply(**kwargs)
         if parts[1] == "debt":
             return build_apply_debts_confirmation_reply(**kwargs)
-        if parts[1] == "debtgo":
-            return apply_debts_reply(**kwargs)
         return build_correction_targets_reply(**kwargs)
     if len(parts) == 6 and parts[1] == "fixto":
         period = parts[4]

@@ -26,6 +26,9 @@ Check at least:
   calls.
 - `PRODUCT_REQUIREMENTS.md` template keys and placeholders against `apps/bot/content.py`.
 - `IMPLEMENTATION_PLAN.md` > Known Gaps: is each gap still open, or has the code closed it?
+- `ARCHITECTURE_DECISIONS.md` > Channel Parity: every named service or selector exists, and the
+  Bot / Admin columns match the callers in code.
+- Translations: every gettext msgid in Python and templates has a `uk` and a `ru` entry.
 - `README.md` and `CLAUDE.md` commands against the scripts and settings they name.
 - `Status:` and `Last updated:` lines that contradict the content.
 

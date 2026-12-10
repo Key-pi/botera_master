@@ -2,7 +2,7 @@
 
 Status: finalized MVP product requirements on 2026-08-20, extended with approved behavior through
 the Pilot Wiring and Pilot Acceptance milestones and the 2026-12-10 gap closure. Last checked
-against the implementation on 2026-12-10.
+against the implementation on 2026-12-11.
 
 This document describes product requirements for the BoteraMaster MVP. It is based on `docs/spec/MVP_SPEC_OVERVIEW.md`. It is not an implementation plan and does not choose a final technical architecture.
 
@@ -533,7 +533,10 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - Completion and no-show become available only after the appointment starts. Final-status
   correction is available in admin and, since 2026-12-10, in the workspace: the master chooses the
   new status and must send a reason, which goes to the Activity Log (the same service and audit as
-  admin).
+  admin). A correction to completed or no-show, like the ordinary transition, is possible only
+  once the appointment has started; a future final appointment can move between the cancelled
+  statuses or back to confirmed. Admin also takes an optional message to the client; the
+  workspace sends the standard correction notice without one.
 - Appointment details show the combined amount of penalties already applied to that appointment.
   The master may explicitly mark all still-active applications as paid through a separate
   confirmation action; completing the appointment alone never marks them paid automatically.
@@ -555,12 +558,19 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   move the appointment or reserve a slot: the old confirmed time remains until the client accepts
   one option, and acceptance performs the existing fresh availability/overlap check.
 - Manual clients without a Telegram link and currently unreachable bot clients do not receive a
-  Telegram reschedule-proposal action; those appointments remain manageable through admin.
+  Telegram reschedule-proposal action (neither "Propose another time" on a request nor a
+  reschedule proposal); those appointments remain manageable through admin and through the
+  workspace's direct change below.
 - Since 2026-12-10 the workspace also offers, when the shared rules allow them: accepting or
   declining a client's reschedule request (also as buttons on the request notification);
   withdrawing the master's pending proposal; changing services, price, duration, and comment
   directly for a client the bot cannot reach (saved at once and audited; time changes stay in
-  admin); and adding all of the client's unpaid debts to the appointment after a confirmation.
+  admin; offered only while no proposal waits); and adding all of the client's unpaid debts to the
+  appointment after a confirmation.
+- A button acts only on what its message showed. Accept/decline answers that exact client
+  request, withdraw removes that exact proposal, a change-draft button belongs to its draft, and
+  the debt confirmation applies only the debts it listed. If that changed in the meantime, the
+  workspace shows the current state (or the updated debt list) instead of acting.
 - Business configuration remains admin-only in MVP. The Telegram workspace is an operational
   surface, not a second settings panel.
 
@@ -780,7 +790,8 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - When master marks `no_show` and penalties are enabled, the system suggests creating a no-show penalty using the default amount.
 - For late-arrival penalty, master manually marks lateness, enters minutes and optional reason, and the system suggests the default late-arrival penalty if the lateness exceeds the configured threshold.
 - If penalties are enabled, the client personal area shows active unpaid penalties separately from appointment history.
-- The master chooses which unpaid penalties to apply to the current appointment.
+- The master chooses which unpaid penalties to apply to the current appointment in admin; the
+  Telegram workspace applies all applicable unpaid penalties at once after a confirmation.
 - Master separately marks whether a penalty is paid.
 - Penalty payment/waiver is managed from the client penalty/debt context, while appointments show applied penalties that affected their total.
 - Implemented (2026-12-10): the admin appointment card can also mark all penalties applied to that appointment as paid in one step, like the master's Telegram card; it can withdraw the master's pending proposal and link to messaging the client.

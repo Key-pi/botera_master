@@ -140,8 +140,13 @@ def create_penalty(
     late_by_minutes: int | None = None,
     note: str = "",
     currency: str = DEFAULT_CURRENCY,
+    check_source_status: bool = False,
 ) -> Penalty:
-    """Create a partner-scoped client penalty/debt."""
+    """Create a partner-scoped client penalty/debt.
+
+    The incident creators below pass ``check_source_status`` so the appointment
+    status is checked again under the row lock.
+    """
 
     _ensure_actor_or_runtime_access(actor=actor, partner=partner)
     _validate_penalty_reason(reason)
@@ -173,6 +178,15 @@ def create_penalty(
                 appointment=source_appointment,
                 client_profile=client_profile,
             )
+            # The caller checked the status on an unlocked copy; a concurrent
+            # correction may have changed it, so check again under the lock.
+            if check_source_status and not appointment_penalty_status_allows(
+                appointment=source_appointment,
+                reason=reason,
+            ):
+                raise ValidationError(
+                    {"appointment": "The appointment status no longer allows this penalty."}
+                )
             if Penalty.objects.filter(
                 source_appointment=source_appointment,
                 reason=reason,
@@ -238,6 +252,7 @@ def create_late_cancel_penalty_for_appointment(
         amount=settings.late_cancel_penalty_amount,
         currency=settings.currency,
         note=note,
+        check_source_status=True,
     )
 
 
@@ -262,6 +277,7 @@ def create_no_show_penalty_for_appointment(
         amount=settings.no_show_penalty_amount,
         currency=settings.currency,
         note=note,
+        check_source_status=True,
     )
 
 
@@ -297,6 +313,7 @@ def create_late_arrival_penalty_for_appointment(
         currency=settings.currency,
         late_by_minutes=late_by_minutes,
         note=penalty_note,
+        check_source_status=True,
     )
 
 

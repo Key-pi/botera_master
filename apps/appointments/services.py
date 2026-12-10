@@ -21,7 +21,7 @@ from apps.appointments.models import (
 )
 from apps.appointments.selectors import confirmed_appointments_overlapping
 from apps.audit.services import record_audit_event
-from apps.catalog.models import DEFAULT_CURRENCY, Service
+from apps.catalog.models import DEFAULT_CURRENCY, MAX_SERVICE_DURATION_MINUTES, Service
 from apps.schedule.models import BookingResource, PartnerScheduleSettings
 from core.database.locks import (
     BOOKING_RESOURCE_ADVISORY_LOCK_NAMESPACE,
@@ -82,6 +82,23 @@ ALLOWED_STATUS_TRANSITIONS = {
     },
 }
 MAX_APPOINTMENT_PRIVATE_NOTE_LENGTH = 2_000
+# Money columns are PostgreSQL integers in kopecks; the limits are the same for
+# every channel (admin forms, the master's Telegram flow, the Mini App).
+MAX_APPOINTMENT_AMOUNT = 2_147_483_647
+# Comments, messages, and reasons the client sees end up inside Telegram messages
+# (4096 characters with the rest of the text), so every channel caps them here.
+MAX_CLIENT_VISIBLE_TEXT_LENGTH = 1_000
+
+
+def validate_client_visible_text(value: str, *, field: str) -> str:
+    """Return the stripped client-visible text or refuse text that is too long."""
+
+    cleaned = (value or "").strip()
+    if len(cleaned) > MAX_CLIENT_VISIBLE_TEXT_LENGTH:
+        raise ValidationError(
+            {field: f"Keep this text within {MAX_CLIENT_VISIBLE_TEXT_LENGTH} characters."}
+        )
+    return cleaned
 
 
 def available_appointment_status_targets(
@@ -108,6 +125,12 @@ def available_appointment_status_targets(
     if appointment.status in FINAL_APPOINTMENT_STATUSES:
         targets = [status for status in FINAL_APPOINTMENT_STATUSES if status != appointment.status]
         if appointment.start_at > current_time:
+            # Completion and no-show describe a visit that already started.
+            targets = [
+                status
+                for status in targets
+                if status not in {Appointment.Status.COMPLETED, Appointment.Status.NO_SHOW}
+            ]
             targets.append(Appointment.Status.CONFIRMED)
         return tuple(targets)
     return ()
@@ -404,7 +427,7 @@ def transition_appointment_status(
     if new_status == Appointment.Status.CONFIRMED:
         return confirm_requested_appointment(actor=actor, appointment=appointment)
 
-    cleaned_reason = reason.strip()
+    cleaned_reason = validate_client_visible_text(reason, field="reason")
     now = timezone.now()
     with transaction.atomic():
         appointment = Appointment.objects.select_for_update().get(id=appointment.id)
@@ -553,7 +576,7 @@ def _cancel_appointment_by_client(
 
         old_status = appointment.status
         appointment.status = Appointment.Status.CANCELLED_BY_CLIENT
-        appointment.client_visible_reason = reason.strip()
+        appointment.client_visible_reason = validate_client_visible_text(reason, field="reason")
         appointment.cancelled_at = cancelled_at
         appointment.status_changed_at = cancelled_at
         appointment.save(
@@ -606,6 +629,10 @@ def correct_final_appointment_status(
         raise ValidationError({"reason": "Correction reason is required."})
     if new_status not in (*FINAL_APPOINTMENT_STATUSES, Appointment.Status.CONFIRMED):
         raise ValidationError({"status": "Unsupported correction target status."})
+    client_visible_reason = validate_client_visible_text(
+        client_visible_reason,
+        field="client_visible_reason",
+    )
 
     now = timezone.now()
     with transaction.atomic():
@@ -614,6 +641,7 @@ def correct_final_appointment_status(
             raise ValidationError({"status": "Only final appointments can be corrected here."})
         if new_status == appointment.status:
             raise ValidationError({"status": "Choose a different status for the correction."})
+        _validate_status_timing(appointment=appointment, new_status=new_status, changed_at=now)
         if new_status == Appointment.Status.CONFIRMED:
             if appointment.start_at <= now:
                 raise ValidationError(
@@ -949,6 +977,7 @@ def _prepare_appointment_data(
         client_profile=client_profile,
     )
     _validate_aware_datetime(start_at, "start_at")
+    validate_client_visible_text(client_comment, field="client_comment")
     snapshot_items = _build_snapshot_items(partner=partner, inputs=service_items)
     duration_minutes = sum(item["duration_minutes"] for item in snapshot_items)
     end_at = start_at + timedelta(minutes=duration_minutes)
@@ -992,6 +1021,8 @@ def _build_snapshot_items(
             )
         else:
             snapshot_items.append(_snapshot_custom_service(item=item, index=index))
+    if sum(item["price_amount"] for item in snapshot_items) > MAX_APPOINTMENT_AMOUNT:
+        raise ValidationError({"price_amount": "The appointment total is too large."})
     return tuple(snapshot_items)
 
 
@@ -1011,7 +1042,14 @@ def _snapshot_catalog_service(
     duration_minutes = (
         service.duration_minutes if item.duration_minutes is None else item.duration_minutes
     )
-    _validate_money_and_duration(price_amount=price_amount, duration_minutes=duration_minutes)
+    # Upper limits apply to values the master set; catalog values were checked when the
+    # catalog was saved, so an unchanged older line stays usable.
+    _validate_money_and_duration(
+        price_amount=price_amount,
+        duration_minutes=duration_minutes,
+        check_price_limit=price_amount != service.price_amount,
+        check_duration_limit=duration_minutes != service.duration_minutes,
+    )
     currency = _normalize_currency(item.currency or service.currency)
     if currency != service.currency:
         raise ValidationError(
@@ -1279,11 +1317,21 @@ def _validate_aware_datetime(value: datetime, field_name: str) -> None:
         raise ValidationError({field_name: "Datetime must be timezone-aware."})
 
 
-def _validate_money_and_duration(*, price_amount: int, duration_minutes: int) -> None:
+def _validate_money_and_duration(
+    *,
+    price_amount: int,
+    duration_minutes: int,
+    check_price_limit: bool = True,
+    check_duration_limit: bool = True,
+) -> None:
     if price_amount < 0:
         raise ValidationError({"price_amount": "Price cannot be negative."})
+    if check_price_limit and price_amount > MAX_APPOINTMENT_AMOUNT:
+        raise ValidationError({"price_amount": "Price is too large."})
     if duration_minutes <= 0:
         raise ValidationError({"duration_minutes": "Duration must be positive."})
+    if check_duration_limit and duration_minutes > MAX_SERVICE_DURATION_MINUTES:
+        raise ValidationError({"duration_minutes": "A service line can last at most 24 hours."})
 
 
 def _normalize_currency(currency: str) -> str:

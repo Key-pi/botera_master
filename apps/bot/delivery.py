@@ -21,6 +21,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from apps.appointments.models import Appointment, AppointmentProposal, AppointmentProposalOption
+from apps.appointments.proposals import appointment_allows_time_proposal
 from apps.audit.emitters import emit_telegram_failure
 from apps.bot.master import (
     build_master_booking_request_reply,
@@ -482,7 +483,7 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
             context=context,
             reply_markup=(
                 client_request_markup(
-                    appointment_id=notification.appointment.id,
+                    proposal_id=proposal.id,
                     language=notification.partner.default_language,
                 )
                 if proposal is not None
@@ -666,6 +667,7 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
             reply_markup=master_booking_request_markup(
                 appointment_id=notification.appointment.id,
                 language=notification.partner.default_language,
+                can_propose_time=appointment_allows_time_proposal(notification.appointment),
             ),
         )
 
@@ -787,7 +789,7 @@ def _send_payload(payload: TelegramPayload) -> DeliveryResult:
     except TelegramForbiddenError as exc:
         return DeliveryResult(
             success=False,
-            failure_code="bot_blocked",
+            failure_code=_forbidden_failure_code(exc),
             failure_message=mask_sensitive_text(str(exc)),
             terminal=True,
         )
@@ -952,7 +954,12 @@ def _change_proposal_template_context(
     option_items = list(option.service_items.all())
     if option_items:
         context["services"] = ", ".join(item.service_name_snapshot for item in option_items)
-    total = Money(amount=option.total_amount, currency=option.currency)
+    # Acceptance keeps the appointment's current debts, so show those, not the
+    # debt total saved with the proposal.
+    total = Money(
+        amount=option.service_total_amount + appointment.penalties_total_amount,
+        currency=option.currency,
+    )
     return context | {"total": f"{total.to_major_decimal()} {total.currency}"}
 
 
@@ -1086,11 +1093,21 @@ def _schedule_conflict_reschedule_markup(
     )
 
 
+def _forbidden_failure_code(exc: TelegramForbiddenError) -> str:
+    # A deleted Telegram account is reported apart from a block, so the master
+    # sees "deactivated" and the diagnostic is telegram.user_deactivated.
+    if "user is deactivated" in str(exc).lower():
+        return "user_deactivated"
+    return "bot_blocked"
+
+
 def _bad_request_failure_code(exc: TelegramBadRequest) -> str:
     message = str(exc).lower()
     if "chat not found" in message:
         return "chat_not_found"
-    if "bot was blocked" in message or "user is deactivated" in message:
+    if "user is deactivated" in message:
+        return "user_deactivated"
+    if "bot was blocked" in message:
         return "bot_blocked"
     return "telegram_bad_request"
 

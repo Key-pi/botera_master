@@ -32,6 +32,7 @@ from apps.appointments.services import (
     reuse_unchanged_service_snapshots,
     service_item_snapshot,
     service_snapshot_comparable,
+    validate_client_visible_text,
 )
 from apps.audit.services import record_audit_event
 
@@ -53,14 +54,26 @@ def appointment_allows_direct_change(
     *,
     now: datetime | None = None,
 ) -> bool:
-    """Return whether the admin may offer the direct change action."""
+    """Return whether a channel may offer the direct change action.
+
+    A pending proposal must be withdrawn or answered first, so the direct change and
+    the proposal can never disagree about what the client was offered.
+    """
 
     current_time = now or timezone.now()
     return (
         appointment.status in DIRECT_CHANGE_STATUSES
         and appointment.start_at > current_time
         and client_is_unreachable_by_bot(appointment)
+        and not _has_pending_proposal(appointment)
     )
+
+
+def _has_pending_proposal(appointment: Appointment) -> bool:
+    return AppointmentProposal.objects.filter(
+        appointment=appointment,
+        status=AppointmentProposal.Status.PENDING,
+    ).exists()
 
 
 def change_appointment_directly(
@@ -88,6 +101,10 @@ def change_appointment_directly(
             .select_related("partner", "booking_resource", "client_profile")
             .get(id=appointment.id)
         )
+        if _has_pending_proposal(locked):
+            raise ValidationError(
+                {"appointment": "Cancel the pending proposal before changing this appointment."}
+            )
         if not appointment_allows_direct_change(locked, now=current_time):
             raise ValidationError(
                 {
@@ -96,13 +113,6 @@ def change_appointment_directly(
                         "cannot reach can be changed directly."
                     )
                 }
-            )
-        if AppointmentProposal.objects.filter(
-            appointment=locked,
-            status=AppointmentProposal.Status.PENDING,
-        ).exists():
-            raise ValidationError(
-                {"appointment": "Cancel the pending proposal before changing this appointment."}
             )
 
         old_items = tuple(locked.service_items.select_related("service").order_by("sort_order"))
@@ -133,6 +143,8 @@ def change_appointment_directly(
             raise ValidationError({"start_at": "This time is already occupied."})
 
         cleaned_comment = client_comment.strip()
+        if cleaned_comment != locked.client_comment:
+            validate_client_visible_text(cleaned_comment, field="client_comment")
         items_changed = [service_snapshot_comparable(item) for item in new_snapshots] != [
             service_snapshot_comparable(service_item_snapshot(item)) for item in old_items
         ]

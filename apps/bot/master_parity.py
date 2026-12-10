@@ -14,6 +14,7 @@ Direct changes for clients the bot cannot reach reuse the change draft in
 
 from __future__ import annotations
 
+import hashlib
 from uuid import UUID
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
@@ -28,6 +29,7 @@ from apps.appointments.proposals import (
     cancel_appointment_proposal,
     decline_appointment_proposal_as_partner,
 )
+from apps.appointments.selectors import appointment_proposal_for_partner_by_id
 from apps.appointments.services import correct_final_appointment_status
 from apps.finance.services import apply_penalties_to_appointment
 from apps.partners.models import Partner
@@ -79,23 +81,32 @@ def detail_parity_rows(
     appointment: Appointment,
     actions,
     language: str,
-    callback,
+    return_period: str,
+    return_page: int,
 ) -> list[list[InlineKeyboardButton]]:
-    """Extra buttons for the appointment details; ``callback(action)`` builds data."""
+    """Extra buttons for the appointment details.
+
+    Buttons that answer or withdraw a proposal carry the proposal id, so a button
+    on an older message cannot act on a newer proposal of the same appointment.
+    """
 
     from apps.bot.master_change import master_change_start_callback
 
+    def callback(action: str, target_id: UUID = appointment.id) -> str:
+        return _parity_callback(action, target_id, return_period, return_page)
+
     rows: list[list[InlineKeyboardButton]] = []
     if actions.can_answer_client_request:
+        request_id = actions.pending_client_request.id
         rows.append(
             [
                 InlineKeyboardButton(
                     text=_label("accept_request", language),
-                    callback_data=callback("rqok"),
+                    callback_data=callback("rqok", request_id),
                 ),
                 InlineKeyboardButton(
                     text=_label("decline_request", language),
-                    callback_data=callback("rqno"),
+                    callback_data=callback("rqno", request_id),
                 ),
             ]
         )
@@ -104,7 +115,7 @@ def detail_parity_rows(
             [
                 InlineKeyboardButton(
                     text=_label("withdraw_proposal", language),
-                    callback_data=callback("pxc"),
+                    callback_data=callback("pxc", actions.pending_master_proposal.id),
                 )
             ]
         )
@@ -143,17 +154,30 @@ def answer_client_request_reply(
     *,
     partner: Partner,
     actor: User,
-    appointment_id: UUID,
+    proposal_id: UUID,
     accept: bool,
     return_period: str,
     return_page: int = 1,
 ):
-    """Accept or decline the client's reschedule request, then show the details."""
+    """Accept or decline the client's reschedule request, then show the details.
 
-    appointment = _appointment(partner=partner, actor=actor, appointment_id=appointment_id)
-    proposal = appointment_actions(appointment).pending_client_request
-    if proposal is None:
-        raise ValidationError({"proposal": "There is no reschedule request to answer."})
+    Only the request the button was built for is answered. If the client replaced it
+    or it was answered elsewhere, the details show the current state instead.
+    """
+
+    proposal = _proposal(partner=partner, actor=actor, proposal_id=proposal_id)
+    appointment = proposal.appointment
+    live_request = appointment_actions(appointment).pending_client_request
+    if live_request is None or live_request.id != proposal.id:
+        return _details_with_notice(
+            partner=partner,
+            actor=actor,
+            appointment_id=appointment.id,
+            return_period=return_period,
+            return_page=return_page,
+            notice=_label("request_outdated", partner.default_language),
+        )
+    proposal = live_request
     if accept:
         option = proposal.options.order_by("sort_order", "id").first()
         if option is None:
@@ -177,17 +201,25 @@ def withdraw_master_proposal_reply(
     *,
     partner: Partner,
     actor: User,
-    appointment_id: UUID,
+    proposal_id: UUID,
     return_period: str,
     return_page: int = 1,
 ):
-    """Withdraw the master's pending proposal, then show the details."""
+    """Withdraw the master's pending proposal the button was built for."""
 
-    appointment = _appointment(partner=partner, actor=actor, appointment_id=appointment_id)
-    proposal = appointment_actions(appointment).pending_master_proposal
-    if proposal is None:
-        raise ValidationError({"proposal": "There is no pending proposal to withdraw."})
-    cancel_appointment_proposal(actor=actor, proposal=proposal)
+    proposal = _proposal(partner=partner, actor=actor, proposal_id=proposal_id)
+    appointment = proposal.appointment
+    live_proposal = appointment_actions(appointment).pending_master_proposal
+    if live_proposal is None or live_proposal.id != proposal.id:
+        return _details_with_notice(
+            partner=partner,
+            actor=actor,
+            appointment_id=appointment.id,
+            return_period=return_period,
+            return_page=return_page,
+            notice=_label("proposal_outdated", partner.default_language),
+        )
+    cancel_appointment_proposal(actor=actor, proposal=live_proposal)
     return _details_with_notice(
         partner=partner,
         actor=actor,
@@ -198,6 +230,13 @@ def withdraw_master_proposal_reply(
     )
 
 
+def debts_fingerprint(penalties) -> str:
+    """Short digest of the debts shown for confirmation."""
+
+    joined = ",".join(sorted(penalty.id.hex for penalty in penalties))
+    return hashlib.sha256(joined.encode()).hexdigest()[:8]
+
+
 def build_apply_debts_confirmation_reply(
     *,
     partner: Partner,
@@ -205,6 +244,7 @@ def build_apply_debts_confirmation_reply(
     appointment_id: UUID,
     return_period: str,
     return_page: int = 1,
+    notice: str = "",
 ):
     """Confirm adding every unpaid debt of the client to this appointment."""
 
@@ -227,11 +267,14 @@ def build_apply_debts_confirmation_reply(
             for penalty in actions.applicable_debts
         ),
     ]
+    if notice:
+        lines[0:0] = [notice, ""]
     return BotMasterWorkspaceReply(
         text="\n".join(lines),
         reply_markup=_confirm_markup(
             appointment=appointment,
             confirm_action="debtgo",
+            confirm_parts=(debts_fingerprint(actions.applicable_debts),),
             confirm_label=_label("apply_debts", language),
             return_period=return_period,
             return_page=return_page,
@@ -245,15 +288,36 @@ def apply_debts_reply(
     partner: Partner,
     actor: User,
     appointment_id: UUID,
+    fingerprint: str,
     return_period: str,
     return_page: int = 1,
 ):
-    """Add every unpaid debt of the client to this appointment."""
+    """Add the client's unpaid debts that the confirmation showed.
+
+    If the set of debts changed after the confirmation was shown, nothing is applied
+    and the confirmation is shown again with the current list.
+    """
 
     appointment = _appointment(partner=partner, actor=actor, appointment_id=appointment_id)
     debts = appointment_actions(appointment).applicable_debts
     if not debts:
-        raise ValidationError({"penalties": "The client has no debts to add."})
+        return _details_with_notice(
+            partner=partner,
+            actor=actor,
+            appointment_id=appointment.id,
+            return_period=return_period,
+            return_page=return_page,
+            notice=_label("debts_none", partner.default_language),
+        )
+    if debts_fingerprint(debts) != fingerprint:
+        return build_apply_debts_confirmation_reply(
+            partner=partner,
+            actor=actor,
+            appointment_id=appointment.id,
+            return_period=return_period,
+            return_page=return_page,
+            notice=_label("debts_changed", partner.default_language),
+        )
     applications = apply_penalties_to_appointment(
         actor=actor,
         appointment=appointment,
@@ -393,12 +457,29 @@ def correct_status_reply(
             invalid_input=True,
         )
     appointment = _appointment(partner=partner, actor=actor, appointment_id=appointment_id)
-    correct_final_appointment_status(
-        actor=actor,
-        appointment=appointment,
-        new_status=target_status,
-        reason=cleaned,
-    )
+    try:
+        correct_final_appointment_status(
+            actor=actor,
+            appointment=appointment,
+            new_status=target_status,
+            reason=cleaned,
+        )
+    except ValidationError as exc:
+        # The booking changed after the prompt (another channel corrected it, or the
+        # time is taken now): show why and the current details.
+        notice_key = (
+            "correction_time_taken"
+            if "This time is already occupied." in exc.messages
+            else "correction_refused"
+        )
+        return _details_with_notice(
+            partner=partner,
+            actor=actor,
+            appointment_id=appointment.id,
+            return_period=return_period,
+            return_page=return_page,
+            notice=_label(notice_key, partner.default_language),
+        )
     return _details_with_notice(
         partner=partner,
         actor=actor,
@@ -409,7 +490,7 @@ def correct_status_reply(
     )
 
 
-def client_request_markup(*, appointment_id: UUID, language: str) -> InlineKeyboardMarkup:
+def client_request_markup(*, proposal_id: UUID, language: str) -> InlineKeyboardMarkup:
     """Accept/decline buttons for the "client asked to reschedule" notification."""
 
     return InlineKeyboardMarkup(
@@ -417,11 +498,11 @@ def client_request_markup(*, appointment_id: UUID, language: str) -> InlineKeybo
             [
                 InlineKeyboardButton(
                     text=_label("accept_request", language),
-                    callback_data=_parity_callback("rqok", appointment_id, "u", 1),
+                    callback_data=_parity_callback("rqok", proposal_id, "u", 1),
                 ),
                 InlineKeyboardButton(
                     text=_label("decline_request", language),
-                    callback_data=_parity_callback("rqno", appointment_id, "u", 1),
+                    callback_data=_parity_callback("rqno", proposal_id, "u", 1),
                 ),
             ]
         ]
@@ -433,6 +514,14 @@ def _appointment(*, partner: Partner, actor: User, appointment_id: UUID) -> Appo
 
     ensure_partner_access(actor, partner)
     return _workspace_appointment(partner=partner, appointment_id=appointment_id)
+
+
+def _proposal(*, partner: Partner, actor: User, proposal_id: UUID):
+    ensure_partner_access(actor, partner)
+    proposal = appointment_proposal_for_partner_by_id(partner=partner, proposal_id=proposal_id)
+    if proposal is None:
+        raise ValidationError({"proposal": "Proposal was not found."})
+    return proposal
 
 
 def _details_with_notice(*, partner, actor, appointment_id, return_period, return_page, notice):
@@ -458,6 +547,7 @@ def _confirm_markup(
     *,
     appointment: Appointment,
     confirm_action: str,
+    confirm_parts: tuple = (),
     confirm_label: str,
     return_period: str,
     return_page: int,
@@ -473,6 +563,7 @@ def _confirm_markup(
                     callback_data=_parity_callback(
                         confirm_action,
                         appointment.id,
+                        *confirm_parts,
                         return_period,
                         return_page,
                     ),
@@ -492,8 +583,8 @@ def _confirm_markup(
     )
 
 
-def _parity_callback(action: str, appointment_id: UUID, *parts: object) -> str:
-    return ":".join(["mw", action, appointment_id.hex, *(str(part) for part in parts)])
+def _parity_callback(action: str, target_id: UUID, *parts: object) -> str:
+    return ":".join(["mw", action, target_id.hex, *(str(part) for part in parts)])
 
 
 def _money(amount: int, currency: str) -> str:
@@ -581,6 +672,40 @@ def _label(key: str, language: str) -> str:
             "uk": "Потрібна причина до 500 символів.",
             "ru": "Нужна причина до 500 символов.",
             "en": "A reason of up to 500 characters is required.",
+        },
+        "request_outdated": {
+            "uk": "Цей запит на перенесення вже не чекає відповіді: клієнт його змінив або "
+            "на нього вже відповіли. Ось запис зараз.",
+            "ru": "Этот запрос на перенос уже не ждёт ответа: клиент его изменил или на него "
+            "уже ответили. Вот запись сейчас.",
+            "en": "This reschedule request no longer waits for an answer: the client changed "
+            "it or it was answered. Here is the booking now.",
+        },
+        "proposal_outdated": {
+            "uk": "Ця пропозиція вже не чекає відповіді клієнта. Ось запис зараз.",
+            "ru": "Это предложение уже не ждёт ответа клиента. Вот запись сейчас.",
+            "en": "This proposal no longer waits for the client's answer. Here is the "
+            "booking now.",
+        },
+        "debts_changed": {
+            "uk": "Список боргів змінився. Перевірте його ще раз.",
+            "ru": "Список долгов изменился. Проверьте его ещё раз.",
+            "en": "The list of debts changed. Please check it again.",
+        },
+        "debts_none": {
+            "uk": "У клієнта вже немає боргів, які можна додати до цього запису.",
+            "ru": "У клиента уже нет долгов, которые можно добавить к этой записи.",
+            "en": "The client has no debts left to add to this booking.",
+        },
+        "correction_time_taken": {
+            "uk": "Статус не виправлено: цей час уже зайнятий іншим записом.",
+            "ru": "Статус не исправлен: это время уже занято другой записью.",
+            "en": "The status is not corrected: this time is already taken by another booking.",
+        },
+        "correction_refused": {
+            "uk": "Статус не виправлено: запис змінився. Перевірте його зараз.",
+            "ru": "Статус не исправлен: запись изменилась. Проверьте её сейчас.",
+            "en": "The status is not corrected: the booking changed. Please check it now.",
         },
         "status_corrected": {
             "uk": "Статус виправлено.",

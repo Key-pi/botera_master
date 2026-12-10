@@ -193,6 +193,24 @@ def appointment_for_partner_by_id(
     )
 
 
+def appointment_proposal_for_partner_by_id(
+    *,
+    partner: Partner,
+    proposal_id: UUID,
+):
+    """Return one partner-scoped proposal with its appointment and options."""
+
+    from apps.appointments.models import AppointmentProposal
+
+    return (
+        AppointmentProposal.objects.filter(partner=partner, appointment__partner=partner)
+        .select_related("appointment")
+        .prefetch_related("options")
+        .filter(id=proposal_id)
+        .first()
+    )
+
+
 def appointment_for_booking_resource_by_id(
     *,
     partner: Partner,

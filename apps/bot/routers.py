@@ -65,9 +65,11 @@ from apps.bot.master import (
 from apps.bot.master_change import (
     MASTER_CHANGE_CALLBACK_PREFIX,
     MasterChangeDraft,
+    StaleMasterChangeButton,
     apply_master_change_input,
     build_master_change_action_failed_reply,
     master_change_result_from_callback,
+    master_change_stale_button_text,
 )
 from apps.bot.master_parity import MASTER_WORKSPACE_INPUT_CORRECTION, correct_status_reply
 from apps.bot.master_reschedule import (
@@ -1024,6 +1026,11 @@ def build_partner_router() -> Router:
                 data=callback.data or "",
                 draft=draft,
             )
+        except StaleMasterChangeButton:
+            # A button from an older draft message: keep the current draft untouched.
+            text = await sync_to_async(master_change_stale_button_text)(partner=partner)
+            await callback.answer(text[:200], show_alert=True)
+            return
         except ValidationError:
             await state.clear()
             reply = await sync_to_async(build_master_change_action_failed_reply)(partner=partner)

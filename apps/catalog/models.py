@@ -7,6 +7,7 @@ from django.utils.translation import gettext_lazy as _
 from core.database.models import PartnerBoundModel
 
 DEFAULT_CURRENCY = "UAH"
+MAX_SERVICE_DURATION_MINUTES = 24 * 60
 
 
 class ServiceCategory(PartnerBoundModel):

@@ -3,7 +3,7 @@
 Status: approved data map, reconciled with the implemented Django models on
 2026-11-14. The file keeps its historical name; the models and migrations in
 `apps/*/models.py` are authoritative for exact field names and constraints.
-Last updated: 2026-12-10.
+Last updated: 2026-12-11.
 
 This document captures the data shape and the business rules attached to it. Field names below
 match the implemented models unless a section explicitly says otherwise. When code and this map
@@ -113,8 +113,9 @@ Key fields:
 - `last_error_code`
 - `last_error_message_masked`
 - `last_checked_at`: last explicit Telegram `getMe` connection check
-- `last_started_at`, `last_activity_at`: reserved runtime health fields; the MVP runner does
-  not write them yet (see the known gaps in `IMPLEMENTATION_PLAN.md`)
+- `last_started_at`: set when the runner starts polling this bot
+- `last_activity_at`: last incoming update, written by `BotActivityMiddleware` at most once a
+  minute
 
 Rules:
 - raw token is visible only at input/replacement time and runtime decrypt.
@@ -126,8 +127,10 @@ Rules:
 - partner can switch active/paused.
 - superuser controls suspended.
 - invalid token blocks saving when possible. A failed connection check, or Telegram rejecting
-  the token when the polling runner starts, moves the bot to error; a token revoked while polling
-  already runs is not detected yet.
+  the token when the polling runner starts, moves the bot to error. A token revoked while polling
+  runs is caught by the runner's 5-minute `getMe` watchdog, which moves only that bot to error
+  (`bot_runner.token_validation_failed` with `while_running=true`).
+- `token_fingerprint` is unique when set, so one token cannot serve two partners.
 
 ### Bot Settings (conceptual group, no single model)
 
@@ -207,9 +210,11 @@ Rules:
 - Ukrainian is emergency fallback.
 - the code registry `apps/bot/content.py` is the source of truth; `sync_system_templates`
   copies it into this table at every Compose start.
-- common navigation and system/service errors are system-only localized. In the implementation
-  most navigation/button labels are code-owned uk/ru/en strings inside the bot adapters rather
-  than `SystemTemplate` rows; only a few system-only error keys live in the registry.
+- common navigation and system/service errors are system-only localized. Shared navigation
+  labels (`common.*`) and system errors (`error.*`) are system-only registry keys, read with
+  `common_label` / `system_text`; labels used by a single screen stay as uk/ru/en dicts inside
+  the adapter. The registry has 161 keys, 78 of them editable.
+- unique per (`key`, `language`).
 
 ### PartnerTemplateOverride
 
@@ -318,7 +323,7 @@ Key fields:
 - `is_active`
 
 Rules:
-- price may be `0.00`.
+- price may be `0.00`; a service lasts at most 24 hours (`MAX_SERVICE_DURATION_MINUTES`).
 - inactive service is hidden from new client booking, but old appointments remain visible.
 - partner manually sorts services.
 
@@ -472,7 +477,13 @@ Rules:
 - final statuses do not block slots.
 - service price and duration are snapshotted at booking time.
 - changing future confirmed time/services/price/duration requires client confirmation unless client has no Telegram connection.
-- completed/no_show/cancelled can be corrected by master with required correction reason.
+- completed/no_show/cancelled can be corrected by master with required correction reason;
+  completed and no_show are offered and accepted only once the appointment has started.
+- client-visible texts (client comment, proposal message and reason, client-visible reason) are
+  at most 1,000 characters (`MAX_CLIENT_VISIBLE_TEXT_LENGTH`), because they go into Telegram
+  messages; the limit applies when the text is set or changed.
+- accepting a proposal keeps the appointment's current `penalties_total_amount`; applied debts
+  belong to finance.
 - old reminders are not automatically restored by correction unless explicitly rescheduled by service logic.
 
 Concurrency invariant:
@@ -506,6 +517,9 @@ Rules:
 - manual one-off services do not automatically enter partner catalog.
 - manual price/duration override is visible to client as changed by master.
 - service order is not business-critical, but `sort_order` keeps stable display.
+- a line costs at most 21,474,836.47 (`MAX_APPOINTMENT_AMOUNT` in kopecks, the PostgreSQL
+  integer limit) and lasts at most 24 hours; the sum of the lines has the same money limit. For a
+  catalog line the per-line limits apply only to values that differ from the catalog.
 
 ### AppointmentProposal
 
@@ -660,7 +674,9 @@ Key fields:
 - `settled_at`
 
 Rules:
-- master chooses which unpaid penalties to apply to an appointment.
+- master chooses which unpaid penalties to apply to an appointment in admin; the Telegram
+  workspace applies all applicable debts at once after a confirmation. Both take the choices
+  from `finance.selectors.debts_applicable_to_appointment`.
 - applying penalty increases appointment total.
 - if the appointment is cancelled before payment/settlement, the application is released and the penalty returns to unpaid.
 - marking penalty paid is a separate master action.
@@ -716,6 +732,7 @@ Rules:
 - client reminders default to 24h and 2h.
 - master reminder default is 45 minutes and can be disabled.
 - client reminders are created only for confirmed appointments.
+- unique per (`partner`, `target`, `offset_minutes`).
 
 ### ScheduledNotification
 
@@ -1048,8 +1065,10 @@ notification also deletes its delivery attempts and any failed-delivery marker t
 
 ## Default Ordering
 
-Models ordered newest first use `["-created_at", "-id"]`, so rows created within one clock
-tick still come back in a stable order.
+Models whose default ordering is newest first by `created_at` add `-id` as a tiebreaker
+(`["-created_at", "-id"]`), so rows created within one clock tick still come back in a stable
+order. A few models order by another field first: `DeliveryAttempt` (`-attempted_at`),
+`Expense` (`-date`), `ScheduleConflictAcknowledgement` (`-updated_at`).
 
 ## Constraint and Index Summary
 
@@ -1062,6 +1081,17 @@ Hard checks:
 Uniqueness:
 - `TelegramIdentity.telegram_user_id` unique.
 - `ClientProfile(partner, telegram_identity)` unique when telegram_identity is not null.
+- `PartnerMembership(user, partner)`; `PartnerTelegramContact(partner, telegram_identity)` and
+  one active primary contact per partner.
+- `SystemTemplate(key, language)`; `PartnerTemplateOverride(partner, key, language)`.
+- `ReminderRule(partner, target, offset_minutes)`; `BroadcastRecipient(campaign,
+  client_profile)`; `WorkerHeartbeat(component, queue, worker)`.
+- one default `BookingResource` per partner; `BookingResource.advisory_lock_key` unique.
+- unique fields: `BotInstance.partner` and `token_fingerprint` (when set),
+  `PartnerTelegramContactLink.nonce_fingerprint`, `PartnerScheduleSettings.partner`,
+  `PartnerNotificationSettings.partner`, `PartnerPenaltySettings.partner`,
+  `ScheduleConflictAcknowledgement.appointment`, `ScheduledNotification.idempotency_key`,
+  `IntegrationEvent.event_id`.
 
 Performance-oriented indexes:
 - partner-owned tables: `partner_id`.
