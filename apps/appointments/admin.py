@@ -18,6 +18,7 @@ from apps.appointments.direct_changes import (
 )
 from apps.appointments.forms import (
     AppointmentChangeAdminForm,
+    AppointmentChangeProposalAdminForm,
     AppointmentPrivateNoteAdminForm,
     AppointmentProposalAdminForm,
     AppointmentProposalOptionAdminFormSet,
@@ -37,6 +38,8 @@ from apps.appointments.models import (
 )
 from apps.appointments.proposals import (
     accept_appointment_proposal_option_as_partner,
+    appointment_allows_change_proposal,
+    create_appointment_change_proposal,
     create_appointment_proposal,
     decline_appointment_proposal_as_partner,
 )
@@ -323,6 +326,11 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 name="appointments_appointment_late_arrival_penalty",
             ),
             path(
+                "<path:object_id>/propose-change/",
+                self.admin_site.admin_view(self.propose_change_view),
+                name="appointments_appointment_propose_change",
+            ),
+            path(
                 "<path:object_id>/change-directly/",
                 self.admin_site.admin_view(self.direct_change_view),
                 name="appointments_appointment_direct_change",
@@ -485,6 +493,11 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 "admin:appointments_appointment_private_note",
                 args=[object_id],
             ),
+            "propose_change_action_url": (
+                reverse("admin:appointments_appointment_propose_change", args=[object_id])
+                if appointment is not None and appointment_allows_change_proposal(appointment)
+                else None
+            ),
             "direct_change_action_url": (
                 reverse("admin:appointments_appointment_direct_change", args=[object_id])
                 if appointment is not None and appointment_allows_direct_change(appointment)
@@ -498,16 +511,34 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
             extra_context=extra_context,
         )
 
+    def propose_change_view(self, request, object_id):
+        """Send a client a proposal to change time, services, price, or comment."""
+
+        return self._appointment_change_view(request, object_id, as_proposal=True)
+
     def direct_change_view(self, request, object_id):
         """Save time/service/price/comment changes for a client the bot cannot reach."""
 
+        return self._appointment_change_view(request, object_id, as_proposal=False)
+
+    def _appointment_change_view(self, request, object_id, *, as_proposal: bool):
         appointment = self.get_object(request, object_id)
         if appointment is None:
             raise Http404(_("Appointment not found."))
         if not self.has_change_permission(request, appointment):
             raise PermissionDenied
         change_url = reverse("admin:appointments_appointment_change", args=[appointment.id])
-        if not appointment_allows_direct_change(appointment):
+        if as_proposal and not appointment_allows_change_proposal(appointment):
+            self.message_user(
+                request,
+                _(
+                    "Changes can be proposed only for a future confirmed appointment of a "
+                    "client the bot can reach."
+                ),
+                level=messages.WARNING,
+            )
+            return HttpResponseRedirect(change_url)
+        if not as_proposal and not appointment_allows_direct_change(appointment):
             self.message_user(
                 request,
                 _(
@@ -521,7 +552,10 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
         service_queryset = service_queryset_for_actor(request.user).filter(
             partner=appointment.partner
         )
-        form = AppointmentChangeAdminForm(request.POST or None, appointment=appointment)
+        form_class = (
+            AppointmentChangeProposalAdminForm if as_proposal else AppointmentChangeAdminForm
+        )
+        form = form_class(request.POST or None, appointment=appointment)
         service_formset = ManualAppointmentServiceItemFormSet(
             request.POST or None,
             prefix="service_items",
@@ -537,22 +571,36 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
         )
         if request.method == "POST" and form.is_valid() and service_formset.is_valid():
             try:
-                change_appointment_directly(
-                    actor=request.user,
-                    appointment=appointment,
-                    start_at=form.cleaned_data["start_at"],
-                    service_items=service_formset.build_service_items(
-                        partner=appointment.partner,
-                    ),
-                    client_comment=form.cleaned_data["client_comment"],
-                    reason=form.cleaned_data["reason"],
-                )
+                service_items = service_formset.build_service_items(partner=appointment.partner)
+                if as_proposal:
+                    create_appointment_change_proposal(
+                        actor=request.user,
+                        appointment=appointment,
+                        start_at=form.cleaned_data["start_at"],
+                        service_items=service_items,
+                        client_comment=form.cleaned_data["client_comment"],
+                        message=form.cleaned_data["message"],
+                    )
+                else:
+                    change_appointment_directly(
+                        actor=request.user,
+                        appointment=appointment,
+                        start_at=form.cleaned_data["start_at"],
+                        service_items=service_items,
+                        client_comment=form.cleaned_data["client_comment"],
+                        reason=form.cleaned_data["reason"],
+                    )
             except ValidationError as exc:
                 _add_validation_error(form, exc)
             else:
                 self.message_user(
                     request,
-                    _("Appointment changed. The client was not notified."),
+                    _(
+                        "Changes sent to the client. The appointment stays as it is until "
+                        "the client accepts."
+                    )
+                    if as_proposal
+                    else _("Appointment changed. The client was not notified."),
                 )
                 return HttpResponseRedirect(change_url)
 
@@ -565,7 +613,12 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
             "media": self.media + form.media + service_formset.media,
             "change_url": change_url,
             "client_has_telegram": bool(appointment.client_profile.telegram_identity_id),
-            "title": _("Change appointment directly"),
+            "is_proposal": as_proposal,
+            "title": (
+                _("Propose appointment changes")
+                if as_proposal
+                else _("Change appointment directly")
+            ),
         }
         return TemplateResponse(
             request,

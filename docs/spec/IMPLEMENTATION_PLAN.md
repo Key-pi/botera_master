@@ -621,17 +621,9 @@ Exit criteria:
 ## Known Gaps After Pilot Acceptance
 
 Found by the documentation/code consistency audit on 2026-11-14 and rechecked
-on 2026-12-10, when the items closed that day were removed. Each item is an
-approved requirement or documented direction that the code does not fully meet
-yet. None of them is scheduled; fixing any of them needs its own approved scope
-under the project rules.
-
-Partner admin:
-- Client-visible appointment changes: a master cannot propose changes to the
-  services, price, duration, or client-visible comment of a future confirmed
-  appointment (Product Requirements > Appointment Management). The
-  `appointment_change` proposal type exists in the model and proposal service,
-  but no admin or Telegram adapter creates it; only time proposals exist.
+on 2026-12-10. Every item found by both audits was closed on 2026-12-10 after
+explicit user approval (see `docs/discovery/DECISION_LOG.md`). No known gaps
+remain; add new items here when an audit finds them.
 
 ## Approval Checklist Review
 

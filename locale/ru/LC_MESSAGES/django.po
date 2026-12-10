@@ -5538,3 +5538,54 @@ msgstr "Клиенты объединены"
 
 msgid "Appointment changed without client confirmation"
 msgstr "Запись изменена без подтверждения клиента"
+
+msgid "Appointment change offer expired"
+msgstr "Предложение изменений записи устарело"
+
+msgid "Appointment changes accepted"
+msgstr "Изменения записи приняты"
+
+msgid "Appointment changes declined"
+msgstr "Изменения записи отклонены"
+
+msgid "Appointment changes proposed"
+msgstr "Предложены изменения записи"
+
+msgid "Client accepted appointment changes"
+msgstr "Клиент принял изменения записи"
+
+msgid "Client declined appointment changes"
+msgstr "Клиент отклонил изменения записи"
+
+msgid "Message to the client"
+msgstr "Сообщение клиенту"
+
+msgid "Optional. Shown to the client with the proposed changes."
+msgstr "Необязательно. Клиент увидит его вместе с предложенными изменениями."
+
+msgid "Propose appointment changes"
+msgstr "Предложить изменения записи"
+
+msgid "changes client comment"
+msgstr "меняет комментарий клиента"
+
+msgid "proposed client comment"
+msgstr "предложенный комментарий клиента"
+
+msgid "Comment and message"
+msgstr "Комментарий и сообщение"
+
+msgid "Propose changes"
+msgstr "Предложить изменения"
+
+msgid "The client gets these changes in Telegram with Accept and Decline buttons. The appointment stays as it is until the client accepts; the offer expires after 48 hours."
+msgstr "Клиент получит эти изменения в Telegram с кнопками «Принять» и «Отклонить». До согласия клиента запись остаётся без изменений; предложение действует 48 часов."
+
+msgid "Changes can be proposed only for a future confirmed appointment of a client the bot can reach."
+msgstr "Предложить изменения можно только для будущей подтверждённой записи клиента, с которым бот может связаться."
+
+msgid "Changes sent to the client. The appointment stays as it is until the client accepts."
+msgstr "Изменения отправлены клиенту. До его согласия запись остаётся без изменений."
+
+msgid "Send to the client"
+msgstr "Отправить клиенту"

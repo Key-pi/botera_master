@@ -12,6 +12,7 @@ from django.utils import timezone
 from apps.accounts.services import ensure_partner_access
 from apps.appointments.integration_events import (
     record_appointment_rescheduled,
+    record_appointment_services_changed,
     record_appointment_status_changed,
 )
 from apps.appointments.models import (
@@ -27,6 +28,9 @@ from apps.appointments.services import (
     build_service_item_snapshots,
     refresh_confirmed_notifications_after_commit,
     replace_appointment_service_items_from_snapshots,
+    reuse_unchanged_service_snapshots,
+    service_item_snapshot,
+    service_snapshot_comparable,
     stale_appointment_notifications_after_commit,
 )
 from apps.audit.services import record_audit_event
@@ -48,6 +52,10 @@ class AppointmentProposalOptionInput:
     penalties_total_amount: int | None = None
     is_near_fit: bool = False
     sort_order: int = 0
+    # Ready snapshots (for example, unchanged booked lines) win over service_items.
+    service_snapshots: Sequence[dict] | None = None
+    # None keeps the current client-visible comment; a string replaces it.
+    client_comment: str | None = None
 
 
 def create_appointment_proposal(
@@ -125,6 +133,102 @@ def create_appointment_proposal(
         else:
             _on_commit_schedule_client_proposal_notification(proposal.id)
     return proposal
+
+
+def appointment_allows_change_proposal(
+    appointment: Appointment,
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """Return whether admin and Telegram may offer "propose changes" for this booking."""
+
+    from apps.appointments.direct_changes import client_is_unreachable_by_bot
+
+    current_time = now or timezone.now()
+    return (
+        appointment.status == Appointment.Status.CONFIRMED
+        and appointment.start_at > current_time
+        and not client_is_unreachable_by_bot(appointment)
+    )
+
+
+def create_appointment_change_proposal(
+    *,
+    actor: User,
+    appointment: Appointment,
+    start_at: datetime,
+    service_items: Sequence[AppointmentServiceItemInput],
+    client_comment: str,
+    message: str = "",
+    now: datetime | None = None,
+) -> AppointmentProposal:
+    """Propose client-visible changes to a future confirmed appointment.
+
+    Time, service lines (with price and duration), and the client-visible comment
+    may change; the appointment stays as it is until the client accepts. Clients
+    the bot cannot reach get a direct change instead (``direct_changes``).
+    """
+
+    from apps.appointments.direct_changes import client_is_unreachable_by_bot
+
+    current_time = now or timezone.now()
+    ensure_partner_access(actor, appointment.partner)
+    _validate_aware_datetime(start_at, "start_at")
+    if start_at <= current_time:
+        raise ValidationError({"start_at": "Choose a time in the future."})
+    appointment = (
+        Appointment.objects.select_related("partner", "booking_resource", "client_profile")
+        .prefetch_related("service_items__service")
+        .get(id=appointment.id)
+    )
+    if appointment.status != Appointment.Status.CONFIRMED or appointment.start_at <= current_time:
+        raise ValidationError(
+            {"appointment": "Only a future confirmed appointment can get a change proposal."}
+        )
+    if client_is_unreachable_by_bot(appointment):
+        raise ValidationError(
+            {"appointment": "The bot cannot reach this client; change the appointment directly."}
+        )
+
+    old_items = tuple(appointment.service_items.order_by("sort_order"))
+    new_snapshots = reuse_unchanged_service_snapshots(
+        old_items=old_items,
+        new_snapshots=build_service_item_snapshots(
+            partner=appointment.partner,
+            service_items=service_items,
+        ),
+    )
+    services_changed = [service_snapshot_comparable(item) for item in new_snapshots] != [
+        service_snapshot_comparable(service_item_snapshot(item)) for item in old_items
+    ]
+    duration_minutes = _snapshot_duration_minutes(new_snapshots)
+    end_at = start_at + timedelta(minutes=duration_minutes)
+    cleaned_comment = client_comment.strip()
+    time_changed = start_at != appointment.start_at
+    comment_changed = cleaned_comment != appointment.client_comment
+    if not (services_changed or time_changed or comment_changed):
+        raise ValidationError({"appointment": "Nothing was changed."})
+    if confirmed_appointments_overlapping(
+        booking_resource=appointment.booking_resource,
+        start_at=start_at,
+        end_at=end_at,
+        exclude_appointment=appointment,
+    ).exists():
+        raise ValidationError({"start_at": "This time is already occupied."})
+
+    return create_appointment_proposal(
+        actor=actor,
+        appointment=appointment,
+        proposal_type=AppointmentProposal.Type.APPOINTMENT_CHANGE,
+        options=[
+            AppointmentProposalOptionInput(
+                start_at=start_at if time_changed else None,
+                service_snapshots=new_snapshots if services_changed else None,
+                client_comment=cleaned_comment if comment_changed else None,
+            )
+        ],
+        message=message.strip(),
+    )
 
 
 def accept_appointment_proposal_option(
@@ -377,6 +481,8 @@ def _accept_appointment_proposal_option(
         start_at, end_at = _candidate_interval(appointment=appointment, option=option)
         previous_start_at = appointment.start_at
         previous_status = appointment.status
+        previous_total_amount = appointment.total_amount
+        option_changes_services = option.service_items.exists()
         acquire_booking_resource_advisory_lock_if_supported(appointment.booking_resource)
         _raise_if_accepted_option_overlaps(
             appointment=appointment,
@@ -413,6 +519,11 @@ def _accept_appointment_proposal_option(
             record_appointment_status_changed(appointment, old_status=previous_status)
         if appointment.start_at != previous_start_at:
             record_appointment_rescheduled(appointment, previous_start_at=previous_start_at)
+        if option_changes_services:
+            record_appointment_services_changed(
+                appointment,
+                previous_total_amount=previous_total_amount,
+            )
         refresh_confirmed_notifications_after_commit(appointment.id)
         _on_commit_schedule_proposal_response_notification(proposal.id)
     return appointment
@@ -456,8 +567,10 @@ def _create_proposal_option(
         currency=_snapshot_currency(snapshot_items),
         is_near_fit=option_input.is_near_fit,
         sort_order=option_input.sort_order or default_sort_order,
+        changes_client_comment=option_input.client_comment is not None,
+        client_comment=(option_input.client_comment or "").strip(),
     )
-    if option_input.service_items is not None:
+    if option_input.service_items is not None or option_input.service_snapshots is not None:
         AppointmentProposalOptionItem.objects.bulk_create(
             [AppointmentProposalOptionItem(option=option, **item) for item in snapshot_items]
         )
@@ -469,6 +582,10 @@ def _proposal_option_snapshots(
     appointment: Appointment,
     option_input: AppointmentProposalOptionInput,
 ) -> tuple[dict, ...]:
+    if option_input.service_snapshots is not None:
+        if not option_input.service_snapshots:
+            raise ValidationError({"service_items": "At least one service item is required."})
+        return tuple(option_input.service_snapshots)
     if option_input.service_items is not None:
         return build_service_item_snapshots(
             partner=appointment.partner,
@@ -535,6 +652,9 @@ def _apply_option_to_appointment(
     appointment.currency = option.currency
     appointment.is_near_fit = option.is_near_fit
     update_fields.append("is_near_fit")
+    if option.changes_client_comment:
+        appointment.client_comment = option.client_comment
+        update_fields.append("client_comment")
 
     if proposal.type == AppointmentProposal.Type.REQUESTED_ALTERNATIVES:
         appointment.status = Appointment.Status.CONFIRMED

@@ -62,6 +62,13 @@ from apps.bot.master import (
     send_master_requested_alternative_proposal_reply,
     toggle_master_requested_alternative_slot_reply,
 )
+from apps.bot.master_change import (
+    MASTER_CHANGE_CALLBACK_PREFIX,
+    MasterChangeDraft,
+    apply_master_change_input,
+    build_master_change_action_failed_reply,
+    master_change_result_from_callback,
+)
 from apps.bot.master_reschedule import (
     MASTER_RESCHEDULE_CALLBACK_PREFIX,
     BotMasterRescheduleReply,
@@ -199,6 +206,13 @@ class MasterProposalFlowState(StatesGroup):
     active = State()
 
 
+class MasterChangeFlowState(StatesGroup):
+    """Ephemeral draft of a master's appointment change proposal."""
+
+    editing = State()
+    waiting_for_text = State()
+
+
 class MasterMessageFlowState(StatesGroup):
     """Ephemeral master input before a durable reply is queued."""
 
@@ -317,6 +331,7 @@ MASTER_WORKSPACE_MESSAGE_APPOINTMENT_STATE_KEY = "master_workspace_message_appoi
 MASTER_WORKSPACE_MESSAGE_PERIOD_STATE_KEY = "master_workspace_message_period"
 MASTER_WORKSPACE_MESSAGE_PAGE_STATE_KEY = "master_workspace_message_page"
 FAILED_NOTIFICATION_SOURCE_STATE_KEY = "failed_notification_source_id"
+MASTER_CHANGE_STATE_KEY = "master_change"
 
 
 def build_partner_router() -> Router:
@@ -899,6 +914,75 @@ def build_partner_router() -> Router:
             if not reply.wait_for_text:
                 await state.clear()
         await message.answer(reply.text, reply_markup=reply.reply_markup)
+
+    @router.message(MasterChangeFlowState.waiting_for_text)
+    async def master_change_text_handler(
+        message: Message,
+        partner: Partner,
+        state: FSMContext,
+    ) -> None:
+        if message.from_user is None:
+            await state.clear()
+            return
+        contact = await sync_to_async(master_telegram_contact_for_user)(
+            partner=partner,
+            telegram_user_id=message.from_user.id,
+        )
+        draft = MasterChangeDraft.from_state((await state.get_data()).get(MASTER_CHANGE_STATE_KEY))
+        if contact is None or contact.user is None or draft is None:
+            await state.clear()
+            reply = await sync_to_async(build_master_change_action_failed_reply)(partner=partner)
+            await message.answer(reply.text)
+            return
+        try:
+            result = await sync_to_async(apply_master_change_input)(
+                partner=partner,
+                actor=contact.user,
+                draft=draft,
+                text=message.text or "",
+            )
+        except ValidationError:
+            await state.clear()
+            reply = await sync_to_async(build_master_change_action_failed_reply)(partner=partner)
+            await message.answer(reply.text)
+            return
+        await _store_master_change_state(state=state, result_draft=result.draft, reply=result.reply)
+        await message.answer(result.reply.text, reply_markup=result.reply.reply_markup)
+
+    @router.callback_query(F.data.startswith(f"{MASTER_CHANGE_CALLBACK_PREFIX}:"))
+    async def master_change_callback_handler(
+        callback: CallbackQuery,
+        partner: Partner,
+        state: FSMContext,
+    ) -> None:
+        contact = await sync_to_async(master_telegram_contact_for_user)(
+            partner=partner,
+            telegram_user_id=callback.from_user.id,
+        )
+        if contact is None or contact.user is None or callback.message is None:
+            rendered = await sync_to_async(render_content_template)(
+                partner=partner,
+                key="error.invalid_action",
+                language=partner.default_language,
+            )
+            await callback.answer(rendered.body[:200], show_alert=True)
+            return
+        draft = MasterChangeDraft.from_state((await state.get_data()).get(MASTER_CHANGE_STATE_KEY))
+        try:
+            result = await sync_to_async(master_change_result_from_callback)(
+                partner=partner,
+                actor=contact.user,
+                data=callback.data or "",
+                draft=draft,
+            )
+        except ValidationError:
+            await state.clear()
+            reply = await sync_to_async(build_master_change_action_failed_reply)(partner=partner)
+        else:
+            reply = result.reply
+            await _store_master_change_state(state=state, result_draft=result.draft, reply=reply)
+        await callback.message.edit_text(reply.text, reply_markup=reply.reply_markup)
+        await callback.answer()
 
     @router.message(FailedNotificationMessageFlowState.waiting_for_text)
     async def failed_notification_message_handler(
@@ -2453,6 +2537,23 @@ def _booking_state_values(data: dict) -> BookingStateValues:
         pending_start_at=pending_start_at,
         date_source=date_source,
     )
+
+
+async def _store_master_change_state(
+    *,
+    state: FSMContext,
+    result_draft: MasterChangeDraft | None,
+    reply,
+) -> None:
+    if result_draft is None:
+        await state.clear()
+        return
+    await state.set_state(
+        MasterChangeFlowState.waiting_for_text
+        if reply.wait_for_text
+        else MasterChangeFlowState.editing
+    )
+    await state.set_data({MASTER_CHANGE_STATE_KEY: result_draft.to_state()})
 
 
 async def _store_master_proposal_state(

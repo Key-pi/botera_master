@@ -306,7 +306,7 @@ def test_failed_proposal_gets_master_marker_with_proposal_text(
     result = deliver_scheduled_notification(marker)
 
     assert result.success is True
-    assert "Пропозицію часу не доставлено" in payloads[0]["text"]
+    assert "Пропозицію щодо запису не доставлено" in payloads[0]["text"]
     assert "Нагадування" not in payloads[0]["text"]
     retry = _failed_notification_result_from_callback_data(
         partner=context["partner"],

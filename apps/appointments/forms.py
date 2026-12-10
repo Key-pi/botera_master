@@ -274,6 +274,21 @@ class AppointmentChangeAdminForm(forms.Form):
         return self.cleaned_data.get("reason", "").strip()
 
 
+class AppointmentChangeProposalAdminForm(AppointmentChangeAdminForm):
+    """Collect client-visible changes that the client must accept first."""
+
+    reason = None
+    message = forms.CharField(
+        label=_("Message to the client"),
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text=_("Optional. Shown to the client with the proposed changes."),
+    )
+
+    def clean_message(self) -> str:
+        return self.cleaned_data.get("message", "").strip()
+
+
 def appointment_change_initial(appointment: Appointment) -> dict:
     local_start = timezone.localtime(
         appointment.start_at,

@@ -13,6 +13,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.accounts.services import ensure_partner_access
 from apps.appointments.models import Appointment
+from apps.appointments.proposals import appointment_allows_change_proposal
 from apps.appointments.selectors import (
     appointment_for_partner_by_id,
     appointments_for_partner,
@@ -26,6 +27,7 @@ from apps.appointments.services import (
     update_appointment_private_master_note,
 )
 from apps.bot.master import master_booking_request_markup
+from apps.bot.master_change import master_change_start_callback
 from apps.bot.master_reschedule import master_reschedule_start_callback
 from apps.finance.models import PartnerPenaltySettings, Penalty
 from apps.finance.selectors import active_penalty_applications_for_appointment
@@ -330,6 +332,15 @@ def build_master_appointment_detail_reply(
                     InlineKeyboardButton(
                         text=_label("propose_reschedule", language),
                         callback_data=master_reschedule_start_callback(appointment.id),
+                    )
+                ]
+            )
+        if appointment_allows_change_proposal(appointment, now=current_time):
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        text=_label("propose_changes", language),
+                        callback_data=master_change_start_callback(appointment.id),
                     )
                 ]
             )
@@ -1709,6 +1720,11 @@ def _label(key: str, language: str) -> str:
         return common
     labels = {
         "requests": {"uk": "Заявки", "ru": "Заявки", "en": "Requests"},
+        "propose_changes": {
+            "uk": "Запропонувати зміни послуг",
+            "ru": "Предложить изменения услуг",
+            "en": "Propose service changes",
+        },
         "today": {"uk": "Сьогодні", "ru": "Сегодня", "en": "Today"},
         "tomorrow": {"uk": "Завтра", "ru": "Завтра", "en": "Tomorrow"},
         "upcoming": {"uk": "Найближчі", "ru": "Ближайшие", "en": "Upcoming"},

@@ -265,6 +265,8 @@ class AppointmentProposalOption(models.Model):
     is_near_fit = models.BooleanField(_("near-fit"), default=False)
     sort_order = models.PositiveIntegerField(_("sort order"), default=0)
     selected_at = models.DateTimeField(_("selected at"), null=True, blank=True)
+    changes_client_comment = models.BooleanField(_("changes client comment"), default=False)
+    client_comment = models.TextField(_("proposed client comment"), blank=True)
 
     class Meta:
         verbose_name = _("appointment proposal option")

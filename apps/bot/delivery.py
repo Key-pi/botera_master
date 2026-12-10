@@ -492,11 +492,16 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         options = tuple(proposal.options.order_by("sort_order", "id"))
         if not options:
             return None
+        is_change = proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE
         template = render_content_template(
             partner=notification.partner,
-            key="appointment.reschedule_proposed",
+            key="appointment.change_proposed" if is_change else "appointment.reschedule_proposed",
             language=notification.client_profile.language,
-            context=_proposal_template_context(proposal=proposal, option=options[0]),
+            context=(
+                _change_proposal_template_context(proposal=proposal, option=options[0])
+                if is_change
+                else _proposal_template_context(proposal=proposal, option=options[0])
+            ),
         )
         text = template.body
         if proposal.message.strip():
@@ -509,7 +514,10 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
                 inline_keyboard=[
                     [
                         InlineKeyboardButton(
-                            text=_proposal_review_label(notification.client_profile.language),
+                            text=_proposal_review_label(
+                                notification.client_profile.language,
+                                is_change=is_change,
+                            ),
                             callback_data=f"pf:proposal:{proposal.id.hex}:future:1",
                         )
                     ]
@@ -525,11 +533,20 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
             or not notification.client_profile.telegram_identity_id
         ):
             return None
+        is_change = proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE
         template = render_content_template(
             partner=notification.partner,
-            key="appointment.reschedule_proposal_expired",
+            key=(
+                "appointment.change_proposal_expired"
+                if is_change
+                else "appointment.reschedule_proposal_expired"
+            ),
             language=notification.client_profile.language,
-            context=_proposal_template_context(proposal=proposal),
+            context=(
+                _appointment_template_context(proposal.appointment)
+                if is_change
+                else _proposal_template_context(proposal=proposal)
+            ),
         )
         return TelegramPayload(
             token=token,
@@ -570,6 +587,16 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         proposal = notification.appointment_proposal
         if proposal is None:
             return None
+        if proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE:
+            return _master_notification_payload(
+                token=token,
+                notification=notification,
+                key="master.client_accepted_change",
+                context=_change_proposal_template_context(
+                    proposal=proposal,
+                    option=proposal.selected_option,
+                ),
+            )
         return _master_notification_payload(
             token=token,
             notification=notification,
@@ -584,6 +611,13 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         proposal = notification.appointment_proposal
         if proposal is None:
             return None
+        if proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE:
+            return _master_notification_payload(
+                token=token,
+                notification=notification,
+                key="master.client_declined_change",
+                context=_appointment_template_context(proposal.appointment),
+            )
         return _master_notification_payload(
             token=token,
             notification=notification,
@@ -598,8 +632,16 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         return _master_notification_payload(
             token=token,
             notification=notification,
-            key="master.appointment_proposal_expired",
-            context=_proposal_template_context(proposal=proposal),
+            key=(
+                "master.change_proposal_expired"
+                if proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE
+                else "master.appointment_proposal_expired"
+            ),
+            context=(
+                _appointment_template_context(proposal.appointment)
+                if proposal.type == AppointmentProposal.Type.APPOINTMENT_CHANGE
+                else _proposal_template_context(proposal=proposal)
+            ),
         )
 
     if notification.type == ScheduledNotification.Type.STALE_REQUESTED:
@@ -876,13 +918,32 @@ def _proposal_template_context(
     }
 
 
-def _proposal_review_label(language: str) -> str:
+def _proposal_review_label(language: str, *, is_change: bool = False) -> str:
     labels = {
-        "uk": "Переглянути варіанти",
-        "ru": "Посмотреть варианты",
-        "en": "Review options",
+        "uk": "Переглянути зміни" if is_change else "Переглянути варіанти",
+        "ru": "Посмотреть изменения" if is_change else "Посмотреть варианты",
+        "en": "Review changes" if is_change else "Review options",
     }
     return labels.get(language, labels["uk"])
+
+
+def _change_proposal_template_context(
+    *,
+    proposal: AppointmentProposal,
+    option: AppointmentProposalOption | None,
+) -> dict[str, str]:
+    """Describe an appointment-change option as the booking would look if accepted."""
+
+    context = _proposal_template_context(proposal=proposal, option=option)
+    appointment = proposal.appointment
+    if option is None:
+        total = Money(amount=appointment.total_amount, currency=appointment.currency)
+        return context | {"total": f"{total.to_major_decimal()} {total.currency}"}
+    option_items = list(option.service_items.all())
+    if option_items:
+        context["services"] = ", ".join(item.service_name_snapshot for item in option_items)
+    total = Money(amount=option.total_amount, currency=option.currency)
+    return context | {"total": f"{total.to_major_decimal()} {total.currency}"}
 
 
 def _request_age_label(appointment: Appointment) -> str:

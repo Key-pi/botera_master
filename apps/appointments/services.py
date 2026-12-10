@@ -705,6 +705,75 @@ def replace_appointment_service_items_from_snapshots(
     _create_snapshot_items(appointment=appointment, snapshot_items=snapshot_items)
 
 
+def service_item_snapshot(item) -> dict:
+    """Return the snapshot dict of a stored appointment service line."""
+
+    return {
+        "service": item.service,
+        "category_name_snapshot": item.category_name_snapshot,
+        "service_name_snapshot": item.service_name_snapshot,
+        "description_snapshot": item.description_snapshot,
+        "price_amount": item.price_amount,
+        "currency": item.currency,
+        "duration_minutes": item.duration_minutes,
+        "is_custom": item.is_custom,
+        "is_overridden": item.is_overridden,
+        "sort_order": item.sort_order,
+    }
+
+
+def service_snapshot_comparable(snapshot: dict) -> tuple:
+    """Return the client-visible values that tell two service lines apart."""
+
+    service = snapshot.get("service")
+    return (
+        service.id if service is not None else None,
+        snapshot["service_name_snapshot"],
+        snapshot["description_snapshot"],
+        snapshot["price_amount"],
+        snapshot["currency"],
+        snapshot["duration_minutes"],
+        snapshot["is_custom"],
+        snapshot["is_overridden"],
+    )
+
+
+def reuse_unchanged_service_snapshots(*, old_items, new_snapshots) -> tuple[dict, ...]:
+    """Keep an unchanged line's original snapshot.
+
+    A line the master left as it was keeps its booked name, category, and
+    override marker even if the catalog changed since the booking.
+    """
+
+    remaining = [service_item_snapshot(item) for item in old_items]
+    result: list[dict] = []
+    for index, snapshot in enumerate(new_snapshots):
+        match = next(
+            (old for old in remaining if _same_service_line(old=old, new=snapshot)),
+            None,
+        )
+        if match is None:
+            result.append({**snapshot, "sort_order": index})
+            continue
+        remaining.remove(match)
+        result.append({**match, "sort_order": index})
+    return tuple(result)
+
+
+def _same_service_line(*, old: dict, new: dict) -> bool:
+    same_money = (
+        old["price_amount"] == new["price_amount"]
+        and old["currency"] == new["currency"]
+        and old["duration_minutes"] == new["duration_minutes"]
+        and old["description_snapshot"] == new["description_snapshot"]
+    )
+    if not same_money:
+        return False
+    if new["service"] is not None:
+        return old["service"] is not None and old["service"].id == new["service"].id
+    return old["service_name_snapshot"] == new["service_name_snapshot"]
+
+
 def refresh_confirmed_notifications_after_commit(appointment_id) -> None:
     """Refresh pending notifications once a confirmed appointment changed safely."""
 

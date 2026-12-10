@@ -559,9 +559,13 @@ Key fields:
 - `is_near_fit`: whether this option extends past availability within configured tolerance
 - `sort_order`
 - `selected_at`
+- `changes_client_comment` and `client_comment`: an `appointment_change` option that replaces the
+  client-visible comment (an empty `client_comment` with the flag set removes it)
 
 Rules:
 - time-only proposals may omit option item rows and reuse current appointment service items conceptually.
+- an `appointment_change` option leaves `start_at`/`end_at` empty when the time stays; unchanged
+  booked lines are copied as their original snapshots.
 - if option changes services/price/duration, store proposed item snapshots in `AppointmentProposalOptionItem`.
 
 Suggested constraints:

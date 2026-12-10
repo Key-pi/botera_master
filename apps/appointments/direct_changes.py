@@ -29,6 +29,9 @@ from apps.appointments.services import (
     build_service_item_snapshots,
     refresh_confirmed_notifications_after_commit,
     replace_appointment_service_items_from_snapshots,
+    reuse_unchanged_service_snapshots,
+    service_item_snapshot,
+    service_snapshot_comparable,
 )
 from apps.audit.services import record_audit_event
 
@@ -103,7 +106,7 @@ def change_appointment_directly(
             )
 
         old_items = tuple(locked.service_items.select_related("service").order_by("sort_order"))
-        new_snapshots = _reuse_unchanged_snapshots(
+        new_snapshots = reuse_unchanged_service_snapshots(
             old_items=old_items,
             new_snapshots=build_service_item_snapshots(
                 partner=locked.partner,
@@ -130,8 +133,8 @@ def change_appointment_directly(
             raise ValidationError({"start_at": "This time is already occupied."})
 
         cleaned_comment = client_comment.strip()
-        items_changed = [_comparable(item) for item in new_snapshots] != [
-            _comparable(_item_snapshot(item)) for item in old_items
+        items_changed = [service_snapshot_comparable(item) for item in new_snapshots] != [
+            service_snapshot_comparable(service_item_snapshot(item)) for item in old_items
         ]
         previous = {
             "start_at": locked.start_at,
@@ -197,68 +200,3 @@ def change_appointment_directly(
         if locked.status == Appointment.Status.CONFIRMED and time_changed:
             refresh_confirmed_notifications_after_commit(locked.id)
     return locked
-
-
-def _item_snapshot(item) -> dict:
-    return {
-        "service": item.service,
-        "category_name_snapshot": item.category_name_snapshot,
-        "service_name_snapshot": item.service_name_snapshot,
-        "description_snapshot": item.description_snapshot,
-        "price_amount": item.price_amount,
-        "currency": item.currency,
-        "duration_minutes": item.duration_minutes,
-        "is_custom": item.is_custom,
-        "is_overridden": item.is_overridden,
-        "sort_order": item.sort_order,
-    }
-
-
-def _comparable(snapshot: dict) -> tuple:
-    service = snapshot.get("service")
-    return (
-        service.id if service is not None else None,
-        snapshot["service_name_snapshot"],
-        snapshot["description_snapshot"],
-        snapshot["price_amount"],
-        snapshot["currency"],
-        snapshot["duration_minutes"],
-        snapshot["is_custom"],
-        snapshot["is_overridden"],
-    )
-
-
-def _reuse_unchanged_snapshots(*, old_items, new_snapshots) -> tuple[dict, ...]:
-    """Keep an unchanged line's original snapshot.
-
-    A line the master left as it was keeps its booked name, category, and
-    override marker even if the catalog changed since the booking.
-    """
-
-    remaining = [_item_snapshot(item) for item in old_items]
-    result: list[dict] = []
-    for index, snapshot in enumerate(new_snapshots):
-        match = next(
-            (old for old in remaining if _same_line(old=old, new=snapshot)),
-            None,
-        )
-        if match is None:
-            result.append({**snapshot, "sort_order": index})
-            continue
-        remaining.remove(match)
-        result.append({**match, "sort_order": index})
-    return tuple(result)
-
-
-def _same_line(*, old: dict, new: dict) -> bool:
-    same_money = (
-        old["price_amount"] == new["price_amount"]
-        and old["currency"] == new["currency"]
-        and old["duration_minutes"] == new["duration_minutes"]
-        and old["description_snapshot"] == new["description_snapshot"]
-    )
-    if not same_money:
-        return False
-    if new["service"] is not None:
-        return old["service"] is not None and old["service"].id == new["service"].id
-    return old["service_name_snapshot"] == new["service_name_snapshot"]

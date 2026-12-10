@@ -11,11 +11,7 @@ No blocking open questions remain. All approved MVP milestones are implemented.
 
 ## Decisions Needed After Pilot Acceptance
 
-Raised by the documentation/code audit on 2026-11-14. Details are in
-`docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps After Pilot Acceptance.
-
-- Should the next slice implement client-visible appointment change proposals (services, price,
-  duration, comment) in admin, in the master Telegram workspace, or in both?
+None. The questions raised by the 2026-11-14 audit were answered on 2026-12-10 (see below).
 
 ## Implementation Design Details
 
@@ -37,6 +33,8 @@ Still open:
 
 ## Resolved During Later Consistency Passes
 
+- 2026-12-10: Client-visible appointment change proposals exist both in admin and in the master
+  Telegram workspace.
 - 2026-12-10: Clients the bot cannot reach get direct, audited appointment changes in admin; the
   reason is optional.
 - 2026-12-10: Manual clients are linked by merging them into the phone-matched Telegram profile

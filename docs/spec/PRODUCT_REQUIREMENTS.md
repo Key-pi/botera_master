@@ -353,6 +353,7 @@ Superuser can:
 - Internal-only changes such as master private note, internal-only status metadata, and internal comments do not require client confirmation.
 - When a client-visible appointment change requires confirmation, the current appointment remains unchanged until the client accepts.
 - Client receives a "master proposed appointment changes" message with accept and decline actions.
+- Implemented change proposals: for a future confirmed appointment of a client the bot can reach, the appointment card and the calendar panel offer **Propose changes** (time, service lines with price and duration, client-visible comment, optional message to the client), and the master's Telegram appointment card offers **Propose service changes** (add catalog services, change a line's price and duration, remove lines, change the comment). The client gets `appointment.change_proposed`, sees the booking now and after the change, and accepts or declines; the master gets `master.client_accepted_change` / `master.client_declined_change`, and an expired offer sends `appointment.change_proposal_expired` and `master.change_proposal_expired`. A new proposal supersedes a pending one; acceptance re-checks overlaps.
 - Appointment change proposals expire after 48 hours by default.
 - If a client-visible change proposal expires or is declined, the old appointment remains as it was and both sides should be notified where possible.
 - If the client cannot be reached through Telegram, such as a manual client without Telegram identity, the master can save the change directly with audit logging; the system should make clear that client confirmation/notification was not possible.
@@ -626,6 +627,7 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   - `reminder.stale_requested` with `{client_name}`, `{date}`, `{time}`, `{services}`, `{request_age}`.
   - `reminder.failed_delivery_to_master` with `{client_name}`, `{date}`, `{time}`, `{services}`, `{failure_reason}`.
   - `master.proposal_delivery_failed` (added 2026-12-10) with the same placeholders, for an exhausted appointment proposal.
+- Appointment change proposal keys (added 2026-12-10, partner-editable): `appointment.change_proposed` with `{partner_name}`, `{date}`, `{time}`, `{services}`, `{total}`, `{proposal_expires_at}`; `appointment.change_proposal_accepted` with `{date}`, `{time}`, `{services}`, `{total}`; `appointment.change_proposal_declined` and `appointment.change_proposal_expired` with `{date}`, `{time}`, `{services}`; `master.client_accepted_change` with `{client_name}`, `{date}`, `{time}`, `{services}`, `{total}`; `master.client_declined_change` and `master.change_proposal_expired` with `{client_name}`, `{date}`, `{time}`, `{services}`.
 - Repeated stale requested reminders reuse `reminder.stale_requested`; no separate repeated template is needed in MVP.
 - `reminder.manual_retry_sent` and `reminder.manual_retry_failed` remain system-only localized in MVP; since 2026-12-10 their wording says "message" because they also answer proposal retries.
 - `{failure_reason}` shown to partners must be business-friendly and must not expose raw technical payloads.
