@@ -395,7 +395,7 @@ marked open.
 - Partly resolved: per-recipient broadcast backoff is implemented; global concurrency and alert thresholds remain open.
 - Resolved: command names/URLs (`RUNBOOK_DRAFT.md` > Command Reference, Partner Web Surfaces).
 - Open: future hot reload path for bot runner.
-- Partly resolved: diagnostic enum/class names and dashboard exist; metadata schemas, deduplication, and most emitters remain open (`DIAGNOSTICS_TAXONOMY.md` > Implementation Status).
+- Resolved on 2026-12-10: diagnostic enum/class names, dashboard, hourly deduplication, resolve/reopen actions, and emitters for every situation the application can observe (`DIAGNOSTICS_TAXONOMY.md` > Implementation Status).
 - Resolved: localized copy and formatting for paginated lists, appointment detail cards, completed/no-show/penalty events, and failed notifications.
 - Partly resolved: calendar day/week/month views, quick create, copy, and appointment panel exist; mouse/touch range selection remains open.
 

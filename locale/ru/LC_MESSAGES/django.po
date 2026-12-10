@@ -5381,3 +5381,26 @@ msgstr "Приватная заметка сохранена."
 
 msgid "Only you see this note. The client is not notified, and the text is not written to the activity log. Leave empty to remove the note."
 msgstr "Эту заметку видите только вы. Клиент не получает уведомление, а текст не записывается в журнал действий. Оставьте пустым, чтобы удалить заметку."
+
+msgid "Occurrences"
+msgstr "Повторов"
+
+msgid "Mark selected diagnostics resolved"
+msgstr "Отметить выбранную диагностику решённой"
+
+msgid "Reopen selected diagnostics"
+msgstr "Вернуть выбранную диагностику в работу"
+
+msgid "%(count)s diagnostic marked resolved."
+msgid_plural "%(count)s diagnostics marked resolved."
+msgstr[0] "Решённой отмечено диагностик: %(count)s."
+msgstr[1] "Решённой отмечено диагностик: %(count)s."
+msgstr[2] "Решённой отмечено диагностик: %(count)s."
+msgstr[3] "Решённой отмечено диагностик: %(count)s."
+
+msgid "%(count)s diagnostic reopened."
+msgid_plural "%(count)s diagnostics reopened."
+msgstr[0] "Возвращено в работу диагностик: %(count)s."
+msgstr[1] "Возвращено в работу диагностик: %(count)s."
+msgstr[2] "Возвращено в работу диагностик: %(count)s."
+msgstr[3] "Возвращено в работу диагностик: %(count)s."

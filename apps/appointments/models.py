@@ -220,7 +220,7 @@ class AppointmentProposal(PartnerBoundModel):
     class Meta:
         verbose_name = _("appointment proposal")
         verbose_name_plural = _("appointment proposals")
-        ordering = ["-created_at"]
+        ordering = ["-created_at", "-id"]
         indexes = [
             models.Index(fields=["partner", "status", "expires_at"]),
             models.Index(fields=["appointment", "status"]),

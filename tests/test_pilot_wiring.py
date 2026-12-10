@@ -1669,7 +1669,16 @@ def test_broadcast_button_without_label_uses_each_clients_language_and_override(
 
     monkeypatch.setattr("apps.bot.delivery._send_telegram_payload", fake_send)
 
-    dispatch_due_recipients_task(limit=10)
+    from apps.bot.delivery import deliver_broadcast_recipient
+    from apps.broadcasts.services import dispatch_due_broadcast_recipients
+
+    # One bot sends at most one recipient per pacing interval.
+    start = timezone.now()
+    for offset in range(3):
+        dispatch_due_broadcast_recipients(
+            deliver=deliver_broadcast_recipient,
+            now=start + timedelta(seconds=offset),
+        )
 
     assert ukrainian.telegram_identity.telegram_user_id in labels_by_chat
     assert labels_by_chat[555201] == ["Записатися", "Custom for all"]

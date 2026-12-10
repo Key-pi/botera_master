@@ -14,6 +14,10 @@ from django.utils import timezone
 
 from apps.accounts.services import ensure_partner_access
 from apps.appointments.models import Appointment, AppointmentProposal
+from apps.audit.emitters import (
+    emit_notification_manual_retry,
+    emit_notification_retries_exhausted,
+)
 from apps.audit.services import record_audit_event
 from apps.bot.selectors import partner_delivery_allowed
 from apps.clients.services import mark_client_unreachable
@@ -1293,6 +1297,7 @@ def retry_failed_notification(
         locked.status = ScheduledNotification.Status.QUEUED
         locked.due_at = current_time
         locked.save(update_fields=["status", "due_at", "updated_at"])
+        emit_notification_manual_retry(notification=locked)
 
     if deliver is not None and partner_delivery_allowed(locked.partner):
         dispatch_notification(notification=locked, deliver=deliver, now=current_time)
@@ -1544,6 +1549,8 @@ def _apply_delivery_failure(
     if terminal or notification.attempt_count >= notification.max_attempts:
         notification.status = ScheduledNotification.Status.FAILED
         notification.failed_visible_to_partner = True
+        if not terminal:
+            emit_notification_retries_exhausted(notification=notification)
         if (
             notification.type in MASTER_FAILURE_MARKER_SOURCE_TYPES
             and notification.appointment_id

@@ -937,7 +937,8 @@ Key fields:
 - `severity`: info, warning, error, critical
 - `code`
 - `message`: masked by `record_platform_diagnostic` before persistence
-- `metadata`: redacted by `record_platform_diagnostic` before persistence
+- `metadata`: redacted by `record_platform_diagnostic` before persistence; deduplicated repeats
+  add `occurrences` and `last_seen_at`
 - `queue`, `worker`
 - `target_type`, `target_id`
 - `resolved_at`
@@ -945,8 +946,9 @@ Key fields:
 - `created_at`
 
 Rules:
-- intended to include bot runner/background job errors. In the current implementation only the
-  cleanup job writes diagnostics; see `DIAGNOSTICS_TAXONOMY.md` > Implementation Status.
+- written through `apps.audit.emitters` for bot runner, Telegram delivery, job, notification,
+  broadcast, health, scheduler, security, content, and cleanup events; the emitted codes are in
+  `DIAGNOSTICS_TAXONOMY.md` > Implementation Status. Superusers resolve and reopen them in admin.
 - raw token, phone, private notes, message text, raw Telegram payloads must not be stored unmasked.
 - default retention: 3 months.
 
@@ -1022,6 +1024,11 @@ Use `retain_until` on cleanup-eligible models so maintenance jobs can delete exp
 The explicit allowlist lives in `apps/audit/services.py` (`_cleanup_eligible_models`); queued or
 sending scheduled notifications are excluded even after `retain_until`. Deleting a scheduled
 notification also deletes its delivery attempts and any failed-delivery marker that points to it.
+
+## Default Ordering
+
+Models ordered newest first use `["-created_at", "-id"]`, so rows created within one clock
+tick still come back in a stable order.
 
 ## Constraint and Index Summary
 

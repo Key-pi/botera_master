@@ -101,8 +101,15 @@ def record_platform_diagnostic(
     target_type: str = "",
     target_id: str = "",
     retain_days: int = DIAGNOSTIC_RETAIN_DAYS,
+    dedupe_window: timedelta | None = None,
 ) -> PlatformDiagnostic:
-    """Persist a platform-only diagnostic with sensitive metadata redacted."""
+    """Persist a platform-only diagnostic with sensitive metadata redacted.
+
+    With `dedupe_window`, a repeat of the same unresolved code for the same
+    partner, component, and target inside the window increments
+    `metadata["occurrences"]` on the existing row instead of adding a new one, so
+    high-volume events (Telegram failures, retries) stay readable.
+    """
 
     cleaned_code = code.strip()
     if not cleaned_code:
@@ -118,6 +125,30 @@ def record_platform_diagnostic(
         target_id=target_id,
     )
     now = timezone.now()
+    if dedupe_window is not None:
+        with transaction.atomic():
+            existing = (
+                PlatformDiagnostic.objects.select_for_update()
+                .filter(
+                    partner=partner,
+                    component=component,
+                    code=cleaned_code,
+                    target_type=resolved_target_type,
+                    target_id=resolved_target_id,
+                    resolved_at__isnull=True,
+                    updated_at__gte=now - dedupe_window,
+                )
+                .order_by("-updated_at")
+                .first()
+            )
+            if existing is not None:
+                existing_metadata = dict(existing.metadata or {})
+                existing_metadata["occurrences"] = int(existing_metadata.get("occurrences", 1)) + 1
+                existing_metadata["last_seen_at"] = now.isoformat()
+                existing.metadata = existing_metadata
+                existing.retain_until = now + timedelta(days=retain_days)
+                existing.save(update_fields=["metadata", "retain_until", "updated_at"])
+                return existing
     return PlatformDiagnostic.objects.create(
         partner=partner,
         component=component,
@@ -141,6 +172,14 @@ def mark_diagnostic_resolved(diagnostic: PlatformDiagnostic) -> PlatformDiagnost
     return diagnostic
 
 
+def reopen_diagnostic(diagnostic: PlatformDiagnostic) -> PlatformDiagnostic:
+    """Return a resolved diagnostic to the active problem list."""
+
+    diagnostic.resolved_at = None
+    diagnostic.save(update_fields=["resolved_at", "updated_at"])
+    return diagnostic
+
+
 def record_worker_heartbeat(
     *,
     component: str,
@@ -155,6 +194,15 @@ def record_worker_heartbeat(
     if component not in PlatformDiagnostic.Component.values:
         raise ValidationError({"component": "Unsupported diagnostic component."})
 
+    previous_status = (
+        WorkerHeartbeat.objects.filter(
+            component=component,
+            queue=queue.strip(),
+            worker=worker.strip(),
+        )
+        .values_list("status", flat=True)
+        .first()
+    )
     heartbeat, _created = WorkerHeartbeat.objects.update_or_create(
         component=component,
         queue=queue.strip(),
@@ -167,6 +215,10 @@ def record_worker_heartbeat(
             "metadata": redact_diagnostic_value(metadata or {}),
         },
     )
+    if previous_status in {WorkerHeartbeat.Status.WARNING, WorkerHeartbeat.Status.CRITICAL}:
+        from apps.audit.emitters import emit_worker_recovered
+
+        emit_worker_recovered(heartbeat=heartbeat)
     return heartbeat
 
 
@@ -238,6 +290,42 @@ def refresh_worker_heartbeat_statuses(*, now=None) -> int:
             heartbeat.save(update_fields=["status", "updated_at"])
             updated += 1
     return updated
+
+
+# A delivery record still `sending` after this long was probably abandoned by a
+# worker that stopped mid-send. It is reported, not retried automatically, because
+# the message may already have reached Telegram.
+STRANDED_SENDING_AFTER = timedelta(minutes=10)
+
+
+def record_stranded_delivery_diagnostics(*, now=None) -> None:
+    """Report notifications and broadcast recipients stuck in `sending`."""
+
+    from apps.audit.emitters import emit_stranded_work
+    from apps.broadcasts.models import BroadcastRecipient
+    from apps.notifications.models import ScheduledNotification
+
+    cutoff = (now or timezone.now()) - STRANDED_SENDING_AFTER
+    stranded_notifications = ScheduledNotification.objects.filter(
+        status=ScheduledNotification.Status.SENDING,
+        updated_at__lt=cutoff,
+    ).count()
+    if stranded_notifications:
+        emit_stranded_work(
+            code="scheduler.stranded_notification",
+            component=PlatformDiagnostic.Component.NOTIFICATIONS_WORKER,
+            count=stranded_notifications,
+        )
+    stranded_recipients = BroadcastRecipient.objects.filter(
+        status=BroadcastRecipient.Status.SENDING,
+        updated_at__lt=cutoff,
+    ).count()
+    if stranded_recipients:
+        emit_stranded_work(
+            code="scheduler.stranded_broadcast_recipient",
+            component=PlatformDiagnostic.Component.BROADCAST_WORKER,
+            count=stranded_recipients,
+        )
 
 
 def cleanup_expired_retained_records(*, now=None) -> CleanupResult:

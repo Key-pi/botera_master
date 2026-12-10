@@ -13,6 +13,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 
 from apps.accounts.models import User
 from apps.accounts.services import ensure_partner_access
+from apps.audit.emitters import emit_content_fallback
 from apps.audit.services import record_audit_event
 from apps.bot.content import SYSTEM_TEMPLATE_DEFINITION_BY_KEY, SYSTEM_TEMPLATE_DEFINITIONS
 from apps.bot.models import (
@@ -799,7 +800,12 @@ def render_content_template(
             )
         except ValidationError:
             # Runtime stays defensive even if invalid legacy data somehow exists.
-            pass
+            emit_content_fallback(
+                partner=partner,
+                key=cleaned_key,
+                language=normalized_language,
+                reason="override_invalid",
+            )
 
     system_template = _system_template_for_key_language(
         key=cleaned_key,
@@ -876,6 +882,12 @@ def _system_template_for_key_language(*, key: str, language: str) -> SystemTempl
     if body is None:
         body = definition.translations[DEFAULT_TEMPLATE_LANGUAGE]
         resolved_language = DEFAULT_TEMPLATE_LANGUAGE
+        emit_content_fallback(
+            partner=None,
+            key=key,
+            language=normalized_language,
+            reason="system_default_missing",
+        )
 
     return SystemTemplate(
         key=definition.key,

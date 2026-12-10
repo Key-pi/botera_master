@@ -50,7 +50,7 @@ class BroadcastCampaign(PartnerBoundModel):
     class Meta:
         verbose_name = _("broadcast campaign")
         verbose_name_plural = _("broadcast campaigns")
-        ordering = ["-created_at"]
+        ordering = ["-created_at", "-id"]
         constraints = [
             models.CheckConstraint(
                 condition=(models.Q(text__gt="") | models.Q(photo__gt="")),

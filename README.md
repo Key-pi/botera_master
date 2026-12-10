@@ -33,10 +33,11 @@ The host suite uses in-memory SQLite (`core.settings.test`). On a Windows host,
 the tests that execute the shell scripts in `scripts/` cannot run and fail with
 `WinError 193`; run them in Docker or on Linux/macOS.
 
-The four `tests/test_admin_i18n.py` tests need compiled translations. Compiled
-`.mo` files are not committed: start the Compose stack once (its `init` service
-compiles them into `locale/`) or run `python manage.py compilemessages` with GNU
-gettext installed.
+Compiled `.mo` translation files are not committed. The image build and the
+Compose `init` service compile them with GNU gettext; the test session compiles
+any missing or outdated catalog itself (`tests/conftest.py` with
+`tests/po_compile.py`), so a bare checkout without gettext passes the admin
+translation tests.
 
 Before a pilot/release candidate, also run the suite against the Compose
 PostgreSQL backend. The default fast suite uses SQLite and cannot exercise

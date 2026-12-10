@@ -51,7 +51,7 @@ class ConversationMessage(PartnerBoundModel):
     class Meta:
         verbose_name = _("conversation message")
         verbose_name_plural = _("conversation messages")
-        ordering = ["-created_at"]
+        ordering = ["-created_at", "-id"]
         indexes = [
             models.Index(fields=["partner", "client_profile", "-created_at"]),
             models.Index(fields=["partner", "delivery_status", "created_at"]),

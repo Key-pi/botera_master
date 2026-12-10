@@ -193,7 +193,7 @@ All commands run inside a container, for example
 | `seed_pilot_demo` | Idempotent local demo partner and users; run by `init` only outside production when `DEMO_SEED` is not `false` |
 | `cleanup_retained_records` | Delete expired rows from the cleanup allowlist |
 | `record_worker_heartbeat <component> [--queue <q>] [--worker <w>]` | Write one heartbeat by hand |
-| `compilemessages` | Compile `locale/*/LC_MESSAGES/django.po` into `.mo`; needs GNU gettext. Run by the image build and by local `init` |
+| `compilemessages` | Compile `locale/*/LC_MESSAGES/django.po` into `.mo`; needs GNU gettext. Run by the image build and by local `init`. The test session compiles stale catalogs itself (`tests/po_compile.py`) |
 
 Dry-run skip reasons: `partner_not_runtime_eligible` (setup incomplete or partner not active),
 `bot_token_missing`, `duplicate_token`, and `token_decrypt_failed`.
@@ -207,10 +207,10 @@ Celery Beat schedule from `core/settings/base.py`:
 | `notifications.dispatch_due_notifications` | 15 s | `notifications` / notifications-worker |
 | `messaging.dispatch_queued_conversation_messages` | 15 s | `notifications` / notifications-worker |
 | `notifications.schedule_morning_digests` | 1 min | `notifications` / notifications-worker |
-| `broadcasts.dispatch_due_recipients` | 1 s | `broadcasts` / broadcast-worker |
+| `broadcasts.dispatch_due_recipients` | 1 s; up to 20 partner bots per tick, one recipient each, never faster than 0.5 s per bot | `broadcasts` / broadcast-worker |
 | `broadcasts.queue_due_campaigns` | 1 min | `broadcasts` / broadcast-worker |
 | `integrations.deliver_pending_events` | 1 min | `default` / default-worker (no-op while `INTEGRATION_EVENT_DELIVERY_ENABLED=false`) |
-| `audit.refresh_worker_health` | 1 min | `maintenance` / default-worker |
+| `audit.refresh_worker_health` | 1 min; also records `health.*` and `scheduler.stranded_*` platform diagnostics for current problems | `maintenance` / default-worker |
 | `appointments.expire_pending_proposals` | 1 min | `maintenance` / default-worker |
 | `audit.cleanup_expired_retained_records` | daily 03:30 UTC | `maintenance` / default-worker |
 | `audit.heartbeat` | 1 min per beat/default/notifications; 5 min for broadcasts | the queue of the component being checked |
@@ -500,9 +500,12 @@ process answered. It shows:
 - active broadcast progress
 - PostgreSQL connectivity
 - Redis connectivity
-- unresolved platform diagnostics count by severity (today only the cleanup job
-  and a bot-token rejection at runner start write diagnostics, so this row is
-  normally empty; see `DIAGNOSTICS_TAXONOMY.md` > Implementation Status)
+- unresolved platform diagnostics count by severity (warnings and above; the
+  emitted codes are listed in `DIAGNOSTICS_TAXONOMY.md` > Implementation Status).
+  Repeats of one problem within an hour increase its **Occurrences** count instead
+  of adding rows. After handling a problem, select it in **Audit > Platform
+  diagnostics** and run **Mark selected diagnostics resolved**; **Reopen** returns
+  it to the active list.
 
 The PostgreSQL row is healthy when the dashboard's composed queries complete.
 The Redis/broker row is intentionally inferred from scheduled Celery heartbeat
@@ -565,11 +568,15 @@ Check when a bot does not respond or partner says the bot is unavailable:
 6. Token fingerprint is not duplicated by another active bot.
 7. `bot-runner` is running.
 8. The `bot-runner` row in **Audit > Worker heartbeats** is fresh. This is one
-   heartbeat for the whole runner process; per-bot `last_started_at` /
-   `last_activity_at` fields exist on Bot instances but are not written yet.
+   heartbeat for the whole runner process. Per bot, `last_started_at` is written
+   when polling starts and `last_activity_at` when updates arrive (at most once a
+   minute); both are shown on the Bot instance and in the Bot workspace.
 9. `run_partner_bots --dry-run` does not list the bot as skipped, and
-   `bot-runner` container logs show no Telegram startup/polling errors. Runtime
-   polling failures are not recorded as platform diagnostics yet.
+   **Audit > Platform diagnostics** has no unresolved `bot_runner.*` problem for
+   it. A bot whose polling fails for a reason other than a rejected token (for
+   example a network error during startup) is retried with backoff (5 s up to
+   5 min) and recorded as `bot_runner.polling_failed`; the other bots keep
+   polling.
 
 Commands:
 
@@ -600,8 +607,10 @@ If token passes save-time validation but Telegram later rejects it:
     `error` (`last_error_code=telegram_unauthorized`), a
     `bot_runner.token_validation_failed` diagnostic is written, and the other bots
     keep polling;
-  - a token revoked while polling already runs is not detected: aiogram keeps
-    retrying and the failure is visible only in `bot-runner` logs.
+  - a token revoked while polling already runs is caught by the runner's token
+    watchdog, which calls `getMe` for every running bot every 5 minutes: that bot
+    stops polling, moves to `error`, and gets a
+    `bot_runner.token_validation_failed` diagnostic with `while_running=true`.
 - operator flow: run **Check Telegram connection** for the affected partner so the
   error becomes visible in admin, let the partner replace the token, check again
   (a successful check moves an `error` bot to `paused`), launch, then restart

@@ -5391,3 +5391,26 @@ msgstr "Приватну нотатку збережено."
 
 msgid "Only you see this note. The client is not notified, and the text is not written to the activity log. Leave empty to remove the note."
 msgstr "Цю нотатку бачите лише ви. Клієнт не отримує сповіщення, а текст не записується в журнал дій. Залиште порожнім, щоб видалити нотатку."
+
+msgid "Occurrences"
+msgstr "Повторів"
+
+msgid "Mark selected diagnostics resolved"
+msgstr "Позначити вибрану діагностику вирішеною"
+
+msgid "Reopen selected diagnostics"
+msgstr "Повернути вибрану діагностику в роботу"
+
+msgid "%(count)s diagnostic marked resolved."
+msgid_plural "%(count)s diagnostics marked resolved."
+msgstr[0] "Вирішеною позначено діагностик: %(count)s."
+msgstr[1] "Вирішеною позначено діагностик: %(count)s."
+msgstr[2] "Вирішеною позначено діагностик: %(count)s."
+msgstr[3] "Вирішеною позначено діагностик: %(count)s."
+
+msgid "%(count)s diagnostic reopened."
+msgid_plural "%(count)s diagnostics reopened."
+msgstr[0] "Повернуто в роботу діагностик: %(count)s."
+msgstr[1] "Повернуто в роботу діагностик: %(count)s."
+msgstr[2] "Повернуто в роботу діагностик: %(count)s."
+msgstr[3] "Повернуто в роботу діагностик: %(count)s."

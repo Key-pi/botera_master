@@ -156,7 +156,7 @@ class PartnerTelegramContactLink(PartnerBoundModel):
     class Meta:
         verbose_name = _("partner Telegram contact link")
         verbose_name_plural = _("partner Telegram contact links")
-        ordering = ["-created_at"]
+        ordering = ["-created_at", "-id"]
         indexes = [
             models.Index(fields=["partner", "user", "expires_at"]),
             models.Index(fields=["partner", "consumed_at", "expires_at"]),

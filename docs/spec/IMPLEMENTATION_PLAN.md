@@ -200,8 +200,8 @@ Exit criteria:
 
 ## Bot Runtime Milestone
 
-Status: implemented on 2026-10-12. Runtime health fields and runtime error
-diagnostics are still open; see Known Gaps.
+Status: implemented on 2026-10-12. Runtime health fields, runner isolation, the
+token watchdog, and runtime error diagnostics were completed on 2026-12-10.
 
 Goal:
 - Connect partner bot instances safely before building full booking flows.
@@ -627,36 +627,6 @@ yet. None of them is scheduled; fixing any of them needs its own approved scope
 under the project rules.
 
 Operations and runtime:
-- Platform diagnostics are almost empty. `record_platform_diagnostic` and the
-  storage exist, but only `cleanup.deleted_records` and
-  `bot_runner.token_validation_failed` are emitted. The other bot runner,
-  Telegram, job, health, security, broadcast, notification, content, and
-  scheduler codes from `DIAGNOSTICS_TAXONOMY.md` have no emitters, and there is
-  no admin action to mark a diagnostic resolved.
-- The runner never writes `BotInstance.last_started_at` / `last_activity_at`,
-  so the partner sees no per-bot activity timestamp (Product Requirements >
-  Partner And Bot Setup).
-- Runner isolation covers only a Telegram token rejection at startup (closed on
-  2026-12-10: that bot moves to `error` and the others keep polling). Any other
-  exception from one bot's polling, such as a network error during its startup
-  `getMe`, still stops the whole runner, which then restarts.
-- A token that Telegram revokes while polling is already running is not
-  detected: aiogram keeps retrying `getUpdates` with backoff and the bot stays
-  `active`. The partner sees the problem only after a connection check or the
-  next runner restart.
-- Broadcast pacing is one recipient per second for the whole platform (Beat
-  tick, batch size 1), not per bot. It is safe for Telegram limits, but
-  concurrent campaigns of different partners slow each other down.
-  `MIN_BROADCAST_SEND_INTERVAL_SECONDS` is declared and unused.
-- Compiled translations (`*.mo`) are not committed. Since 2026-12-10 the image
-  build and the local Compose `init` compile them, but a bare host checkout
-  without GNU gettext and without a prior Compose run still fails the four
-  `tests/test_admin_i18n.py` tests.
-- Default `-created_at` ordering has no tiebreaker (for example on `Penalty`
-  and `PenaltyApplication`). Rows created within one clock tick come back in
-  arbitrary order; on Windows the clock tick is about 15.6 ms. The two tests
-  that depended on this order were made deterministic on 2026-12-10; the
-  production ordering itself is unchanged.
 - The integration outbox is a contract only: no domain service calls
   `record_integration_event`, and delivery is disabled
   (`INTEGRATION_EVENT_DELIVERY_ENABLED=false`) with no target adapter.

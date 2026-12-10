@@ -443,3 +443,77 @@ def test_every_registry_key_is_rendered_by_the_bot():
         if f'"{definition.key}"' not in code and definition.key not in used_through_labels
     ]
     assert unused == [], f"registry keys never rendered: {unused}"
+
+
+@pytest.mark.django_db
+def test_broadcast_pacing_is_per_partner_bot(content_context):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.accounts.models import User
+    from apps.bot.models import BotInstance
+    from apps.broadcasts.models import BroadcastCampaign, BroadcastRecipient
+    from apps.broadcasts.services import (
+        BroadcastDeliveryResult,
+        dispatch_due_broadcast_recipients,
+    )
+    from apps.clients.services import (
+        resolve_client_profile_for_telegram_identity,
+        upsert_telegram_identity,
+    )
+    from apps.partners.models import Partner
+    from apps.partners.services import create_partner_with_owner
+
+    first = content_context
+    superuser = User.objects.filter(is_superuser=True).first() or User.objects.create_superuser(
+        username="pacing-root",
+        password="secret",
+    )
+    second = create_partner_with_owner(
+        actor=superuser,
+        partner_name="Second Pacing Partner",
+        owner_username="second-pacing-owner",
+        owner_password="secret",
+    )
+    now = timezone.now()
+    for index, created in enumerate((first, second)):
+        Partner.objects.filter(id=created.partner.id).update(status=Partner.Status.ACTIVE)
+        BotInstance.objects.update_or_create(
+            partner=created.partner,
+            defaults={"status": BotInstance.Status.ACTIVE},
+        )
+        campaign = BroadcastCampaign.objects.create(
+            partner=created.partner,
+            text="Hello",
+            status=BroadcastCampaign.Status.QUEUED,
+            queued_count=2,
+        )
+        for client_index in range(2):
+            profile = resolve_client_profile_for_telegram_identity(
+                partner=created.partner,
+                telegram_identity=upsert_telegram_identity(
+                    telegram_user_id=990000 + index * 10 + client_index,
+                    username=f"pace-{index}-{client_index}",
+                ),
+            )
+            BroadcastRecipient.objects.create(
+                partner=created.partner,
+                campaign=campaign,
+                client_profile=profile,
+                next_attempt_at=now - timedelta(seconds=1),
+            )
+    delivered = []
+
+    def deliver(recipient):
+        delivered.append(recipient.partner_id)
+        return BroadcastDeliveryResult(success=True)
+
+    dispatch_due_broadcast_recipients(deliver=deliver, now=now)
+    assert sorted(delivered) == sorted([first.partner.id, second.partner.id])
+
+    dispatch_due_broadcast_recipients(deliver=deliver, now=now + timedelta(milliseconds=200))
+    assert len(delivered) == 2
+
+    dispatch_due_broadcast_recipients(deliver=deliver, now=now + timedelta(seconds=1))
+    assert len(delivered) == 4

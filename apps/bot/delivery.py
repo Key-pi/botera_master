@@ -21,6 +21,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from apps.appointments.models import Appointment, AppointmentProposal, AppointmentProposalOption
+from apps.audit.emitters import emit_telegram_failure
 from apps.bot.master import (
     build_master_booking_request_reply,
     master_booking_request_markup,
@@ -70,6 +71,12 @@ def deliver_scheduled_notification(notification: ScheduledNotification) -> Deliv
     if payload is None:
         return DeliveryResult(success=False, skipped=True)
     result = _send_payload(payload)
+    if not result.success:
+        emit_telegram_failure(
+            partner=notification.partner,
+            failure_code=result.failure_code,
+            channel="notification",
+        )
     if result.success and _is_master_notification(notification):
         contact = primary_master_telegram_contact(notification.partner)
         if contact is not None:
@@ -102,6 +109,12 @@ def deliver_broadcast_recipient(recipient: BroadcastRecipient) -> BroadcastDeliv
         ),
     )
     result = _send_payload(payload)
+    if not result.success:
+        emit_telegram_failure(
+            partner=recipient.partner,
+            failure_code=result.failure_code,
+            channel="broadcast",
+        )
     return BroadcastDeliveryResult(
         success=result.success,
         failure_code=result.failure_code,
@@ -119,6 +132,12 @@ def deliver_conversation_message(message: ConversationMessage) -> DeliveryResult
     if payload is None:
         return DeliveryResult(success=False, skipped=True)
     result = _send_payload(payload)
+    if not result.success:
+        emit_telegram_failure(
+            partner=message.partner,
+            failure_code=result.failure_code,
+            channel="conversation",
+        )
     if message.direction == ConversationMessage.Direction.CLIENT_TO_MASTER:
         contact = primary_master_telegram_contact(message.partner)
         if contact is not None and result.success:
