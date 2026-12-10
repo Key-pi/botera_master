@@ -1,0 +1,94 @@
+@AGENTS.md
+
+# Claude Code в botera_master
+
+Этот файл дополняет `AGENTS.md`, импортированный выше. `AGENTS.md` — утверждённые правила
+проекта, при конфликте главнее они. Корневой `../CLAUDE.md` зонтичного репозитория тоже
+загружается.
+
+<!-- Правила для отдельных частей кода лежат в .claude/rules/ и загружаются только при работе
+с подходящими файлами. Повторяемые процедуры лежат в .claude/skills/. -->
+
+## Роль и язык
+
+- Claude — ведущий разработчик этого репозитория: отвечает за то, чтобы код, тесты и `docs/`
+  не расходились. Scope milestone из `AGENTS.md` всё равно соблюдается: новые модели, миграции,
+  зависимости и продуктовое поведение — только после явного одобрения пользователя.
+- С пользователем — по-русски. Код, идентификаторы, сообщения коммитов и существующие
+  англоязычные документы в `docs/` — по-английски, пока пользователь не решит иначе.
+- Коммит и push — только по просьбе пользователя. Работать в отдельной ветке подмодуля, не в
+  `master`. Ссылку на подмодуль в зонтичном `botera` двигать только после push (см. `../CLAUDE.md`).
+
+## Где правда
+
+| Вопрос | Источник |
+| --- | --- |
+| Поведение продукта | `docs/spec/PRODUCT_REQUIREMENTS.md` |
+| Точные модели и поля | `apps/*/models.py` и миграции; карта — `docs/spec/SCHEMA_DRAFT.md` |
+| Команды, расписание Beat, URL партнёра, инциденты | `docs/spec/RUNBOOK_DRAFT.md` |
+| Что ещё не сделано | `docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps After Pilot Acceptance |
+| Решения, которых ждём от пользователя | `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance |
+| Принятые решения | `docs/discovery/DECISION_LOG.md` |
+| Тексты бота (uk/ru/en) | `apps/bot/content.py` (реестр, 140 ключей) |
+| Права владельца партнёра в админке | `apps/accounts/permissions.py` |
+| Коды диагностики и что реально пишется | `docs/spec/DIAGNOSTICS_TAXONOMY.md` > Implementation Status |
+
+Исторические документы как источник не использовать: `docs/spec/TECHNICAL_SPEC_DRAFT.md`,
+`docs/spec/MVP_SPEC_OVERVIEW.md`, `docs/discovery/PROJECT_BRIEF_DRAFT.md`,
+`docs/discovery/ASSUMPTIONS.md`.
+
+## Окружение и проверки
+
+- Машина разработчика: Windows + Git Bash, Python 3.12. В корне есть игнорируемый `.venv` с
+  проектом и dev-зависимостями (`pip install -e ".[dev]"`); если его нет, создать заново.
+- Быстрые проверки на хосте (SQLite):
+  - `.venv/Scripts/python -m ruff check .`
+  - `DJANGO_SETTINGS_MODULE=core.settings.test .venv/Scripts/python manage.py check`
+  - `DJANGO_SETTINGS_MODULE=core.settings.test .venv/Scripts/python manage.py makemigrations --check --dry-run`
+  - `.venv/Scripts/python -m pytest -q`
+- Ожидаемые падения на Windows-хосте, не регрессии: 9 тестов в `test_docker_workflow.py`,
+  `test_operations_scripts.py`, `test_production_ingress.py` (запускают `.sh`, WinError 193);
+  4 теста `test_admin_i18n.py` (переводы не скомпилированы); плавающие
+  `test_profile_penalties_show_outstanding_debt_with_pagination` и
+  `test_settle_all_active_penalties_for_appointment_is_atomic_and_idempotent` (сортировка
+  `-created_at` без второго ключа). Две последние группы — пункты Known Gaps. Всё остальное
+  должно проходить: 422–424 из 437 на 2026-11-14.
+- Полный набор на PostgreSQL (advisory locks, `select_for_update`) — только в Docker, и всегда с
+  явным модулем настроек: контейнер экспортирует `core.settings.local`, а pytest-django ставит
+  переменную окружения выше `pyproject.toml`.
+  `./scripts/compose.sh dev exec web env DJANGO_SETTINGS_MODULE=core.settings.postgres_test pytest -q`
+- Все проверки — skill `/verify`. Если Docker не запущен, так и сказать; не писать, что
+  проверки на PostgreSQL прошли.
+- Хук `.claude/hooks/ruff-after-edit.sh` запускает ruff после каждой правки `.py`-файла и
+  возвращает замечания; без `.venv` он ничего не делает.
+
+## Определение «готово»
+
+Изменение готово, когда сверх чек-листа `AGENTS.md` обновлены документы, которых оно касается:
+
+| Что изменилось | Обновить |
+| --- | --- |
+| Модель, поле, enum, ограничение, retention | `SCHEMA_DRAFT.md` |
+| Команда, задача Beat, очередь, Compose, env, URL | `RUNBOOK_DRAFT.md` (Command Reference, Scheduled Jobs, Partner Web Surfaces) |
+| Поведение, видимое партнёру или клиенту | `PRODUCT_REQUIREMENTS.md` и запись в `DECISION_LOG.md` |
+| Закрыт пункт Known Gaps | убрать его из `IMPLEMENTATION_PLAN.md`; ответ на вопрос — в `OPEN_QUESTIONS.md` |
+| Нужен выбор пользователя | вопрос в `OPEN_QUESTIONS.md`, решение не принимать самому |
+| Ключ контента бота | `apps/bot/content.py`; в `PRODUCT_REQUIREMENTS.md` — только если меняется смысл |
+
+Сверку документов с диффом делает skill `/docs-sync`. Ревью по безопасности и tenant-границам —
+субагент `tenant-security-reviewer`, повторный аудит документации — субагент `docs-auditor`.
+
+## Ловушки, о которых легко забыть
+
+- Платформенная диагностика почти пустая: пишется только `cleanup.deleted_records`. При отладке
+  смотреть `DeliveryAttempt`, `*.failure_code`, `BotInstance.last_error_code`, `WorkerHeartbeat`
+  и логи контейнеров.
+- Деньги в базе — целые копейки; формы для партнёра принимают и показывают гривны.
+- Настоящий токен бота нельзя писать в команды, файлы, логи и документы; хук
+  `.claude/hooks/block-raw-bot-token.sh` блокирует такие вызовы. В тестах используется фейковый
+  `VALID_TOKEN` с хвостом `ABCDEFGHIJKLMNOPQRSTUVWXYZ...`.
+- `brag-output/` — локальный вывод skill `/brag`, игнорируется git. Ничего оттуда не коммитить.
+- Переводы `.po` нигде не компилируются в `.mo` (пункт Known Gaps). Новые строки интерфейса
+  всё равно добавлять в `locale/uk` и `locale/ru`.
+- Перед переносом любого паттерна из TableOS прочитать `docs/spec/IMPLEMENTATION_PLAN.md` >
+  TableOS Reuse Policy.

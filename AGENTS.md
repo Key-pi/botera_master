@@ -1,45 +1,28 @@
 # BoteraMaster repository instructions
 
 Status: approved project rules after `PROJECT_RULES_APPROVED` on 2026-10-11.
-Foundation milestone implementation started on 2026-10-12 after explicit user
-approval. Tenant And Admin milestone implementation started on 2026-10-12
-after explicit user approval. Bot Runtime milestone implementation started on
-2026-10-12 after explicit user approval. Identity And Catalog milestone
-implementation started on 2026-10-12 after explicit user approval. Schedule
-milestone implementation started on 2026-10-12 after explicit user approval.
-Appointment Core milestone implementation started on 2026-10-12 after explicit
-user approval. Client Booking Flow milestone implementation started on
-2026-10-12 after explicit user approval. Notifications milestone
-implementation started on 2026-10-12 after explicit user approval.
-Reschedule And Proposal milestone implementation started on 2026-10-13
-after explicit user approval. Penalties And Finance milestone implementation
-started on 2026-10-13 after explicit user approval. Content, Messaging, and
-Broadcasts milestone implementation started on 2026-10-13 after explicit user
-approval. Audit, Diagnostics, and Cleanup milestone implementation started on
-2026-10-13 after explicit user approval.
-Pilot Wiring milestone was implemented on 2026-11-01 after explicit user
-approval with `PILOT_WIRING_APPROVED`.
-Production ingress dependencies and the Pilot Wiring ingress slice were
-approved on 2026-10-29 with `PRODUCTION_INGRESS_DEPENDENCIES_APPROVED`.
-Pilot Acceptance And Release Hardening milestone implementation completed on
-2026-11-11 after explicit approval with `PILOT_ACCEPTANCE_APPROVED`.
+All approved MVP milestones, through Pilot Acceptance And Release Hardening on
+2026-11-11, are implemented; the per-milestone approval history is in
+`docs/discovery/DECISION_LOG.md`. On 2026-11-14, with explicit user approval,
+the area-specific sections moved to `.claude/rules/` (see **Area rules**) and
+the Claude Code project configuration in `CLAUDE.md` and `.claude/` was added.
 Application code is allowed only within the currently approved milestone scope.
 
 ## System summary
 
-BoteraMaster is planned as a Django modular monolith for Telegram-first
-scheduling, CRM, reminders, messaging, broadcasts, and lightweight finance for
-solo masters and service professionals.
+BoteraMaster is a Django modular monolith for Telegram-first scheduling, CRM,
+reminders, messaging, broadcasts, and lightweight finance for solo masters and
+service professionals.
 
 The MVP is a standalone product/project. TableOS/BoteraMarket is a reference
 project, not a codebase to copy wholesale. Partnership and Discovery are future
 separate products/projects. BoteraMaster may publish integration events for
 them, but it must not own their business logic.
 
-This repository contains planning/specification documents and approved early
-implementation. Do not create application code, Django apps, models,
-migrations, dependencies, project skills, or deployment files outside the
-currently approved milestone scope.
+This repository contains the specification documents and the implemented MVP.
+Do not create application code, Django apps, models, migrations, dependencies,
+project skills, or deployment files outside the currently approved milestone
+scope.
 
 ## Canonical documents
 
@@ -120,84 +103,16 @@ Per-app conventions:
 - MVP has one owner/master role per partner. Future studios and employee roles
   must remain possible but are not MVP.
 
-## Bot runtime rules
-
-- Each partner has their own Telegram bot token.
-- MVP uses a simple polling bot runner that loads eligible active bots at
-  startup. Hot reload is not part of MVP.
-- Bot token/status changes may require runner restart/redeploy in MVP.
-- Bot handlers must always resolve and preserve partner/bot context before
-  partner-scoped work.
-- Suspended/paused/error/setup-incomplete partners must not process normal
-  client booking/profile flows.
-- Telegram/network I/O must not happen inside source business transactions.
-
-## Docker workflow rules
-
-- `docker-compose.yml` is the complete local pilot runtime: PostgreSQL, Redis,
-  one-shot init, web, bot runner, beat, and isolated Celery workers.
-- Long-running application services start only after the init service has
-  validated security configuration and applied migrations successfully.
-- PostgreSQL and Redis are internal by default; host ports require the explicit
-  loopback-only development override.
-- Local demo bootstrap is idempotent and must never persist a raw Telegram token.
-- Public production uses `docker-compose.production.yml`, a separate ignored
-  `.env.production`, built image code, an unprivileged application user, and
-  Caddy as the only public ingress.
-- Use `scripts/compose.sh dev ...` and `scripts/compose.sh prod ...` as the
-  mode-safe entry points. Development and production must select explicit
-  settings, env files, and Compose project names.
-
-## Scheduling and appointment rules
-
-- Availability is based on concrete availability windows, blocked time, booking
-  horizon, slot step, selected service durations, and confirmed appointments.
-- `requested` appointments may overlap as requests.
-- `confirmed` appointments must not overlap for the same booking resource.
-- Solo-master MVP starts with one default booking resource per partner; future
-  studios can add more booking resources.
-- Confirmed overlap protection uses a transactional service-layer check plus a
-  PostgreSQL transaction-level advisory lock keyed by booking resource.
-- Lock-protected operations must acquire the lock, run a fresh overlap query,
-  write or return a conflict, then commit. Enqueue notifications/reminders after
-  commit.
-- No Telegram, HTTP, sleep, or retry loop runs inside a lock-protected
-  transaction.
-- Appointment service item rows store snapshots for every appointment, even for
-  one-service appointments.
-- Money is stored as integer minor units with explicit currency.
-
-## Background jobs and delivery rules
-
-- Celery + Redis + scheduler/beat is the MVP direction.
-- Durable business delivery outcomes live in PostgreSQL records.
-- Queue direction: `notifications`, `broadcasts`, `default`, and `maintenance`.
-- Broadcast work must not delay urgent reminders.
-- Reminder, notification, broadcast, and integration delivery must be
-  idempotent.
-- Business services enqueue jobs only after commit.
-- Failed Telegram sends should update durable delivery/diagnostic records and
-  partner-visible state when useful.
-- Retention/cleanup applies only to cleanup-eligible noisy records and must not
-  delete business history.
-
 ## Integrations and ecosystem rules
 
 - BoteraMaster, BoteraMarket/TableOS, Partnership, and Discovery remain separate
   products/projects.
 - Do not import models across products or read another product's tables.
 - Cross-product communication goes through explicit APIs/events/projections.
-- BoteraMaster should include a small `integrations` app/module early.
-- `integrations` publishes facts through a minimal local `IntegrationEvent`
-  outbox. It does not evaluate Partnership conditions, issue rewards, or own
-  partner-program state.
-- Domain services may create an integration event in the same local transaction
-  as the source business change. Delivery to Partnership happens later through
-  background workers.
 - If Partnership or Discovery is unavailable, core BoteraMaster booking,
   reminder, messaging, and admin workflows must keep working.
-- Future partner-program panels inside BoteraMaster/BoteraMarket are clients of
-  the separate Partnership project.
+- Outbox details for the `integrations` app are in
+  `.claude/rules/integrations.md`.
 
 ## Security and sensitive data rules
 
@@ -215,24 +130,29 @@ Per-app conventions:
 
 ## TableOS reuse policy
 
-Use TableOS conceptually for:
+Use TableOS only as a conceptual reference. Before porting any TableOS pattern,
+read `docs/spec/IMPLEMENTATION_PLAN.md` > TableOS Reuse Policy, which lists what
+to reuse and what must not be copied (hospitality logic, the `apps/users`
+role model, the thick `PartnerBotSettings` content model, global Telegram
+blocked flags, and cafe/shop shortcuts that break appointment time safety).
 
-- Django modular-monolith shape.
-- aiogram polling runner direction.
-- runtime config validation and duplicate-token safety.
-- partner runtime middleware/context.
-- encrypted bot token handling, expanded for key ids/fingerprints.
-- partner-scoped admin filtering.
-- template fallback ideas.
-- focused tests around runtime, navigation/pagination, and partner scoping.
+## Area rules
 
-Do not copy blindly:
+These sections were part of this file until 2026-11-14 and keep the same
+authority. Claude Code loads each file automatically when it works on matching
+paths. Other agents must read the matching file before editing that area.
 
-- hospitality business logic: tables, menu, cart, orders, billing, staff calls.
-- TableOS `apps/users` role/section-permission complexity.
-- TableOS thick `PartnerBotSettings` content model.
-- global Telegram blocked flags.
-- cafe/shop assumptions that break appointment time safety.
+| Area | Rule file | Applies to |
+| --- | --- | --- |
+| Bot runtime | `.claude/rules/bot-runtime.md` | `apps/bot/**` |
+| Docker workflow | `.claude/rules/ops-and-docker.md` | Compose files, `infrastructure/`, `scripts/`, `core/settings/`, env examples, `pyproject.toml` |
+| Scheduling and appointments | `.claude/rules/scheduling-and-appointments.md` | `apps/schedule/**`, `apps/appointments/**`, bot booking/profile/master adapters |
+| Background jobs and delivery | `.claude/rules/services-and-tasks.md` | `apps/*/services.py`, `selectors.py`, `tasks.py`, `core/` |
+| Integrations outbox | `.claude/rules/integrations.md` | `apps/integrations/**` |
+
+Additional Claude Code guidance, not part of the approved rules, lives in
+`.claude/rules/models-and-migrations.md`, `admin-and-views.md`, `tests.md`, and
+`docs.md`.
 
 ## Tests and definition of done
 

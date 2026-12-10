@@ -1,6 +1,7 @@
 # BoteraMaster Project Brief Draft
 
-Status: discovery approved on 2026-08-07.
+Status: historical discovery record, approved on 2026-08-07. Current product behavior is in
+`docs/spec/PRODUCT_REQUIREMENTS.md`.
 
 ## Discovery Checkpoint For Approval
 

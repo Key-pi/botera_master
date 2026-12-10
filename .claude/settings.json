@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(./scripts/compose.sh dev ps *)",
+      "Bash(./scripts/compose.sh dev logs *)",
+      "Bash(./scripts/compose.sh dev config *)",
+      "Bash(./scripts/compose.sh dev exec web env DJANGO_SETTINGS_MODULE=core.settings.test pytest *)",
+      "Bash(./scripts/compose.sh dev exec web env DJANGO_SETTINGS_MODULE=core.settings.postgres_test pytest *)",
+      "Bash(./scripts/compose.sh dev exec web ruff check *)",
+      "Bash(./scripts/compose.sh dev exec web python manage.py check *)",
+      "Bash(./scripts/compose.sh dev exec web python manage.py makemigrations --check --dry-run *)",
+      "Bash(./scripts/compose.sh dev exec web python manage.py run_partner_bots --dry-run *)",
+      "Bash(.venv/Scripts/python -m pytest *)",
+      "Bash(.venv/Scripts/python -m ruff check *)",
+      "Bash(.venv/Scripts/python manage.py check *)",
+      "Bash(.venv/Scripts/python manage.py makemigrations --check --dry-run *)",
+      "Bash(DJANGO_SETTINGS_MODULE=core.settings.test .venv/Scripts/python manage.py check *)",
+      "Bash(DJANGO_SETTINGS_MODULE=core.settings.test .venv/Scripts/python manage.py makemigrations --check --dry-run *)",
+      "Bash(DJANGO_SETTINGS_MODULE=core.settings.test .venv/bin/python manage.py check *)",
+      "Bash(DJANGO_SETTINGS_MODULE=core.settings.test .venv/bin/python manage.py makemigrations --check --dry-run *)",
+      "Bash(.venv/bin/python -m pytest *)",
+      "Bash(.venv/bin/python -m ruff check *)",
+      "Bash(.venv/bin/python manage.py check *)",
+      "Bash(.venv/bin/python manage.py makemigrations --check --dry-run *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git status *)",
+      "Bash(git show *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(./scripts/compose.sh prod *)",
+      "Bash(./scripts/backup_postgres.sh prod *)",
+      "Bash(./scripts/verify_postgres_backup.sh prod *)",
+      "Bash(./scripts/rehearse_postgres_restore.sh prod *)",
+      "Edit(/apps/*/migrations/**)",
+      "Edit(/AGENTS.md)",
+      "Edit(/pyproject.toml)",
+      "Edit(/docker-compose.production.yml)",
+      "Edit(/docs/spec/PILOT_ACCEPTANCE.md)"
+    ],
+    "deny": [
+      "Read(/.env)",
+      "Read(/.env.production)",
+      "Edit(/.env)",
+      "Edit(/.env.production)",
+      "Read(/backups/**)",
+      "Bash(./scripts/compose.sh * down -v*)",
+      "Bash(docker compose * down -v*)",
+      "Bash(docker volume rm *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Write|Edit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-raw-bot-token.sh\"",
+            "timeout": 10,
+            "statusMessage": "Checking for raw bot tokens..."
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/ruff-after-edit.sh\"",
+            "timeout": 60,
+            "statusMessage": "Running ruff on the edited file..."
+          }
+        ]
+      }
+    ]
+  }
+}

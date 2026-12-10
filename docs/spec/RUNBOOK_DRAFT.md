@@ -1,7 +1,8 @@
 # BoteraMaster MVP Runbook
 
-Status: implemented operational baseline for the approved Pilot Wiring milestone.
-Last updated: 2026-11-06.
+Status: implemented operational baseline after the Pilot Acceptance And Release Hardening
+milestone. The file keeps its historical `_DRAFT` name.
+Last updated: 2026-11-14.
 
 This runbook covers the implemented single-host Docker Compose pilot. Durable
 business state remains in PostgreSQL; Redis and Celery transport work but do not
@@ -171,6 +172,57 @@ The runner intentionally does not hot-reload configs. A fresh installation with
 no eligible bot stays idle without polling; restart it after the first partner
 becomes eligible.
 
+## Command Reference
+
+All commands run inside a container, for example
+`./scripts/compose.sh dev exec web python manage.py <command>`.
+
+| Command | Purpose |
+| --- | --- |
+| `run_partner_bots [--dry-run] [--wait]` | Polling runner. `--dry-run` prints loaded and skipped bots; `--wait` keeps an empty runner alive |
+| `check_bot_connection --partner-id <uuid>` | Telegram `getMe` check using the stored encrypted token |
+| `check_pilot_readiness --partner-id <uuid> [--check-telegram]` | Aggregate setup/readiness check from the shared setup selector |
+| `sync_system_templates` | Copy the code registry `apps/bot/content.py` into `SystemTemplate`; run by `init` |
+| `sync_partner_owner_access [--dry-run]` | Rebuild the partner-owner permission group; run by `init` |
+| `seed_pilot_demo` | Idempotent local demo partner and users; run by `init` only outside production when `DEMO_SEED` is not `false` |
+| `cleanup_retained_records` | Delete expired rows from the cleanup allowlist |
+| `record_worker_heartbeat <component> [--queue <q>] [--worker <w>]` | Write one heartbeat by hand |
+
+Dry-run skip reasons: `partner_not_runtime_eligible` (setup incomplete or partner not active),
+`bot_token_missing`, `duplicate_token`, and `token_decrypt_failed`.
+
+## Scheduled Jobs
+
+Celery Beat schedule from `core/settings/base.py`:
+
+| Task | Interval | Queue / worker |
+| --- | --- | --- |
+| `notifications.dispatch_due_notifications` | 15 s | `notifications` / notifications-worker |
+| `messaging.dispatch_queued_conversation_messages` | 15 s | `notifications` / notifications-worker |
+| `notifications.schedule_morning_digests` | 1 min | `notifications` / notifications-worker |
+| `broadcasts.dispatch_due_recipients` | 1 s | `broadcasts` / broadcast-worker |
+| `broadcasts.queue_due_campaigns` | 1 min | `broadcasts` / broadcast-worker |
+| `integrations.deliver_pending_events` | 1 min | `default` / default-worker (no-op while `INTEGRATION_EVENT_DELIVERY_ENABLED=false`) |
+| `audit.refresh_worker_health` | 1 min | `maintenance` / default-worker |
+| `appointments.expire_pending_proposals` | 1 min | `maintenance` / default-worker |
+| `audit.cleanup_expired_retained_records` | daily 03:30 UTC | `maintenance` / default-worker |
+| `audit.heartbeat` | 1 min per beat/default/notifications; 5 min for broadcasts | the queue of the component being checked |
+
+## Partner Web Surfaces
+
+Besides Django admin changelists, the partner area has these tenant-scoped views. Superusers
+choose a partner with `?partner=<uuid>`; owners see only their own membership scope.
+
+| URL | Purpose |
+| --- | --- |
+| `/partner/dashboard/` | Operational dashboard and main navigation (default landing page `/`) |
+| `/partner/setup/` | Setup guide shared with readiness checks |
+| `/partner/calendar/` | Day/week/month calendar, quick create, copy day/week, appointment panel |
+| `/partner/calendar/conflicts/` | Active and kept schedule conflicts with bulk keep/reopen/reschedule-request actions |
+| `/partner/finance/` | Day/week/month revenue, expected revenue, expenses |
+| `/partner/bot/` | Bot workspace: Instance, Settings, Content, Notifications, Booking, Penalties tabs |
+| `/health/` | Process liveness probe used by Compose; not a business health check |
+
 ## PostgreSQL Backup And Restore Safety
 
 Create a custom-format PostgreSQL backup from the running Compose database. The
@@ -258,6 +310,13 @@ admin surface must first be tenant-scoped and safe for its available writes.
 
 ## Partner Bot Setup In Admin
 
+The primary owner surface is the Bot workspace at `/partner/bot/` (dashboard link
+**Bot**). Its Instance tab offers token replacement, **Check Telegram connection**,
+master-link creation, launch, and pause with a confirmation prompt; the other tabs
+edit language/timezone, content overrides, notifications and reminder rules,
+booking rules, and penalties through the owning services. The same instance
+actions also exist as Django admin actions, which the steps below use.
+
 The Django admin adapter exposes token setup without rendering the stored raw
 token. The token is always persisted through the bot service, so encryption,
 fingerprinting, tenant access, and duplicate-token checks still apply.
@@ -284,10 +343,16 @@ cannot be resumed by a partner owner.
 ## Partner Schedule Setup In Admin
 
 The pilot admin exposes schedule writes only through schedule-domain services.
+Day-to-day schedule work normally happens in the partner calendar
+(`/partner/calendar/`): quick create of availability, blocked time, or a manual
+appointment, and copy day/week. The admin screens below remain available.
 
-1. Open **Schedule > Partner schedule settings** and choose confirmation mode,
-   slot step, booking horizon, near-fit tolerance, and cancellation deadline.
-2. Use **Availability windows** for one-off concrete working intervals.
+1. Open **Schedule > Partner schedule settings** (or the Bot workspace **Booking**
+   tab) and choose confirmation mode, slot step, booking horizon, near-fit
+   tolerance, cancellation deadline, and the required-phone rule.
+2. Use **Availability windows** for one-off concrete working intervals. Partner
+   owners can create and view windows but cannot edit or delete them in MVP; to
+   close time inside an existing window, add a blocked time.
 3. Use **Blocked times** for breaks, days off, vacations, or other unavailable
    intervals. Blocks can be created, edited, and deleted by the partner owner.
 4. For reusable schedules, create an **Availability template**, then add its
@@ -405,8 +470,9 @@ encryption and duplicate fingerprint checks are applied.
 ## Health Dashboard Checklist
 
 Open **Audit > Worker heartbeats** as a superuser. The changelist includes a
-composed health dashboard above the individual durable heartbeat records. It
-shows:
+composed health dashboard above the individual durable heartbeat records. The
+`web` row is always OK because the dashboard request itself proves the web
+process answered. It shows:
 - overall status: OK / Warning / Critical
 - `web`
 - `bot-runner`
@@ -420,7 +486,9 @@ shows:
 - active broadcast progress
 - PostgreSQL connectivity
 - Redis connectivity
-- recent platform diagnostics count by severity
+- unresolved platform diagnostics count by severity (today only the cleanup job
+  writes diagnostics, so this row is normally empty; see
+  `DIAGNOSTICS_TAXONOMY.md` > Implementation Status)
 
 The PostgreSQL row is healthy when the dashboard's composed queries complete.
 The Redis/broker row is intentionally inferred from scheduled Celery heartbeat
@@ -439,6 +507,7 @@ Partner-facing admin shows only partner-relevant bot health/status, not internal
 
 MVP thresholds:
 - `beat`: Warning after 3 minutes stale, Critical after 5 minutes stale.
+- `bot-runner` and `default-worker` heartbeats: Warning after 3 minutes, Critical after 5 minutes.
 - `notifications` ping: Warning after 3 minutes unprocessed, Critical after 5 minutes.
 - due reminder lag: Warning when due work is more than 2 minutes late, Critical when more than 5 minutes late.
 - `broadcasts` ping: Warning after 10 minutes unprocessed, Critical after 30 minutes.
@@ -453,7 +522,7 @@ Operational rule:
 Notifications queue:
 - verify `notifications-worker` is alive
 - verify due reminder lag
-- inspect failed reminder diagnostics
+- inspect failed **Scheduled notifications** (`status=failed`, `last_failure_code`)
 - inspect recent delivery attempts and failure codes
 - for an exhausted client reminder, use the marker's retry action and verify the
   same source notification is updated rather than creating a duplicate reminder
@@ -462,7 +531,8 @@ Notifications queue:
 Broadcast queue:
 - verify `broadcast-worker` is alive
 - check campaign progress counters: queued/sent/failed/skipped
-- check whether Telegram 429/backoff is active
+- check whether Telegram 429/backoff is active: queued recipients with a future
+  `next_attempt_at` and a rate-limit `failure_code`
 - restart `broadcast-worker` if crashed/stuck
 - do not manually duplicate-send a broadcast; durable recipient records are the source of truth
 
@@ -480,8 +550,12 @@ Check when a bot does not respond or partner says the bot is unavailable:
 5. Token validation passes.
 6. Token fingerprint is not duplicated by another active bot.
 7. `bot-runner` is running.
-8. `bot-runner` has recent successful polling/activity timestamp.
-9. Recent diagnostics do not show Telegram startup/polling errors.
+8. The `bot-runner` row in **Audit > Worker heartbeats** is fresh. This is one
+   heartbeat for the whole runner process; per-bot `last_started_at` /
+   `last_activity_at` fields exist on Bot instances but are not written yet.
+9. `run_partner_bots --dry-run` does not list the bot as skipped, and
+   `bot-runner` container logs show no Telegram startup/polling errors. Runtime
+   polling failures are not recorded as platform diagnostics yet.
 
 Commands:
 
@@ -501,12 +575,18 @@ MVP runtime does not hot-reload bot token/status changes. After token/status cha
 If partner enters an obviously invalid token:
 - block save with a validation error where possible.
 
-If token passes save-time validation but runtime fails:
-- set bot status to `error`.
-- show partner a business-friendly admin message.
-- create masked platform diagnostic for superuser.
-- partner may use "check/retry connection" after updating token/settings.
-- after a fixed token is saved, restart/redeploy `bot-runner` if the live runner must pick up the change.
+If token passes save-time validation but Telegram later rejects it:
+- target behavior: set bot status to `error`, show the partner a business-friendly
+  admin message, and create a masked platform diagnostic for the superuser.
+- implemented today: only the explicit **Check Telegram connection** action (admin,
+  Bot workspace, or `check_bot_connection`) sets `status=error` with
+  `last_error_code` `bot_config_invalid` or `telegram_connection_failed`. A failure
+  inside the running poller is visible only in `bot-runner` logs, and the bot
+  stays `active` in the database.
+- operator flow: run **Check Telegram connection** for the affected partner so the
+  error becomes visible in admin, let the partner replace the token, check again
+  (a successful check moves an `error` bot to `paused`), launch, then restart
+  `bot-runner`.
 
 Sensitive data:
 - never show raw token in UI after save.
@@ -568,7 +648,7 @@ If reminders are late:
 3. Check `notifications-worker`.
 4. Check Redis.
 5. Check PostgreSQL connectivity.
-6. Inspect failed/stale notification diagnostics.
+6. Inspect failed/stale **Scheduled notifications** and their delivery attempts.
 7. Restart `notifications-worker` and/or `celery-beat` if needed.
 8. Confirm pending reminders resume from durable database records.
 
@@ -591,7 +671,7 @@ If a broadcast is not progressing:
 1. Check broadcast campaign counters.
 2. Check `broadcast-worker`.
 3. Check Redis.
-4. Check Telegram 429/backoff diagnostics.
+4. Check Telegram 429/backoff on recipient records (`failure_code`, `next_attempt_at`).
 5. Check recipient delivery records.
 6. Restart `broadcast-worker` if stuck.
 7. Confirm sending resumes from queued recipients without duplicate sends.
@@ -602,16 +682,18 @@ Manual retry of failed broadcast recipients is post-MVP unless real usage forces
 
 If one bot fails:
 - check partner/bot status and setup.
-- check token diagnostics.
-- check partner-visible admin bot health.
+- run `run_partner_bots --dry-run` and **Check Telegram connection** for that partner.
+- check partner-visible admin bot health (`status`, `last_error_code`).
 - fix token/settings where needed.
 - restart/redeploy `bot-runner` if runtime needs to reload active bot configs.
 
 If all bots fail:
-- check `bot-runner` service.
-- check Telegram network/runtime diagnostics.
-- check shared encryption key configuration.
-- check duplicate token diagnostics.
+- check `bot-runner` service and its logs. All bots share one runner process, so
+  one bot that fails at polling startup can stop the process for every partner;
+  look for a restart loop.
+- check Telegram network reachability from the host.
+- check shared encryption key configuration (`token_decrypt_failed` skips).
+- check `duplicate_token` skips in the dry-run output.
 - restart `bot-runner` after fixing configuration.
 
 ## Sensitive Data Rules In Operations

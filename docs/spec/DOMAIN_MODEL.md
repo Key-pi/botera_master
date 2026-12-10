@@ -1,6 +1,8 @@
 # BoteraMaster Domain Model
 
-Status: finalized MVP domain model on 2026-08-20, not final database schema.
+Status: finalized MVP domain model on 2026-08-20, not final database schema. Concepts here are
+implemented; exact persistence is in `SCHEMA_DRAFT.md` and the Django models. Last checked against
+the implementation on 2026-11-14.
 
 Last reviewed: 2026-08-20.
 
@@ -142,6 +144,11 @@ Rules:
 - Critical settings use a normal confirmation modal in MVP; typed confirmations are not required.
 - Settings screens may show short local change history for convenience.
 - The complete settings history belongs to the partner-visible activity/audit log.
+
+Implementation: there is no single Bot Settings record. The Bot workspace tabs write to
+`Partner`, `PartnerScheduleSettings`, `PartnerNotificationSettings`, `ReminderRule`,
+`PartnerPenaltySettings`, and `PartnerTemplateOverride` through their owning services; see
+`SCHEMA_DRAFT.md` > Bot Settings.
 
 ### Telegram Identity
 
@@ -883,6 +890,9 @@ MVP broadcast/message delivery statuses:
 - `sent`
 - `failed`
 - `skipped`
+
+The implementation adds a short internal `sending` state while a worker holds the record. It is
+not a business outcome and is not shown to clients.
 
 `delivered` is not promised unless a reliable Telegram-level signal exists.
 

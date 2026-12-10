@@ -132,6 +132,8 @@ pip-selfcheck.json
 .idea/**/dbnavigator.xml
 backups/
 .playwright-cli/
+# Local /brag launch-video output (large media, never committed)
+brag-output/
 
 # Gradle
 .idea/**/gradle.xml
@@ -190,3 +192,9 @@ fabric.properties
 .idea
 .DS_Store
 docs/.DS_Store
+
+# Claude Code: personal, machine-local files (shared config in .claude/ is committed)
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/agent-memory-local/
+.claude/worktrees/
