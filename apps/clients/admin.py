@@ -12,7 +12,9 @@ from apps.appointments.selectors import (
     appointment_history_for_client,
     future_appointments_for_client,
 )
-from apps.clients.forms import ClientProfileAdminForm
+from apps.audit.presentation import local_activity_rows
+from apps.audit.selectors import recent_audit_events_for_targets
+from apps.clients.forms import ClientProfileAdminForm, ManualClientAdminForm
 from apps.clients.models import ClientProfile, TelegramIdentity
 from apps.clients.selectors import (
     client_merge_suggestions,
@@ -20,12 +22,14 @@ from apps.clients.selectors import (
     with_client_operational_annotations,
 )
 from apps.clients.services import (
+    create_manual_client_profile,
     merge_manual_client_into_telegram_client,
     update_client_profile,
 )
 from apps.finance.forms import ClientPenaltyActionAdminForm, add_domain_errors_to_form
 from apps.finance.selectors import outstanding_penalties_for_client
 from apps.finance.services import mark_penalty_paid, waive_penalty
+from apps.partners.selectors import visible_partners_for_user
 from core.admin import PartnerScopedAdminMixin
 from core.security.masking import mask_phone
 from core.timezones import to_partner_time
@@ -261,11 +265,51 @@ class ClientProfileAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
         )
         _copy_model_state(target=obj, source=stored)
 
-    def has_add_permission(self, request):
-        return False
-
     def has_delete_permission(self, request, obj=None):
         return False
+
+    def add_view(self, request, form_url="", extra_context=None):
+        """Create a client without Telegram through the client owner service."""
+
+        if not self.has_add_permission(request):
+            raise PermissionDenied
+        form = ManualClientAdminForm(
+            request.POST or None,
+            partner_queryset=visible_partners_for_user(request.user).order_by("name"),
+            initial={"language": "uk"},
+        )
+        if request.method == "POST" and form.is_valid():
+            try:
+                profile = create_manual_client_profile(
+                    actor=request.user,
+                    partner=form.cleaned_data["partner"],
+                    name=form.cleaned_data["name"],
+                    phone=form.cleaned_data["phone"],
+                    language=form.cleaned_data["language"],
+                    private_master_note=form.cleaned_data["private_master_note"],
+                )
+            except ValidationError as exc:
+                for error_message in exc.messages:
+                    form.add_error(None, error_message)
+            else:
+                self.log_addition(request, profile, _("Created client without Telegram."))
+                self.message_user(request, _("Client created."))
+                return HttpResponseRedirect(
+                    reverse("admin:clients_clientprofile_change", args=[profile.id])
+                )
+        context = {
+            **self.admin_site.each_context(request),
+            "title": _("Add client without Telegram"),
+            "opts": self.model._meta,
+            "form": form,
+            "changelist_url": reverse("admin:clients_clientprofile_changelist"),
+            **(extra_context or {}),
+        }
+        return TemplateResponse(
+            request,
+            "admin/clients/clientprofile/manual_client_add.html",
+            context,
+        )
 
     def change_view(self, request, object_id, form_url="", extra_context=None):
         """Add tenant-scoped operational data to the normal client detail view."""
@@ -301,6 +345,24 @@ class ClientProfileAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 "future_appointments_page": future_page,
                 "appointment_history_page": history_page,
                 "outstanding_penalties_page": penalty_page,
+                "recent_activity": local_activity_rows(
+                    recent_audit_events_for_targets(
+                        client_profile.partner,
+                        targets={
+                            "ClientProfile": [client_profile.id],
+                            "Appointment": list(
+                                client_profile.appointments.order_by("-start_at").values_list(
+                                    "id",
+                                    flat=True,
+                                )[:50]
+                            ),
+                            "Penalty": list(
+                                client_profile.penalties.values_list("id", flat=True)[:50]
+                            ),
+                        },
+                    )
+                ),
+                "activity_log_url": reverse("admin:audit_auditevent_changelist"),
                 "merge_suggestions": (
                     [
                         {

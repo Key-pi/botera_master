@@ -65,6 +65,8 @@ from apps.appointments.services import (
     transition_appointment_status,
     update_appointment_private_master_note,
 )
+from apps.audit.presentation import local_activity_rows
+from apps.audit.selectors import recent_audit_events_for_targets
 from apps.clients.models import ClientProfile
 from apps.finance.forms import (
     AppointmentPenaltyAdminForm,
@@ -476,6 +478,10 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
         extra_context = {
             **(extra_context or {}),
             "appointment_actions": actions,
+            "recent_activity": (
+                _appointment_recent_activity(appointment) if appointment is not None else ()
+            ),
+            "activity_log_url": reverse("admin:audit_auditevent_changelist"),
             "status_action_url": reverse(
                 "admin:appointments_appointment_status",
                 args=[object_id],
@@ -1394,6 +1400,23 @@ def _add_validation_error(form, exc: ValidationError) -> None:
         return
     for error_message in exc.messages:
         form.add_error(None, error_message)
+
+
+def _appointment_recent_activity(appointment: Appointment):
+    """Short history for the appointment card: the booking, its proposals, its penalties."""
+
+    return local_activity_rows(
+        recent_audit_events_for_targets(
+            appointment.partner,
+            targets={
+                "Appointment": [appointment.id],
+                "AppointmentProposal": list(
+                    appointment.proposals.values_list("id", flat=True)[:20]
+                ),
+                "Penalty": list(appointment.source_penalties.values_list("id", flat=True)),
+            },
+        )
+    )
 
 
 def _appointment_partner_summary(appointment: Appointment) -> str:

@@ -193,6 +193,8 @@ Superuser can:
 - Expenses can be edited or deleted by the partner, and these changes must be audit logged.
 - Partner client card should show client data, future appointments, appointment history, unpaid penalties, visit count, and total amount spent with this partner.
 - Partner Activity Log should exist as a standalone screen, while appointment and client cards may also show short related local history.
+- Implemented (2026-12-10): the admin appointment card shows the last ten Activity Log entries about the appointment, its proposals, and its penalties; the client card shows them for the client, the client's appointments, and the client's penalties. Both link to the full Activity Log.
+- Implemented (2026-12-10): partner owners can create a client without Telegram from the client list (**Add client without Telegram**), not only while creating a manual appointment.
 - Superuser admin in MVP can remain Django-admin-like/pragmatic rather than a polished separate product dashboard, with dedicated operational views/filters for health, setup-required partners, and problems/incidents.
 
 ### Services

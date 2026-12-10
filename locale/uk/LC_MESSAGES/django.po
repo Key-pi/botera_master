@@ -5640,3 +5640,39 @@ msgstr[0] "До цього запису включено неоплачених 
 msgstr[1] "До цього запису включено неоплачених штрафів: %(counter)s."
 msgstr[2] "До цього запису включено неоплачених штрафів: %(counter)s."
 msgstr[3] "До цього запису включено неоплачених штрафів: %(counter)s."
+
+msgid "When"
+msgstr "Коли"
+
+msgid "What"
+msgstr "Що"
+
+msgid "Who"
+msgstr "Хто"
+
+msgid "Recent activity"
+msgstr "Нещодавні дії"
+
+msgid "Client created."
+msgstr "Клієнта створено."
+
+msgid "Created client without Telegram."
+msgstr "Створено клієнта без Telegram."
+
+msgid "Add client without Telegram"
+msgstr "Додати клієнта без Telegram"
+
+msgid "Enter a name or a phone number."
+msgstr "Вкажіть ім'я або номер телефону."
+
+msgid "No recorded activity yet."
+msgstr "Дій ще не записано."
+
+msgid "Open the full activity log"
+msgstr "Відкрити повний журнал дій"
+
+msgid "Master Telegram contact changed"
+msgstr "Змінено Telegram-контакт майстра"
+
+msgid "Use this for a client who books by phone or in person. If the client later starts your bot with the same phone, the client card suggests merging the two profiles."
+msgstr "Для клієнта, який записується телефоном або особисто. Якщо згодом клієнт запустить вашого бота з тим самим телефоном, картка клієнта запропонує об'єднати профілі."

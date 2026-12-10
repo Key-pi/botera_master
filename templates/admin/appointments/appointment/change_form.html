@@ -103,3 +103,12 @@
     }
   </style>
 {% endblock %}
+
+{% block after_related_objects %}
+  {{ block.super }}
+  {% if change %}
+    {% timezone original.partner.timezone %}
+      {% include "admin/includes/recent_activity.html" %}
+    {% endtimezone %}
+  {% endif %}
+{% endblock %}

@@ -185,6 +185,10 @@ EVENT_PRESENTATIONS = {
         _("Master Telegram connection link created"),
         "settings",
     ),
+    "bot.master_contact_updated": ActivityPresentation(
+        _("Master Telegram contact changed"),
+        "settings",
+    ),
     "bot.content_override_saved": ActivityPresentation(
         _("Bot content customized"),
         "settings",
@@ -460,3 +464,27 @@ def _non_zero(value: Any) -> bool:
         return int(value) != 0
     except (TypeError, ValueError):
         return bool(value)
+
+
+@dataclass(frozen=True, slots=True)
+class LocalActivityRow:
+    """One line of the short history shown on appointment and client cards."""
+
+    created_at: object
+    title: str
+    actor: str
+    reason: str
+
+
+def local_activity_rows(events) -> tuple[LocalActivityRow, ...]:
+    """Present audit events for a card's "Recent activity" block."""
+
+    return tuple(
+        LocalActivityRow(
+            created_at=event.created_at,
+            title=activity_title(event.event_type),
+            actor=activity_actor_label(event),
+            reason=event.reason,
+        )
+        for event in events
+    )

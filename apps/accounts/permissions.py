@@ -32,7 +32,7 @@ PARTNER_OWNER_PERMISSION_RULES = (
     ("appointments", "appointmentproposal", ("view",)),
     ("appointments", "appointmentproposaloption", ("view",)),
     ("appointments", "appointmentproposaloptionitem", ("view",)),
-    ("clients", "clientprofile", ("view", "change")),
+    ("clients", "clientprofile", ("view", "add", "change")),
     # Partner mutations use the service-backed Bot > Notifications workspace.
     ("notifications", "partnernotificationsettings", ("view",)),
     ("notifications", "reminderrule", ("view",)),
