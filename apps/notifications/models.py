@@ -133,6 +133,14 @@ class ScheduledNotification(PartnerBoundModel, RetainUntilModel):
             "client_appointment_no_show",
             _("Client appointment no-show"),
         )
+        CLIENT_APPOINTMENT_RESTORED = (
+            "client_appointment_restored",
+            _("Client appointment restored"),
+        )
+        CLIENT_APPOINTMENT_CORRECTED_TO_CANCELLED_BY_CLIENT = (
+            "client_appointment_corrected_to_cancelled_by_client",
+            _("Client appointment corrected to cancelled by client"),
+        )
         CLIENT_PENALTY_CREATED = "client_penalty_created", _("Client penalty created")
         CLIENT_PENALTY_PAID = "client_penalty_paid", _("Client penalty paid")
         CLIENT_PENALTY_WAIVED = "client_penalty_waived", _("Client penalty waived")

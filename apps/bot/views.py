@@ -147,6 +147,10 @@ CONTENT_TEMPLATE_LABELS = {
     ),
     "appointment.reschedule_requested": _("Reschedule requested"),
     "appointment.reschedule_auto_confirmed": _("Reschedule auto-confirmed"),
+    "appointment.restored_by_master": _("Appointment restored by master"),
+    "appointment.corrected_to_cancelled_by_client": _(
+        "Appointment status corrected to cancelled by client"
+    ),
     "appointment.reschedule_proposed": _("Reschedule proposed"),
     "appointment.reschedule_proposal_accepted": _("Reschedule proposal accepted"),
     "appointment.reschedule_proposal_declined": _("Reschedule proposal declined"),

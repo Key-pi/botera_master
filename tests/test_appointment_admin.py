@@ -554,14 +554,17 @@ def test_owner_completes_and_corrects_past_appointment_from_detail_flow(
         status_url,
         {"new_status": Appointment.Status.NO_SHOW, "reason": ""},
     )
+    correction_form_response = client.get(status_url)
     corrected_response = client.post(
         status_url,
         {
             "new_status": Appointment.Status.NO_SHOW,
             "reason": "Marked completed by mistake.",
+            "client_message": "We updated the visit outcome.",
         },
     )
 
+    assert "client_message" in correction_form_response.context["form"].fields
     assert completed_response.status_code == 302
     assert missing_reason_response.status_code == 200
     assert "reason" in missing_reason_response.context["form"].errors
@@ -571,6 +574,7 @@ def test_owner_completes_and_corrects_past_appointment_from_detail_flow(
     assert appointment.completed_at is None
     assert appointment.no_show_at is not None
     assert appointment.last_correction_reason == "Marked completed by mistake."
+    assert appointment.client_visible_reason == "We updated the visit outcome."
     assert AuditEvent.objects.filter(
         partner=created.partner,
         target_id=str(appointment.id),

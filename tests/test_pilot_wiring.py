@@ -19,6 +19,7 @@ from apps.appointments.services import (
     AppointmentServiceItemInput,
     cancel_appointment_by_client,
     confirm_requested_appointment,
+    correct_final_appointment_status,
     create_confirmed_appointment,
     create_manual_appointment,
     create_requested_appointment,
@@ -1565,3 +1566,78 @@ def test_conversation_task_delivers_master_reply_to_linked_client(
             "text": "Pilot Partner відповідає: Sure, I will check it.",
         }
     ]
+
+
+@pytest.mark.django_db
+def test_restored_appointment_notice_dispatches_with_client_message(
+    bot_token_settings,
+    partner_with_bot_username,
+    monkeypatch,
+    django_capture_on_commit_callbacks,
+):
+    created = partner_with_bot_username
+    set_bot_token(actor=created.owner, partner=created.partner, raw_token=VALID_TOKEN)
+    PartnerNotificationSettings.objects.filter(partner=created.partner).update(
+        quiet_hours_enabled=False,
+    )
+    category = create_service_category(actor=created.owner, partner=created.partner, name="Nails")
+    service = create_service(
+        actor=created.owner,
+        partner=created.partner,
+        category=category,
+        name="Manicure",
+        price_amount=50_000,
+        duration_minutes=60,
+    )
+    client_profile = resolve_client_profile_for_telegram_identity(
+        partner=created.partner,
+        telegram_identity=upsert_telegram_identity(telegram_user_id=555070, username="restored"),
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        appointment = create_confirmed_appointment(
+            actor=created.owner,
+            partner=created.partner,
+            booking_resource=default_booking_resource_for_partner(created.partner),
+            client_profile=client_profile,
+            start_at=timezone.now() + timedelta(days=3),
+            service_items=[AppointmentServiceItemInput(service=service)],
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        transition_appointment_status(
+            actor=created.owner,
+            appointment=appointment,
+            new_status=Appointment.Status.CANCELLED_BY_MASTER,
+        )
+    ScheduledNotification.objects.filter(appointment=appointment).update(
+        status=ScheduledNotification.Status.SENT,
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        correct_final_appointment_status(
+            actor=created.owner,
+            appointment=appointment,
+            new_status=Appointment.Status.CONFIRMED,
+            reason="Cancelled by mistake.",
+            client_visible_reason="The slot is yours again.",
+        )
+    sent_payloads = []
+
+    async def fake_send(token, chat_id, text, photo="", reply_markup=None):
+        sent_payloads.append({"chat_id": chat_id, "text": text})
+
+    monkeypatch.setattr("apps.bot.delivery._send_telegram_payload", fake_send)
+
+    dispatch_due_notifications_task()
+
+    notice = ScheduledNotification.objects.get(
+        appointment=appointment,
+        type=ScheduledNotification.Type.CLIENT_APPOINTMENT_RESTORED,
+    )
+    assert notice.status == ScheduledNotification.Status.SENT
+    assert sent_payloads == [
+        {
+            "chat_id": 555070,
+            "text": sent_payloads[0]["text"],
+        }
+    ]
+    assert "Pilot Partner відновив ваш запис" in sent_payloads[0]["text"]
+    assert "The slot is yours again." in sent_payloads[0]["text"]

@@ -63,6 +63,8 @@ CLIENT_TARGET_NOTIFICATION_TYPES = frozenset(
         ScheduledNotification.Type.CLIENT_APPOINTMENT_CANCELLED_BY_MASTER,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_COMPLETED,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_NO_SHOW,
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_RESTORED,
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_CORRECTED_TO_CANCELLED_BY_CLIENT,
         ScheduledNotification.Type.CLIENT_PENALTY_CREATED,
         ScheduledNotification.Type.CLIENT_PENALTY_PAID,
         ScheduledNotification.Type.CLIENT_PENALTY_WAIVED,
@@ -73,6 +75,12 @@ CLIENT_TARGET_NOTIFICATION_TYPES = frozenset(
         ScheduledNotification.Type.CLIENT_APPOINTMENT_PROPOSAL_DECLINED,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_PROPOSAL_EXPIRED,
     }
+)
+# Statuses an appointment change gives to pending reminders. A reminder in one of
+# them never reached Telegram, so it may be queued again for the same time.
+REVIVABLE_REMINDER_STATUSES = (
+    ScheduledNotification.Status.STALE,
+    ScheduledNotification.Status.CANCELLED,
 )
 MASTER_FAILURE_MARKER_SOURCE_TYPES = frozenset(
     {ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER}
@@ -392,23 +400,60 @@ def schedule_reminders_for_confirmed_appointment(
             settings=settings,
         )
         notification_type = _notification_type_for_reminder_rule(rule)
-        scheduled.append(
-            _upsert_scheduled_notification(
-                partner=appointment.partner,
+        notification = _upsert_scheduled_notification(
+            partner=appointment.partner,
+            appointment=appointment,
+            client_profile=appointment.client_profile,
+            reminder_rule=rule,
+            type=notification_type,
+            due_at=due_at,
+            idempotency_key=_appointment_reminder_idempotency_key(
                 appointment=appointment,
-                client_profile=appointment.client_profile,
-                reminder_rule=rule,
-                type=notification_type,
+                notification_type=notification_type,
+                offset_minutes=rule.offset_minutes,
+            ),
+            now=current_time,
+        )
+        scheduled.append(
+            _revive_invalidated_reminder(
+                notification=notification,
                 due_at=due_at,
-                idempotency_key=_appointment_reminder_idempotency_key(
-                    appointment=appointment,
-                    notification_type=notification_type,
-                    offset_minutes=rule.offset_minutes,
-                ),
                 now=current_time,
             )
         )
     return tuple(scheduled)
+
+
+def _revive_invalidated_reminder(
+    *,
+    notification: ScheduledNotification,
+    due_at: datetime,
+    now: datetime,
+) -> ScheduledNotification:
+    """Queue a reminder again when the same appointment time is confirmed again.
+
+    The reminder idempotency key is stable for one appointment time, so a restored
+    appointment or a move back to an earlier time finds the old row that an
+    appointment change made stale. Only rows that never reached Telegram are
+    revived; a reminder that was already sent for this time is not repeated.
+    """
+
+    revived = ScheduledNotification.objects.filter(
+        id=notification.id,
+        status__in=REVIVABLE_REMINDER_STATUSES,
+    ).update(
+        status=ScheduledNotification.Status.QUEUED,
+        due_at=due_at,
+        attempt_count=0,
+        last_failure_code="",
+        last_failure_message_masked="",
+        failed_visible_to_partner=False,
+        retain_until=max(now, due_at) + timedelta(days=NOTIFICATION_RETAIN_DAYS),
+        updated_at=now,
+    )
+    if revived:
+        notification.refresh_from_db()
+    return notification
 
 
 def schedule_manual_appointment_created_notification(
@@ -588,6 +633,47 @@ def schedule_client_appointment_status_notification(
         due_at=due_at,
         idempotency_key=(
             f"appointment:{appointment.id}:client:status:{appointment.status}:"
+            f"{status_version.isoformat()}"
+        ),
+        now=current_time,
+    )
+
+
+def schedule_client_appointment_correction_notification(
+    *,
+    appointment: Appointment,
+    now: datetime | None = None,
+) -> ScheduledNotification | None:
+    """Queue a client notice for a final-status correction that has no normal notice.
+
+    Restoring a future appointment to `confirmed` and correcting an outcome to
+    `cancelled_by_client` change what the client sees in the bot, but neither has a
+    regular status message. Corrections to other final statuses reuse
+    `schedule_client_appointment_status_notification`.
+    """
+
+    type_by_status = {
+        Appointment.Status.CONFIRMED: ScheduledNotification.Type.CLIENT_APPOINTMENT_RESTORED,
+        Appointment.Status.CANCELLED_BY_CLIENT: (
+            ScheduledNotification.Type.CLIENT_APPOINTMENT_CORRECTED_TO_CANCELLED_BY_CLIENT
+        ),
+    }
+    notification_type = type_by_status.get(appointment.status)
+    if notification_type is None or not appointment.client_profile.telegram_identity_id:
+        return None
+
+    current_time = now or timezone.now()
+    due_at = apply_quiet_hours(due_at=current_time, partner=appointment.partner)
+    status_version = appointment.status_changed_at or current_time
+    return _upsert_scheduled_notification(
+        partner=appointment.partner,
+        appointment=appointment,
+        client_profile=appointment.client_profile,
+        reminder_rule=None,
+        type=notification_type,
+        due_at=due_at,
+        idempotency_key=(
+            f"appointment:{appointment.id}:client:correction:{appointment.status}:"
             f"{status_version.isoformat()}"
         ),
         now=current_time,
@@ -1591,6 +1677,9 @@ def _obsolete_status_for_notification(
         ),
         ScheduledNotification.Type.CLIENT_APPOINTMENT_COMPLETED: Appointment.Status.COMPLETED,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_NO_SHOW: Appointment.Status.NO_SHOW,
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_CORRECTED_TO_CANCELLED_BY_CLIENT: (
+            Appointment.Status.CANCELLED_BY_CLIENT
+        ),
     }
     expected_appointment_status = client_status_by_type.get(notification.type)
     if expected_appointment_status is not None:

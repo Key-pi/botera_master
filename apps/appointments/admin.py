@@ -498,6 +498,7 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                         appointment=appointment,
                         new_status=form.cleaned_data["new_status"],
                         reason=form.cleaned_data["reason"],
+                        client_visible_reason=form.cleaned_data.get("client_message", ""),
                     )
                 else:
                     stored = transition_appointment_status(

@@ -588,8 +588,13 @@ def correct_final_appointment_status(
     appointment: Appointment,
     new_status: str,
     reason: str,
+    client_visible_reason: str = "",
 ) -> Appointment:
-    """Correct a final appointment outcome with a required audit reason."""
+    """Correct a final appointment outcome with a required audit reason.
+
+    `reason` is the internal audit reason. `client_visible_reason` is an optional
+    message the client sees with the correction notice.
+    """
 
     ensure_partner_access(actor, appointment.partner)
     cleaned_reason = reason.strip()
@@ -619,7 +624,7 @@ def correct_final_appointment_status(
             )
         old_status = appointment.status
         appointment.status = new_status
-        appointment.client_visible_reason = ""
+        appointment.client_visible_reason = client_visible_reason.strip()
         appointment.last_correction_reason = cleaned_reason
         appointment.last_correction_at = now
         appointment.last_correction_by = actor
@@ -651,10 +656,14 @@ def correct_final_appointment_status(
         )
         if new_status == Appointment.Status.CONFIRMED:
             _on_commit_refresh_confirmed_notifications(appointment.id)
+            _on_commit_schedule_client_correction_notification(appointment.id)
         else:
             _release_active_penalties_if_cancelled(appointment)
             _on_commit_stale_appointment_notifications(appointment.id)
-            _on_commit_schedule_client_status_notification(appointment.id)
+            if new_status == Appointment.Status.CANCELLED_BY_CLIENT:
+                _on_commit_schedule_client_correction_notification(appointment.id)
+            else:
+                _on_commit_schedule_client_status_notification(appointment.id)
     return appointment
 
 
@@ -736,6 +745,10 @@ def _on_commit_schedule_client_status_notification(appointment_id) -> None:
     transaction.on_commit(lambda: _schedule_client_status_notification(appointment_id))
 
 
+def _on_commit_schedule_client_correction_notification(appointment_id) -> None:
+    transaction.on_commit(lambda: _schedule_client_correction_notification(appointment_id))
+
+
 def _on_commit_schedule_master_client_cancelled_notification(appointment_id) -> None:
     transaction.on_commit(lambda: _schedule_master_client_cancelled_notification(appointment_id))
 
@@ -785,6 +798,15 @@ def _schedule_client_status_notification(appointment_id) -> None:
         id=appointment_id
     )
     schedule_client_appointment_status_notification(appointment=appointment)
+
+
+def _schedule_client_correction_notification(appointment_id) -> None:
+    from apps.notifications.services import schedule_client_appointment_correction_notification
+
+    appointment = Appointment.objects.select_related("partner", "client_profile").get(
+        id=appointment_id
+    )
+    schedule_client_appointment_correction_notification(appointment=appointment)
 
 
 def _schedule_confirmed_notifications(appointment_id) -> None:

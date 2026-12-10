@@ -194,6 +194,16 @@ class AppointmentStatusAdminForm(forms.Form):
             self.fields["reason"].help_text = _(
                 "Required audit reason for correcting a final appointment status."
             )
+            self.fields["client_message"] = forms.CharField(
+                label=_("Message to client"),
+                required=False,
+                max_length=1000,
+                widget=forms.Textarea(attrs={"rows": 3}),
+                help_text=_(
+                    "Optional. Shown to the client with the correction notice when the "
+                    "client has a Telegram connection."
+                ),
+            )
 
     def clean_reason(self) -> str:
         reason = self.cleaned_data.get("reason", "").strip()

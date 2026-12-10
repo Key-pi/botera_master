@@ -180,6 +180,10 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         ),
         ScheduledNotification.Type.CLIENT_APPOINTMENT_COMPLETED: "appointment.completed",
         ScheduledNotification.Type.CLIENT_APPOINTMENT_NO_SHOW: "appointment.no_show",
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_RESTORED: "appointment.restored_by_master",
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_CORRECTED_TO_CANCELLED_BY_CLIENT: (
+            "appointment.corrected_to_cancelled_by_client"
+        ),
     }
     client_status_key = client_status_key_by_type.get(notification.type)
     if client_status_key is not None:

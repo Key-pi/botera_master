@@ -736,7 +736,8 @@ Key fields:
 Implemented types:
 - client: `client_appointment_created`, `client_booking_request_confirmed`,
   `client_booking_request_declined`, `client_appointment_cancelled_by_master`,
-  `client_appointment_completed`, `client_appointment_no_show`, `client_penalty_created`,
+  `client_appointment_completed`, `client_appointment_no_show`, `client_appointment_restored`,
+  `client_appointment_corrected_to_cancelled_by_client`, `client_penalty_created`,
   `client_penalty_paid`, `client_penalty_waived`, `client_appointment_reminder`,
   `client_schedule_conflict_reschedule_request`, `client_appointment_proposal`,
   `client_appointment_proposal_accepted`, `client_appointment_proposal_declined`,
@@ -758,6 +759,14 @@ Rules:
 - actionable master request and stale-request messages may carry the same compact confirm/decline
   callback controls, while appointment state remains authoritative.
 - if appointment is moved/cancelled/completed/no_show, old pending reminders become cancelled/stale.
+- reminder idempotency keys are stable for one appointment time. When the same time is
+  confirmed again (a restored appointment, or a move back to an earlier time), a stale or
+  cancelled reminder row for that time is queued again with a fresh due time and attempt count;
+  a reminder already sent for that time is not repeated.
+- a final-status correction to `confirmed` (restore) queues `client_appointment_restored`, and a
+  correction to `cancelled_by_client` queues `client_appointment_corrected_to_cancelled_by_client`.
+  Corrections to other final statuses reuse the normal status notice. Each correction notice is
+  idempotent per status change and becomes stale if the status changes again before delivery.
 - if quiet hours delay makes a reminder useless because appointment already passed, skip it.
 - failed reminder becomes visible to master only after configured retry exhaustion: 3 sends in
   total, waiting 1 minute after the first failure and 5 minutes after the second.

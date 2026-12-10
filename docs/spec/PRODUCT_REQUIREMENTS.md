@@ -364,6 +364,7 @@ Superuser can:
 - Correction flow must require a master-provided reason for audit.
 - Final status correction can change data or move between final statuses.
 - Returning a final appointment back to `confirmed` is allowed only through an explicit restore/reopen action for a future appointment, with availability re-check and client notification or confirmation when client-visible changes are involved.
+- A correction keeps the required internal audit reason separate from an optional client-visible message. Restoring to `confirmed` sends the client a "booking restored" notice, and correcting to `cancelled_by_client` sends a "status corrected" notice; corrections to other final statuses send the normal status notice. Clients without a Telegram connection receive nothing.
 - Past final appointments should not be returned to `confirmed`; if another visit is needed, the partner should create or propose a new appointment.
 - Old reminders from before finalization must not be restored automatically. If a future appointment is explicitly restored/reconfirmed, the system creates a fresh reminder schedule.
 - If no slots are available for the selected service(s), the bot should show that there are no suitable slots in the searched/nearest period and suggest contacting the master.

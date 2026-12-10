@@ -5298,3 +5298,21 @@ msgstr "Немає активних конфліктів розкладу"
 #: templates/schedule/conflicts.html:468
 msgid "Future confirmed appointments fit the current availability and blocked-time rules, or their current conflicts were already kept as is."
 msgstr "Майбутні підтверджені зустрічі відповідають поточній доступності та правилам заблокованого часу, або їхні поточні конфлікти вже збережено як є."
+
+msgid "Message to client"
+msgstr "Повідомлення клієнту"
+
+msgid "Optional. Shown to the client with the correction notice when the client has a Telegram connection."
+msgstr "Необов'язково. Клієнт побачить його разом із повідомленням про виправлення, якщо підключений через Telegram."
+
+msgid "Client appointment restored"
+msgstr "Клієнту: запис відновлено"
+
+msgid "Client appointment corrected to cancelled by client"
+msgstr "Клієнту: статус виправлено на «скасовано клієнтом»"
+
+msgid "Appointment restored by master"
+msgstr "Запис відновлено майстром"
+
+msgid "Appointment status corrected to cancelled by client"
+msgstr "Статус запису виправлено на «скасовано клієнтом»"

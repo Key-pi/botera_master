@@ -276,6 +276,20 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         placeholders=("partner_name", "date", "time", "services"),
     ),
     _definition(
+        "appointment.restored_by_master",
+        uk="{partner_name} відновив ваш запис: {date} о {time}, {services}. Запис знову підтверджено. {reason}",
+        ru="{partner_name} восстановил вашу запись: {date} в {time}, {services}. Запись снова подтверждена. {reason}",
+        en="{partner_name} restored your booking: {date} at {time}, {services}. The booking is confirmed again. {reason}",
+        placeholders=("partner_name", "date", "time", "services", "reason"),
+    ),
+    _definition(
+        "appointment.corrected_to_cancelled_by_client",
+        uk="{partner_name} виправив статус запису {date} о {time}, {services}: тепер він позначений як скасований вами. {reason}",
+        ru="{partner_name} исправил статус записи {date} в {time}, {services}: теперь она отмечена как отменённая вами. {reason}",
+        en="{partner_name} corrected the status of your booking on {date} at {time}, {services}: it is now recorded as cancelled by you. {reason}",
+        placeholders=("partner_name", "date", "time", "services", "reason"),
+    ),
+    _definition(
         "appointment.late_cancel_penalty_warning",
         uk="Скасування пізнє. Буде створено штраф {penalty_amount} {currency}. Дедлайн: {deadline_hours} год.",
         ru="Отмена поздняя. Будет создан штраф {penalty_amount} {currency}. Дедлайн: {deadline_hours} ч.",
