@@ -16,6 +16,7 @@ from apps.notifications.selectors import notification_for_partner_by_id
 from apps.notifications.services import DeliveryResult, retry_failed_notification
 from apps.partners.models import Partner
 
+from .content import common_label
 from .services import render_content_template
 
 FAILED_NOTIFICATION_CALLBACK_PREFIX = "nf"
@@ -365,10 +366,12 @@ def _callback(action: str, notification_id: UUID) -> str:
 
 
 def _label(key: str, language: str) -> str:
+    common = common_label(key, language)
+    if common is not None:
+        return common
     labels = {
         "retry": {"uk": "Надіслати ще раз", "ru": "Отправить ещё раз", "en": "Retry"},
         "message": {"uk": "Написати клієнту", "ru": "Написать клиенту", "en": "Message client"},
         "client": {"uk": "Переглянути клієнта", "ru": "Посмотреть клиента", "en": "View client"},
-        "cancel": {"uk": "Скасувати", "ru": "Отменить", "en": "Cancel"},
     }
     return labels[key].get(language, labels[key]["uk"])

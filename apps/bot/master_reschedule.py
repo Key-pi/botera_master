@@ -24,6 +24,7 @@ from apps.partners.models import Partner
 from apps.schedule.models import PartnerScheduleSettings
 from core.timezones import to_partner_time
 
+from .content import common_label, system_text
 from .master import MASTER_PROPOSAL_SELECTION_LIMIT
 from .services import render_content_template
 
@@ -517,7 +518,7 @@ def _pagination_rows(
     if page.has_previous:
         row.append(
             InlineKeyboardButton(
-                text="<",
+                text=system_text("common.previous", "uk"),
                 callback_data=_callback(
                     action,
                     appointment_id,
@@ -535,7 +536,7 @@ def _pagination_rows(
     if page.has_next:
         row.append(
             InlineKeyboardButton(
-                text=">",
+                text=system_text("common.next", "uk"),
                 callback_data=_callback(
                     action,
                     appointment_id,
@@ -620,6 +621,9 @@ def _render(
 
 
 def _label(key: str, language: str) -> str:
+    common = common_label(key, language)
+    if common is not None:
+        return common
     labels = {
         "slots": {"uk": "вікон", "ru": "окон", "en": "slots"},
         "near_fit_short": {
@@ -652,7 +656,6 @@ def _label(key: str, language: str) -> str:
             "ru": "Можно выбрать не больше 5 вариантов.",
             "en": "You can select at most 5 options.",
         },
-        "back": {"uk": "Назад", "ru": "Назад", "en": "Back"},
     }
     translations = labels[key]
     return translations.get(language, translations["uk"])

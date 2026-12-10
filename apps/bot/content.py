@@ -72,11 +72,104 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         editable=False,
     ),
     _definition(
-        "error.required_field_missing",
-        uk="Щоб продовжити, надішліть: {missing_fields}.",
-        ru="Чтобы продолжить, отправьте: {missing_fields}.",
-        en="To continue, send: {missing_fields}.",
-        placeholders=("missing_fields",),
+        "error.generic",
+        uk="Щось пішло не так. Спробуйте ще раз трохи пізніше.",
+        ru="Что-то пошло не так. Попробуйте ещё раз чуть позже.",
+        en="Something went wrong. Please try again a little later.",
+        editable=False,
+    ),
+    _definition(
+        "error.slot_taken",
+        uk="Цей час вже зайнятий. Оберіть інший.",
+        ru="Это время уже занято. Выберите другое.",
+        en="This time is already taken. Please choose another.",
+        editable=False,
+    ),
+    _definition(
+        "error.no_slots",
+        uk="На цю дату немає доступного часу. Оберіть іншу дату.",
+        ru="На эту дату нет доступного времени. Выберите другую дату.",
+        en="No times are available for this date. Choose another date.",
+        editable=False,
+    ),
+    _definition(
+        "common.back",
+        uk="Назад",
+        ru="Назад",
+        en="Back",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.previous",
+        uk="<",
+        ru="<",
+        en="<",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.next",
+        uk=">",
+        ru=">",
+        en=">",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.cancel",
+        uk="Скасувати",
+        ru="Отменить",
+        en="Cancel",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.confirm",
+        uk="Підтвердити",
+        ru="Подтвердить",
+        en="Confirm",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.done",
+        uk="Готово",
+        ru="Готово",
+        en="Done",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.clear",
+        uk="Очистити вибір",
+        ru="Очистить выбор",
+        en="Clear selection",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.book",
+        uk="Записатися",
+        ru="Записаться",
+        en="Book",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.my_appointments",
+        uk="Мої записи",
+        ru="Мои записи",
+        en="My bookings",
+        content_type=BotTemplateContentType.BUTTON,
+        editable=False,
+    ),
+    _definition(
+        "common.contact_master",
+        uk="Написати майстру",
+        ru="Написать мастеру",
+        en="Message master",
+        content_type=BotTemplateContentType.BUTTON,
         editable=False,
     ),
     _definition(
@@ -156,13 +249,6 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         editable=False,
     ),
     _definition(
-        "booking.no_slots",
-        uk="На цю дату немає доступного часу. Оберіть іншу дату.",
-        ru="На эту дату нет доступного времени. Выберите другую дату.",
-        en="No times are available for this date. Choose another date.",
-        editable=False,
-    ),
-    _definition(
         "booking.time_select",
         uk="Оберіть час на {date} для {services}. Тривалість: {duration}.",
         ru="Выберите время на {date} для {services}. Длительность: {duration}.",
@@ -232,13 +318,6 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         ru="{partner_name} отклонил заявку: {date} в {time}. {reason}",
         en="{partner_name} declined the request: {date} at {time}. {reason}",
         placeholders=("partner_name", "date", "time", "reason"),
-    ),
-    _definition(
-        "booking.slot_taken",
-        uk="Цей час вже зайнятий. Оберіть інший.",
-        ru="Это время уже занято. Выберите другое.",
-        en="This time is already taken. Please choose another.",
-        editable=False,
     ),
     _definition(
         "appointment.cancel_confirm_prompt",
@@ -1180,13 +1259,6 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         placeholders=("client_name", "penalty_amount", "currency"),
     ),
     _definition(
-        "messaging.contact_master_prompt",
-        uk="Напишіть повідомлення для {partner_name}.",
-        ru="Напишите сообщение для {partner_name}.",
-        en="Write a message for {partner_name}.",
-        placeholders=("partner_name",),
-    ),
-    _definition(
         "messaging.client_message_received_for_master",
         uk="Повідомлення від {client_name} {client_phone}: {message_preview}",
         ru="Сообщение от {client_name} {client_phone}: {message_preview}",
@@ -1259,16 +1331,45 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         en="Open",
         content_type=BotTemplateContentType.BUTTON,
     ),
-    _definition(
-        "broadcast.unsubscribe_confirmed",
-        uk="Ви відписалися від розсилок. Сервісні повідомлення залишаються увімкненими.",
-        ru="Вы отписались от рассылок. Сервисные сообщения остаются включенными.",
-        en="You unsubscribed from broadcasts. Service messages remain enabled.",
-        editable=False,
-    ),
 )
 
 
 SYSTEM_TEMPLATE_DEFINITION_BY_KEY = {
     definition.key: definition for definition in SYSTEM_TEMPLATE_DEFINITIONS
 }
+
+# Adapter label names that map to system-only `common.*` registry keys.
+COMMON_LABEL_KEYS = {
+    "back": "common.back",
+    "previous": "common.previous",
+    "next": "common.next",
+    "cancel": "common.cancel",
+    "confirm": "common.confirm",
+    "done": "common.done",
+    "clear": "common.clear",
+    "book": "common.book",
+    "my_appointments": "common.my_appointments",
+    "contact_master": "common.contact_master",
+}
+
+
+def system_text(key: str, language: str) -> str:
+    """Return a system-only registry text without a database round trip.
+
+    System-only keys cannot be overridden by partners, so the code registry is
+    authoritative for them. Unknown languages fall back to Ukrainian.
+    """
+
+    definition = SYSTEM_TEMPLATE_DEFINITION_BY_KEY[key]
+    if definition.editable:
+        raise ValueError(f"{key} is partner-editable; render it with render_content_template.")
+    return definition.translations.get(language) or definition.translations["uk"]
+
+
+def common_label(name: str, language: str) -> str | None:
+    """Return the `common.*` text for an adapter label name, or None if it is not common."""
+
+    key = COMMON_LABEL_KEYS.get(name)
+    if key is None:
+        return None
+    return system_text(key, language)

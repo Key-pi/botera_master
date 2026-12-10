@@ -750,7 +750,7 @@ def test_content_workspace_resets_override_to_language_default(bot_workspace_con
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     ("key", "language"),
-    (("booking.slot_taken", "uk"), ("start.welcome", "de"), ("missing.key", "uk")),
+    (("error.slot_taken", "uk"), ("start.welcome", "de"), ("missing.key", "uk")),
 )
 def test_content_workspace_rejects_system_only_unknown_keys_and_languages(
     bot_workspace_context,

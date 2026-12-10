@@ -48,6 +48,7 @@ from core.money import Money
 from core.timezones import to_partner_time
 
 from .appointment_display import appointment_service_details, telegram_safe_appointment_text
+from .content import common_label, system_text
 from .pagination import paginate_telegram_entities
 from .services import render_content_template
 
@@ -119,7 +120,7 @@ def _profile_main_markup(*, language: str) -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton(
-                text=_label("future", language),
+                text=_label("my_appointments", language),
                 callback_data=_callback("future", 1),
             ),
             InlineKeyboardButton(
@@ -765,7 +766,7 @@ def build_reschedule_slots_reply(
     dates_callback = _callback("rsd", appointment.id.hex, return_page, 1)
     if not slots_page.items:
         return BotProfileReply(
-            text=_render(partner=partner, key="booking.no_slots", language=language),
+            text=_render(partner=partner, key="error.no_slots", language=language),
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[[_back_button(dates_callback, language)]]
             ),
@@ -839,7 +840,7 @@ def build_reschedule_final_confirm_reply(
         return BotProfileReply(
             text=_render(
                 partner=partner,
-                key="booking.slot_taken",
+                key="error.slot_taken",
                 language=client_profile.language,
             ),
             reply_markup=InlineKeyboardMarkup(
@@ -1190,7 +1191,7 @@ def build_requested_alternative_slots_reply(
     )
     if not slots_page.items:
         return BotProfileReply(
-            text=_render(partner=partner, key="booking.no_slots", language=language),
+            text=_render(partner=partner, key="error.no_slots", language=language),
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[[_back_button(dates_callback, language)]]
             ),
@@ -1273,7 +1274,7 @@ def build_requested_alternative_final_confirm_reply(
         return BotProfileReply(
             text=_render(
                 partner=partner,
-                key="booking.slot_taken",
+                key="error.slot_taken",
                 language=language,
             ),
             reply_markup=InlineKeyboardMarkup(
@@ -1914,10 +1915,20 @@ def _reschedule_pagination_rows(
 
     row: list[InlineKeyboardButton] = []
     if page.has_previous:
-        row.append(InlineKeyboardButton(text="<", callback_data=callback(page.page - 1)))
+        row.append(
+            InlineKeyboardButton(
+                text=system_text("common.previous", "uk"),
+                callback_data=callback(page.page - 1),
+            )
+        )
     row.append(InlineKeyboardButton(text=page.indicator, callback_data=_callback("noop")))
     if page.has_next:
-        row.append(InlineKeyboardButton(text=">", callback_data=callback(page.page + 1)))
+        row.append(
+            InlineKeyboardButton(
+                text=system_text("common.next", "uk"),
+                callback_data=callback(page.page + 1),
+            )
+        )
     return [row]
 
 
@@ -1955,10 +1966,20 @@ def _requested_alternative_pagination_rows(
 
     row: list[InlineKeyboardButton] = []
     if page.has_previous:
-        row.append(InlineKeyboardButton(text="<", callback_data=callback(page.page - 1)))
+        row.append(
+            InlineKeyboardButton(
+                text=system_text("common.previous", "uk"),
+                callback_data=callback(page.page - 1),
+            )
+        )
     row.append(InlineKeyboardButton(text=page.indicator, callback_data=_callback("noop")))
     if page.has_next:
-        row.append(InlineKeyboardButton(text=">", callback_data=callback(page.page + 1)))
+        row.append(
+            InlineKeyboardButton(
+                text=system_text("common.next", "uk"),
+                callback_data=callback(page.page + 1),
+            )
+        )
     return [row]
 
 
@@ -1998,7 +2019,7 @@ def _pagination_rows(action: str, current_page: int, page):
     if page.has_previous:
         row.append(
             InlineKeyboardButton(
-                text="<",
+                text=system_text("common.previous", "uk"),
                 callback_data=_callback(action, current_page - 1),
             )
         )
@@ -2011,7 +2032,7 @@ def _pagination_rows(action: str, current_page: int, page):
     if page.has_next:
         row.append(
             InlineKeyboardButton(
-                text=">",
+                text=system_text("common.next", "uk"),
                 callback_data=_callback(action, current_page + 1),
             )
         )
@@ -2230,6 +2251,12 @@ def _penalty_total_context(penalties: tuple[Penalty, ...]) -> tuple[str, str]:
     )
 
 
+def penalty_reason_label(reason: str, language: str) -> str:
+    """Return the localized business label for a penalty reason."""
+
+    return _penalty_reason_label(reason, language)
+
+
 def _penalty_reason_label(reason: str, language: str) -> str:
     labels = {
         Penalty.Reason.LATE_CANCEL: {
@@ -2335,18 +2362,14 @@ def _profile_updated_reply(
 
 
 def _label(key: str, language: str) -> str:
+    common = common_label(key, language)
+    if common is not None:
+        return common
     labels = {
-        "back": {"uk": "Назад", "ru": "Назад", "en": "Back"},
-        "book": {"uk": "Записатися", "ru": "Записаться", "en": "Book"},
         "cancel_appointment": {
             "uk": "Скасувати запис",
             "ru": "Отменить запись",
             "en": "Cancel booking",
-        },
-        "contact_master": {
-            "uk": "Написати майстру",
-            "ru": "Написать мастеру",
-            "en": "Message master",
         },
         "comment": {"uk": "Коментар", "ru": "Комментарий", "en": "Comment"},
         "confirm_cancel": {
@@ -2375,7 +2398,6 @@ def _label(key: str, language: str) -> str:
             "ru": "Дополнительная информация",
             "en": "Additional information",
         },
-        "future": {"uk": "Мої записи", "ru": "Мои записи", "en": "My bookings"},
         "history": {"uk": "Історія", "ru": "История", "en": "History"},
         "language": {"uk": "Мова", "ru": "Язык", "en": "Language"},
         "marketing": {"uk": "Розсилки", "ru": "Рассылки", "en": "Broadcasts"},

@@ -28,7 +28,12 @@ from apps.clients.services import (
     upsert_telegram_identity,
 )
 from apps.finance.models import Penalty
-from apps.finance.services import create_penalty, mark_penalty_paid
+from apps.finance.services import (
+    apply_penalties_to_appointment,
+    create_penalty,
+    mark_penalty_paid,
+    waive_penalty,
+)
 from apps.notifications.models import (
     DeliveryAttempt,
     PartnerNotificationSettings,
@@ -1169,3 +1174,109 @@ def test_restore_notice_is_not_created_for_manual_client(
         )
 
     assert _queued_types(appointment) == [ScheduledNotification.Type.MASTER_APPOINTMENT_REMINDER]
+
+
+@pytest.mark.django_db
+def test_penalty_lifecycle_queues_master_notices_and_applied_client_notice(
+    notification_context,
+    future_start,
+    django_capture_on_commit_callbacks,
+):
+    context = notification_context
+    with django_capture_on_commit_callbacks(execute=True):
+        source = create_confirmed_appointment(
+            actor=context["owner"],
+            partner=context["partner"],
+            booking_resource=context["resource"],
+            client_profile=context["telegram_client"],
+            start_at=timezone.now() - timedelta(days=2),
+            service_items=[_service_input(context["service"])],
+        )
+        next_visit = create_confirmed_appointment(
+            actor=context["owner"],
+            partner=context["partner"],
+            booking_resource=context["resource"],
+            client_profile=context["telegram_client"],
+            start_at=future_start,
+            service_items=[_service_input(context["service"])],
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        penalty = create_penalty(
+            actor=context["owner"],
+            partner=context["partner"],
+            client_profile=context["telegram_client"],
+            source_appointment=source,
+            reason=Penalty.Reason.NO_SHOW,
+            amount=5000,
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        apply_penalties_to_appointment(
+            actor=context["owner"],
+            appointment=next_visit,
+            penalties=[penalty],
+        )
+
+    penalty_types = set(
+        ScheduledNotification.objects.filter(penalty=penalty).values_list("type", flat=True)
+    )
+    assert penalty_types == {
+        ScheduledNotification.Type.CLIENT_PENALTY_CREATED,
+        ScheduledNotification.Type.MASTER_PENALTY_CREATED,
+        ScheduledNotification.Type.CLIENT_PENALTY_APPLIED,
+    }
+    applied = ScheduledNotification.objects.get(
+        penalty=penalty,
+        type=ScheduledNotification.Type.CLIENT_PENALTY_APPLIED,
+    )
+    assert applied.appointment_id == next_visit.id
+
+    with django_capture_on_commit_callbacks(execute=True):
+        transition_appointment_status(
+            actor=context["owner"],
+            appointment=next_visit,
+            new_status=Appointment.Status.CANCELLED_BY_MASTER,
+        )
+    applied.refresh_from_db()
+    if applied.status == ScheduledNotification.Status.QUEUED:
+        status = dispatch_notification(
+            notification=applied,
+            deliver=lambda _notification: pytest.fail("released penalty must not be announced"),
+        )
+        assert status == ScheduledNotification.Status.STALE
+
+
+@pytest.mark.django_db
+def test_master_penalty_notice_is_created_for_manual_client(
+    notification_context,
+    django_capture_on_commit_callbacks,
+):
+    context = notification_context
+    with django_capture_on_commit_callbacks(execute=True):
+        source = create_confirmed_appointment(
+            actor=context["owner"],
+            partner=context["partner"],
+            booking_resource=context["resource"],
+            client_profile=context["manual_client"],
+            start_at=timezone.now() - timedelta(days=2),
+            service_items=[_service_input(context["service"])],
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        penalty = create_penalty(
+            actor=context["owner"],
+            partner=context["partner"],
+            client_profile=context["manual_client"],
+            source_appointment=source,
+            reason=Penalty.Reason.NO_SHOW,
+            amount=5000,
+        )
+    with django_capture_on_commit_callbacks(execute=True):
+        waive_penalty(actor=context["owner"], penalty=penalty)
+
+    assert sorted(
+        ScheduledNotification.objects.filter(penalty=penalty).values_list("type", flat=True)
+    ) == sorted(
+        [
+            ScheduledNotification.Type.MASTER_PENALTY_CREATED,
+            ScheduledNotification.Type.MASTER_PENALTY_WAIVED,
+        ]
+    )

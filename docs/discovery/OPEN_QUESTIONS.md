@@ -31,8 +31,6 @@ Raised by the documentation/code audit on 2026-11-14. Details are in
 - Which business facts should the integration outbox record first, given that no Partnership or
   Discovery consumer exists yet?
 - Should failed proposal and other non-reminder service notifications get a manual resend action?
-- Should the `common.*` / `error.*` registry keys from the 2026-10-02 decisions be created, or should
-  the decision be updated to accept code-owned system-only labels in the bot adapters?
 
 ## Implementation Design Details
 
@@ -53,6 +51,9 @@ Still open:
 - Global broadcast safety limits and alerting thresholds beyond the worker health dashboard.
 
 ## Resolved During Later Consistency Passes
+
+- 2026-12-10: The `common.*` / `error.*` keys are registry keys. Only keys a bot flow uses are
+  created (10 `common.*`, 4 `error.*`); the rest of the 2026-10-02 list is not created.
 
 - 2026-12-10: A Telegram token rejection when the polling runner starts moves only that bot to
   `error` and writes `bot_runner.token_validation_failed`; the runner keeps polling the other

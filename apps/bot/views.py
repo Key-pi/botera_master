@@ -198,7 +198,6 @@ CONTENT_TEMPLATE_LABELS = {
     "master.penalty_created": _("Penalty created for client"),
     "master.penalty_paid": _("Client penalty paid"),
     "master.penalty_waived": _("Client penalty waived"),
-    "messaging.contact_master_prompt": _("Contact master prompt"),
     "messaging.client_message_received_for_master": _("Client message for master"),
     "messaging.master_reply_received_for_client": _("Master reply for client"),
     "broadcast.default_cta_book": _("Default Book button"),

@@ -568,13 +568,13 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - Partner should have broad control over bot content in MVP, including as many user-facing bot messages and button labels as is practical for the initial release.
 - MVP editable content should include booking flow, reminders, cancellation/reschedule, client profile, broadcast buttons, contact master, penalties, and no-show related messages/buttons.
 - MVP editable content key groups start with: start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.
-- Common navigation buttons such as back, next, cancel, confirm, retry, and view details are system-only localized in MVP.
-- System error/service texts such as "something went wrong", "slot already taken", and "no available slots" are system-only localized in MVP.
+- Common navigation buttons such as back, next, cancel, confirm, retry, and view details are system-only localized in MVP. Shared labels live in the registry as system-only `common.*` keys.
+- System error/service texts such as "something went wrong", "slot already taken", and "no available slots" are system-only localized in MVP (`error.generic`, `error.slot_taken`, `error.no_slots`). An unexpected bot error answers the client with `error.generic` instead of staying silent.
 - Partner-editable start/welcome message is included and can be overridden per language.
 - Initial editable `start/welcome` keys:
   - `start.welcome` with `{partner_name}`.
   - `start.choose_language` with no placeholders.
-  - `start.profile_incomplete` with `{missing_fields}`.
+  - `start.profile_incomplete` with `{missing_fields}`. `/start` appends it when the partner requires a phone for booking and the client profile has none.
 - Initial editable `booking` keys:
   - `booking.category_select` with no placeholders.
   - `booking.service_select` with `{category_name}`.
@@ -588,7 +588,7 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   - `booking.request_cancelled_by_client` with `{date}`, `{time}`.
   - `booking.request_confirmed_by_master` with `{partner_name}`, `{date}`, `{time}`, `{services}`.
   - `booking.request_declined_by_master` with `{partner_name}`, `{date}`, `{time}`, `{reason}`.
-- `booking.slot_taken` and "no available slots" remain system-only localized service texts in MVP.
+- `error.slot_taken` and `error.no_slots` remain system-only localized service texts in MVP.
 - Ordinary client booking summary/final confirmation does not show penalties unless penalties have already been explicitly applied to that appointment.
 - Initial editable `cancellation/reschedule` keys:
   - `appointment.cancel_confirm_prompt` with `{date}`, `{time}`, `{services}`.
@@ -648,11 +648,11 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   - `master.penalty_created` with `{client_name}`, `{penalty_reason}`, `{penalty_amount}`, `{currency}`.
   - `master.penalty_paid` with `{client_name}`, `{penalty_amount}`, `{currency}`.
   - `master.penalty_waived` with `{client_name}`, `{penalty_amount}`, `{currency}`.
+- The primary master Telegram contact receives a penalty notice for every penalty creation, payment, and waiver, including those the master made; the client receives `penalty.applied_to_appointment` when a penalty is added to an appointment total.
 - Internal penalty status labels such as `unpaid`, `applied_to_appointment`, `paid`, and `waived` remain system-only localized.
 - Technical penalty validation errors, "penalties disabled" explanations, and admin-only correction confirmations remain system-only localized in MVP.
 - Template placeholder `{penalty_reason}` must be a localized business label such as "late cancellation", "no-show", or "late arrival", not a raw enum value.
 - Initial editable `client-master messaging` keys:
-  - `messaging.contact_master_prompt` with `{partner_name}`.
   - `messaging.client_message_received_for_master` with `{client_name}`, `{client_phone}`, `{message_preview}`.
   - `messaging.master_reply_received_for_client` with `{partner_name}`, `{message_text}`.
 - Client confirmation after sending a message to the master remains system-only localized in MVP.
@@ -666,8 +666,8 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - Broadcast message body is partner-authored content, either typed manually for a campaign or reused from the partner's saved broadcast templates.
 - The system should not provide generic marketing body defaults for partners in MVP; system defaults are needed for reusable button labels and service messages.
 - Broadcast button labels are language-specific partner overrides with the same fallback rule as other editable button labels.
+- A campaign may leave a button label empty: each recipient then sees the `broadcast.default_cta_*` label in their own language (with the partner's override for that language). A label typed in the campaign is partner-authored text and is sent to every recipient unchanged.
 - If a partner leaves a broadcast button label override empty for a language, the system default for that language is used.
-- `broadcast.unsubscribe_confirmed` remains system-only localized in MVP.
 - Broadcast delivery/statistics status labels and service errors remain system-only localized in MVP.
 - Partner-editable button labels are also language-specific.
 - Partner is not required to provide overrides for all languages.

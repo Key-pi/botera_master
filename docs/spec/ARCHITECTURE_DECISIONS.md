@@ -347,13 +347,13 @@ This document records approved architecture-preparation decisions and deferred t
 - Admin content UI should show language tabs, system default text/label, allowed placeholders, preview/render test, and reset-to-default action per key/language.
 - MVP editable content key groups start with start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.
 - Common navigation buttons and system error/service texts remain system-only localized in MVP.
-- Initial system-only common/navigation keys are `common.back`, `common.next`, `common.cancel`, `common.confirm`, `common.done`, `common.clear`, `common.yes`, `common.no`, `common.open_profile`, `common.book`, `common.my_appointments`, and `common.contact_master`.
-- Initial system-only error/service keys are `error.generic`, `error.invalid_action`, `error.expired_action`, `error.slot_taken`, `error.no_slots`, `error.required_field_missing`, `error.bot_temporarily_unavailable`, `error.too_many_items_paginated`, and `error.delivery_failed`.
+- System-only common/navigation keys are `common.back`, `common.previous`, `common.next`, `common.cancel`, `common.confirm`, `common.done`, `common.clear`, `common.book`, `common.my_appointments`, and `common.contact_master` (reconciled on 2026-12-10: keys no bot flow uses are not created).
+- System-only error/service keys are `error.generic`, `error.invalid_action`, `error.slot_taken`, and `error.no_slots` (reconciled on 2026-12-10).
 - Broadcast marketing CTA labels are handled separately through editable broadcast button keys, even though common navigation remains system-only.
 - Partner-editable start/welcome message is included and can be overridden per language.
 - Initial editable `start/welcome` keys are `start.welcome`, `start.choose_language`, and `start.profile_incomplete`.
 - Initial editable `booking` keys include category/service selection, booking summary, date/time selection, near-fit notice, final confirmation, requested/confirmed creation, client request cancellation, master confirmation, and master decline.
-- `booking.slot_taken` and "no available slots" remain system-only localized service texts in MVP.
+- `error.slot_taken` and `error.no_slots` are system-only localized service texts in MVP.
 - Ordinary client booking summary/final confirmation does not show penalties unless penalties have already been explicitly applied to that appointment.
 - Initial editable cancellation/reschedule keys include cancellation confirmation/success, master cancellation, late-cancel penalty warning/success, client reschedule start/request/auto-confirmation, master reschedule proposal, proposal accepted/declined/expired, and master notifications for client cancellation/reschedule events.
 - `appointment.late_cancel_blocked` remains system-only localized in MVP.
@@ -371,14 +371,14 @@ This document records approved architecture-preparation decisions and deferred t
 - Internal penalty status labels such as `unpaid`, `applied_to_appointment`, `paid`, and `waived` remain system-only localized.
 - Technical penalty validation errors, "penalties disabled" explanations, and admin-only correction confirmations remain system-only localized in MVP.
 - Penalty template placeholders should expose `{penalty_reason}` as a localized business label, not as a raw enum.
-- Initial editable client-master messaging keys are `messaging.contact_master_prompt`, `messaging.client_message_received_for_master`, and `messaging.master_reply_received_for_client`.
+- Editable client-master messaging keys are `messaging.client_message_received_for_master` and `messaging.master_reply_received_for_client`; the contact-master prompt is `profile.contact_master_prompt`.
 - Client confirmation after sending a message and messaging delivery failure texts remain system-only localized in MVP.
 - Messaging delivery failure reasons shown to partner/client must be business-friendly and must not expose raw Telegram payloads.
 - Master-facing new-message notifications may include client phone when available.
 - Initial editable broadcast button keys are `broadcast.default_cta_book`, `broadcast.default_cta_my_appointments`, and `broadcast.default_cta_external_link`.
 - Broadcast message bodies are partner-authored manually or via partner-saved templates; the system does not provide generic marketing body defaults in MVP.
-- Broadcast button labels are language-specific partner overrides with normal system-default fallback behavior.
-- `broadcast.unsubscribe_confirmed`, delivery/statistics status labels, and broadcast service errors remain system-only localized in MVP.
+- Broadcast button labels are language-specific partner overrides with normal system-default fallback behavior: an empty campaign label renders the default key in each recipient's language, a typed label goes to everyone unchanged.
+- Delivery/statistics status labels and broadcast service errors remain system-only localized in MVP.
 - The initial MVP content-key registry is approved at the key/placeholder/editable-vs-system-only level.
 - Every runtime content key must have system defaults for `uk`, `ru`, and `en`; Ukrainian is the emergency fallback language.
 - Every editable key must define an allowed placeholder list and sample validation context.

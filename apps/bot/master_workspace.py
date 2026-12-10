@@ -42,6 +42,7 @@ from core.money import Money
 from core.timezones import get_zone, to_partner_time
 
 from .appointment_display import appointment_service_details, telegram_safe_appointment_text
+from .content import common_label
 from .services import render_content_template
 
 MASTER_WORKSPACE_CALLBACK_PREFIX = "mw"
@@ -1703,6 +1704,9 @@ def _render(
 
 
 def _label(key: str, language: str) -> str:
+    common = common_label(key, language)
+    if common is not None:
+        return common
     labels = {
         "requests": {"uk": "Заявки", "ru": "Заявки", "en": "Requests"},
         "today": {"uk": "Сьогодні", "ru": "Сегодня", "en": "Today"},
@@ -1710,9 +1714,6 @@ def _label(key: str, language: str) -> str:
         "upcoming": {"uk": "Найближчі", "ru": "Ближайшие", "en": "Upcoming"},
         "language": {"uk": "Мова", "ru": "Язык", "en": "Language"},
         "main": {"uk": "Головна", "ru": "Главная", "en": "Home"},
-        "back": {"uk": "Назад", "ru": "Назад", "en": "Back"},
-        "previous": {"uk": "←", "ru": "←", "en": "←"},
-        "next": {"uk": "→", "ru": "→", "en": "→"},
         "comment": {"uk": "Коментар", "ru": "Комментарий", "en": "Comment"},
         "reason": {"uk": "Причина", "ru": "Причина", "en": "Reason"},
         "service_total": {
@@ -1784,7 +1785,6 @@ def _label(key: str, language: str) -> str:
             "ru": "Предложить перенос",
             "en": "Propose reschedule",
         },
-        "cancel": {"uk": "Скасувати", "ru": "Отмена", "en": "Cancel"},
     }
     translations = labels[key]
     return translations.get(language, translations["uk"])

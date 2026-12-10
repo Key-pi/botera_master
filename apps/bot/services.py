@@ -33,6 +33,7 @@ from apps.clients.services import (
     upsert_telegram_identity,
 )
 from apps.partners.models import Partner
+from apps.schedule.selectors import schedule_settings_for_partner
 from core.security.crypto import decrypt_text, encrypt_text
 from core.security.fingerprints import token_fingerprint
 from core.security.masking import mask_sensitive_text, mask_token
@@ -179,12 +180,37 @@ def handle_start_command(
         language=profile.language,
         context={"partner_name": partner.name},
     ).body
+    missing_fields = _missing_required_profile_fields(partner=partner, profile=profile)
+    if missing_fields:
+        incomplete = render_content_template(
+            partner=partner,
+            key="start.profile_incomplete",
+            language=profile.language,
+            context={"missing_fields": missing_fields},
+        ).body
+        text = f"{text}\n\n{incomplete}"
     return StartCommandResult(
         text=text,
         telegram_identity=identity,
         client_profile_id=str(profile.id),
         client_language=profile.language,
     )
+
+
+REQUIRED_PHONE_FIELD_LABELS = {
+    "uk": "номер телефону",
+    "ru": "номер телефона",
+    "en": "phone number",
+}
+
+
+def _missing_required_profile_fields(*, partner: Partner, profile) -> str:
+    """Return a localized list of profile fields the partner requires for booking."""
+
+    settings = schedule_settings_for_partner(partner)
+    if settings is None or not settings.require_phone_for_booking or profile.phone.strip():
+        return ""
+    return REQUIRED_PHONE_FIELD_LABELS.get(profile.language, REQUIRED_PHONE_FIELD_LABELS["uk"])
 
 
 def resolve_client_profile_from_telegram_user(
@@ -585,6 +611,10 @@ def seed_system_templates() -> int:
                     },
                 )
                 synchronized_count += 1
+        # Keys removed from the code registry are code-owned defaults, not partner
+        # content; drop their copies so admin never shows retired texts. Partner
+        # overrides are left untouched.
+        SystemTemplate.objects.exclude(key__in=SYSTEM_TEMPLATE_DEFINITION_BY_KEY.keys()).delete()
     return synchronized_count
 
 

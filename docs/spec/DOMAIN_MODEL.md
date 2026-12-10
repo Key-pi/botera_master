@@ -232,7 +232,7 @@ Language rule:
 - Initial editable content groups are start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.
 - Common navigation buttons and system error/service texts are system-only localized in MVP.
 - Initial editable `start/welcome` and `booking` keys are confirmed as the first content-key group.
-- `booking.slot_taken` and "no available slots" remain system-only localized service texts in MVP.
+- `error.slot_taken` and `error.no_slots` are system-only localized service texts in MVP.
 - Ordinary client booking summary/final confirmation does not show penalties unless penalties have already been explicitly applied to that appointment.
 - Initial editable cancellation/reschedule keys are confirmed as the second content-key group.
 - `appointment.late_cancel_blocked` remains system-only localized in MVP.

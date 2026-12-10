@@ -687,12 +687,6 @@ Partner admin:
   master's Telegram failure alert. Failed proposal and other service
   notifications have no resend action in admin or Telegram.
 
-Content:
-- System-only navigation and button labels are code-owned uk/ru/en strings in
-  the bot adapters, not the `common.*` / `error.*` registry keys listed in the
-  2026-10-02 decision-log entries. Only two `error.*` keys exist in the
-  registry. Behavior matches the rule (system-only, localized); the storage
-  location differs from the decision.
 
 ## Approval Checklist Review
 

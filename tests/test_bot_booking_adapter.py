@@ -666,6 +666,7 @@ def test_required_phone_pauses_and_resumes_booking(
     )
 
     assert prompt.input_mode == BOOKING_INPUT_PHONE
+    assert prompt.reply.text.startswith("Fill in: ")
     assert "phone number" in prompt.reply.text
     assert Appointment.objects.filter(partner=context["partner"]).exists() is False
 

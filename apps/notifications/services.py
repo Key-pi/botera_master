@@ -17,7 +17,7 @@ from apps.appointments.models import Appointment, AppointmentProposal
 from apps.audit.services import record_audit_event
 from apps.bot.selectors import partner_delivery_allowed
 from apps.clients.services import mark_client_unreachable
-from apps.finance.models import Penalty
+from apps.finance.models import Penalty, PenaltyApplication
 from apps.notifications.models import (
     DEFAULT_CLIENT_REMINDER_OFFSETS_MINUTES,
     DEFAULT_MASTER_REMINDER_OFFSET_MINUTES,
@@ -69,6 +69,7 @@ CLIENT_TARGET_NOTIFICATION_TYPES = frozenset(
         ScheduledNotification.Type.CLIENT_PENALTY_CREATED,
         ScheduledNotification.Type.CLIENT_PENALTY_PAID,
         ScheduledNotification.Type.CLIENT_PENALTY_WAIVED,
+        ScheduledNotification.Type.CLIENT_PENALTY_APPLIED,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER,
         ScheduledNotification.Type.CLIENT_SCHEDULE_CONFLICT_RESCHEDULE_REQUEST,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_PROPOSAL,
@@ -728,6 +729,73 @@ def schedule_client_penalty_notification(
         type=notification_type,
         due_at=due_at,
         idempotency_key=f"penalty:{penalty.id}:client:{event}",
+        now=current_time,
+    )
+
+
+def schedule_master_penalty_notification(
+    *,
+    penalty: Penalty,
+    event: str,
+    now: datetime | None = None,
+) -> ScheduledNotification | None:
+    """Queue one master-facing penalty lifecycle notice for the primary contact."""
+
+    type_by_event = {
+        "created": ScheduledNotification.Type.MASTER_PENALTY_CREATED,
+        "paid": ScheduledNotification.Type.MASTER_PENALTY_PAID,
+        "waived": ScheduledNotification.Type.MASTER_PENALTY_WAIVED,
+    }
+    notification_type = type_by_event.get(event)
+    if notification_type is None:
+        raise ValidationError({"event": "Unsupported penalty notification event."})
+    expected_statuses = {
+        "created": {Penalty.Status.UNPAID, Penalty.Status.APPLIED_TO_APPOINTMENT},
+        "paid": {Penalty.Status.PAID},
+        "waived": {Penalty.Status.WAIVED},
+    }[event]
+    if penalty.status not in expected_statuses:
+        return None
+
+    current_time = now or timezone.now()
+    due_at = apply_quiet_hours(due_at=current_time, partner=penalty.partner)
+    return _upsert_scheduled_notification(
+        partner=penalty.partner,
+        appointment=None,
+        penalty=penalty,
+        client_profile=penalty.client_profile,
+        reminder_rule=None,
+        type=notification_type,
+        due_at=due_at,
+        idempotency_key=f"penalty:{penalty.id}:master:{event}",
+        now=current_time,
+    )
+
+
+def schedule_client_penalty_applied_notification(
+    *,
+    application: PenaltyApplication,
+    now: datetime | None = None,
+) -> ScheduledNotification | None:
+    """Queue the client notice that a penalty was added to an appointment total."""
+
+    penalty = application.penalty
+    if application.status != PenaltyApplication.Status.ACTIVE:
+        return None
+    if not penalty.client_profile.telegram_identity_id:
+        return None
+
+    current_time = now or timezone.now()
+    due_at = apply_quiet_hours(due_at=current_time, partner=penalty.partner)
+    return _upsert_scheduled_notification(
+        partner=penalty.partner,
+        appointment=application.appointment,
+        penalty=penalty,
+        client_profile=penalty.client_profile,
+        reminder_rule=None,
+        type=ScheduledNotification.Type.CLIENT_PENALTY_APPLIED,
+        due_at=due_at,
+        idempotency_key=f"penalty-application:{application.id}:client:applied",
         now=current_time,
     )
 
@@ -1581,16 +1649,33 @@ def _obsolete_status_for_notification(
         return None
 
     penalty = notification.penalty
-    if notification.type == ScheduledNotification.Type.CLIENT_PENALTY_CREATED:
+    if notification.type in {
+        ScheduledNotification.Type.CLIENT_PENALTY_CREATED,
+        ScheduledNotification.Type.MASTER_PENALTY_CREATED,
+    }:
         if penalty is None or penalty.status not in {
             Penalty.Status.UNPAID,
             Penalty.Status.APPLIED_TO_APPOINTMENT,
         }:
             return ScheduledNotification.Status.STALE
         return None
+    if notification.type == ScheduledNotification.Type.CLIENT_PENALTY_APPLIED:
+        if (
+            penalty is None
+            or notification.appointment_id is None
+            or not PenaltyApplication.objects.filter(
+                penalty=penalty,
+                appointment_id=notification.appointment_id,
+                status=PenaltyApplication.Status.ACTIVE,
+            ).exists()
+        ):
+            return ScheduledNotification.Status.STALE
+        return None
     penalty_status_by_type = {
         ScheduledNotification.Type.CLIENT_PENALTY_PAID: Penalty.Status.PAID,
         ScheduledNotification.Type.CLIENT_PENALTY_WAIVED: Penalty.Status.WAIVED,
+        ScheduledNotification.Type.MASTER_PENALTY_PAID: Penalty.Status.PAID,
+        ScheduledNotification.Type.MASTER_PENALTY_WAIVED: Penalty.Status.WAIVED,
     }
     expected_penalty_status = penalty_status_by_type.get(notification.type)
     if expected_penalty_status is not None:

@@ -738,6 +738,7 @@ Implemented types:
   `client_booking_request_declined`, `client_appointment_cancelled_by_master`,
   `client_appointment_completed`, `client_appointment_no_show`, `client_appointment_restored`,
   `client_appointment_corrected_to_cancelled_by_client`, `client_penalty_created`,
+  `client_penalty_applied`,
   `client_penalty_paid`, `client_penalty_waived`, `client_appointment_reminder`,
   `client_schedule_conflict_reschedule_request`, `client_appointment_proposal`,
   `client_appointment_proposal_accepted`, `client_appointment_proposal_declined`,
@@ -746,13 +747,17 @@ Implemented types:
   `master_appointment_reminder`, `master_client_cancelled_appointment`,
   `master_client_requested_reschedule`, `master_client_accepted_proposal`,
   `master_client_declined_proposal`, `master_appointment_proposal_expired`,
-  `master_morning_digest`, `stale_requested`, `failed_delivery_to_master`
+  `master_morning_digest`, `stale_requested`, `failed_delivery_to_master`,
+  `master_penalty_created`, `master_penalty_paid`, `master_penalty_waived`
 
 Rules:
 - booking-request lifecycle uses explicit durable types for the initial master request and the
   client confirmation/decline result; these are not inferred from reminder records.
-- penalty `created`, `paid`, and `waived` events use explicit durable client notification types;
-  obsolete queued events become stale when the current penalty status no longer matches.
+- penalty `created`, `paid`, and `waived` events use explicit durable client and master notification
+  types; obsolete queued events become stale when the current penalty status no longer matches.
+  `client_penalty_applied` references both the penalty and the appointment it was applied to and
+  becomes stale when that application is no longer active. Every penalty notice type requires
+  `penalty` (`notifications_penalty_notice_has_penalty`).
 - bulk schedule-conflict reschedule requests use an explicit client notification type. Its
   idempotency key includes the conflict fingerprint, so the same conflict facts produce at most
   one request and a changed/resolved conflict makes a queued request stale.
@@ -811,7 +816,9 @@ Key fields:
 - `status`: draft, scheduled, queued, sending, completed, cancelled, failed_partial
 - `text`
 - `photo`
-- `buttons`
+- `buttons`: list of `{type, label[, url]}` with type `book`, `my_appointments`, or
+  `external_link`; an empty `label` means "render `broadcast.default_cta_<type>` in each
+  recipient's language"
 - `filters`
 - `scheduled_at`
 - counters: queued/sent/failed/skipped

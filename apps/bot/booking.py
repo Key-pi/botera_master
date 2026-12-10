@@ -31,6 +31,7 @@ from apps.schedule.models import PartnerScheduleSettings
 from core.money import Money
 from core.timezones import to_partner_time
 
+from .content import common_label, system_text
 from .services import render_content_template
 
 BOOKING_CALLBACK_PREFIX = "bk"
@@ -447,7 +448,7 @@ def build_booking_slots_reply(
     if not slots_page.items:
         return _reply(
             partner=partner,
-            key="booking.no_slots",
+            key="error.no_slots",
             language=language,
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
@@ -675,7 +676,7 @@ def build_booking_required_phone_reply(
     validate_date_source_token(date_source=date_source, local_date=local_date)
     return _reply(
         partner=partner,
-        key="error.required_field_missing",
+        key="profile.missing_fields_prompt",
         language=language,
         context={"missing_fields": _label("phone_number", language)},
         reply_markup=InlineKeyboardMarkup(
@@ -704,7 +705,7 @@ def build_booking_slot_taken_reply(
     validate_date_source_token(date_source=date_source, local_date=local_date)
     return _reply(
         partner=partner,
-        key="booking.slot_taken",
+        key="error.slot_taken",
         language=language,
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[
@@ -940,7 +941,7 @@ def _pagination_rows(action: str, current_page: int, page, *extra_parts: object)
     if page.has_previous:
         row.append(
             InlineKeyboardButton(
-                text="<",
+                text=system_text("common.previous", "uk"),
                 callback_data=_callback(action, *extra_parts, current_page - 1),
             )
         )
@@ -953,7 +954,7 @@ def _pagination_rows(action: str, current_page: int, page, *extra_parts: object)
     if page.has_next:
         row.append(
             InlineKeyboardButton(
-                text=">",
+                text=system_text("common.next", "uk"),
                 callback_data=_callback(action, *extra_parts, current_page + 1),
             )
         )
@@ -1233,8 +1234,10 @@ def _coerce_service_ids(values: Iterable[UUID | str]) -> tuple[UUID, ...]:
 
 
 def _label(key: str, language: str) -> str:
+    common = common_label(key, language)
+    if common is not None:
+        return common
     labels = {
-        "back": {"uk": "Назад", "ru": "Назад", "en": "Back"},
         "choose_date": {"uk": "Обрати дату", "ru": "Выбрать дату", "en": "Choose date"},
         "choose_month": {
             "uk": "Обрати місяць",
@@ -1246,7 +1249,6 @@ def _label(key: str, language: str) -> str:
             "ru": "Изменить услуги",
             "en": "Change services",
         },
-        "clear": {"uk": "Очистити вибір", "ru": "Очистить выбор", "en": "Clear selection"},
         "add_comment": {
             "uk": "Додати коментар",
             "ru": "Добавить комментарий",
@@ -1256,12 +1258,6 @@ def _label(key: str, language: str) -> str:
             "uk": "Змінити коментар",
             "ru": "Изменить комментарий",
             "en": "Change comment",
-        },
-        "confirm": {"uk": "Підтвердити", "ru": "Подтвердить", "en": "Confirm"},
-        "contact_master": {
-            "uk": "Написати майстру",
-            "ru": "Написать мастеру",
-            "en": "Message master",
         },
         "main_menu": {
             "uk": "Головне меню",
@@ -1278,7 +1274,6 @@ def _label(key: str, language: str) -> str:
             "ru": "Отменить заявку",
             "en": "Cancel request",
         },
-        "done": {"uk": "Готово", "ru": "Готово", "en": "Done"},
         "remove": {"uk": "Прибрати", "ru": "Убрать", "en": "Remove"},
         "remove_comment": {
             "uk": "Прибрати коментар",

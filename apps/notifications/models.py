@@ -25,6 +25,16 @@ MAX_STALE_REQUESTED_INTERVAL_MINUTES = 72 * 60
 MIN_STALE_REQUESTED_REPEAT_MINUTES = 5
 DEFAULT_NOTIFICATION_MAX_ATTEMPTS = 3
 NOTIFICATION_RETAIN_DAYS = 90
+# Notification types that describe one penalty and therefore must reference it.
+PENALTY_NOTICE_TYPES = (
+    "client_penalty_created",
+    "client_penalty_paid",
+    "client_penalty_waived",
+    "client_penalty_applied",
+    "master_penalty_created",
+    "master_penalty_paid",
+    "master_penalty_waived",
+)
 
 
 class PartnerNotificationSettings(TimeStampedModel):
@@ -144,6 +154,10 @@ class ScheduledNotification(PartnerBoundModel, RetainUntilModel):
         CLIENT_PENALTY_CREATED = "client_penalty_created", _("Client penalty created")
         CLIENT_PENALTY_PAID = "client_penalty_paid", _("Client penalty paid")
         CLIENT_PENALTY_WAIVED = "client_penalty_waived", _("Client penalty waived")
+        CLIENT_PENALTY_APPLIED = "client_penalty_applied", _("Client penalty applied")
+        MASTER_PENALTY_CREATED = "master_penalty_created", _("Master penalty created")
+        MASTER_PENALTY_PAID = "master_penalty_paid", _("Master penalty paid")
+        MASTER_PENALTY_WAIVED = "master_penalty_waived", _("Master penalty waived")
         CLIENT_APPOINTMENT_REMINDER = (
             "client_appointment_reminder",
             _("Client appointment reminder"),
@@ -300,22 +314,8 @@ class ScheduledNotification(PartnerBoundModel, RetainUntilModel):
             ),
             models.CheckConstraint(
                 condition=(
-                    models.Q(
-                        type__in=(
-                            "client_penalty_created",
-                            "client_penalty_paid",
-                            "client_penalty_waived",
-                        ),
-                        penalty__isnull=False,
-                    )
-                    | ~models.Q(
-                        type__in=(
-                            "client_penalty_created",
-                            "client_penalty_paid",
-                            "client_penalty_waived",
-                        )
-                    )
-                    & models.Q(penalty__isnull=True)
+                    models.Q(type__in=PENALTY_NOTICE_TYPES, penalty__isnull=False)
+                    | ~models.Q(type__in=PENALTY_NOTICE_TYPES) & models.Q(penalty__isnull=True)
                 ),
                 name="notifications_penalty_notice_has_penalty",
             ),

@@ -330,6 +330,8 @@ def apply_penalties_to_appointment(
             )
 
         _recalculate_appointment_penalty_total(appointment=appointment)
+        for application in applications:
+            _on_commit_schedule_penalty_applied_notification(application_id=application.id)
     return tuple(applications)
 
 
@@ -763,7 +765,10 @@ def _on_commit_schedule_penalty_notification(*, penalty_id, event: str) -> None:
 
 
 def _schedule_penalty_notification_after_commit(*, penalty_id, event: str) -> None:
-    from apps.notifications.services import schedule_client_penalty_notification
+    from apps.notifications.services import (
+        schedule_client_penalty_notification,
+        schedule_master_penalty_notification,
+    )
 
     penalty = (
         Penalty.objects.select_related(
@@ -778,6 +783,31 @@ def _schedule_penalty_notification_after_commit(*, penalty_id, event: str) -> No
     if penalty is None:
         return
     schedule_client_penalty_notification(penalty=penalty, event=event)
+    schedule_master_penalty_notification(penalty=penalty, event=event)
+
+
+def _on_commit_schedule_penalty_applied_notification(*, application_id) -> None:
+    transaction.on_commit(
+        partial(_schedule_penalty_applied_notification_after_commit, application_id=application_id)
+    )
+
+
+def _schedule_penalty_applied_notification_after_commit(*, application_id) -> None:
+    from apps.notifications.services import schedule_client_penalty_applied_notification
+
+    application = (
+        PenaltyApplication.objects.select_related(
+            "partner",
+            "appointment",
+            "penalty",
+            "penalty__client_profile",
+        )
+        .filter(id=application_id)
+        .first()
+    )
+    if application is None:
+        return
+    schedule_client_penalty_applied_notification(application=application)
 
 
 def _recalculate_appointment_penalty_total(*, appointment: Appointment) -> None:

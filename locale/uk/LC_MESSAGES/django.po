@@ -5322,3 +5322,33 @@ msgstr "Цього партнера призупинила платформа. �
 
 msgid "This partner is suspended. Changes are disabled until the platform restores it."
 msgstr "Партнера призупинено. Зміни вимкнено, доки платформа його не відновить."
+
+msgid "Client penalty applied"
+msgstr "Клієнту: штраф додано до запису"
+
+msgid "Master penalty created"
+msgstr "Майстру: штраф створено"
+
+msgid "Master penalty paid"
+msgstr "Майстру: штраф оплачено"
+
+msgid "Master penalty waived"
+msgstr "Майстру: штраф списано"
+
+msgid "Leave empty to show the default label in each client's language (Bot > Content > Broadcast buttons)."
+msgstr "Залиште порожнім, щоб кожен клієнт бачив стандартний підпис своєю мовою (Бот > Тексти > Кнопки розсилок)."
+
+msgid "Leave empty to show the default label in each client's language."
+msgstr "Залиште порожнім, щоб кожен клієнт бачив стандартний підпис своєю мовою."
+
+msgid "Book"
+msgstr "Записатися"
+
+msgid "My appointments"
+msgstr "Мої записи"
+
+msgid "External link"
+msgstr "Зовнішнє посилання"
+
+msgid "%(type)s (default label)"
+msgstr "%(type)s (стандартний підпис)"

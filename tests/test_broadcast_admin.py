@@ -285,3 +285,42 @@ def test_broadcast_admin_is_tenant_scoped(broadcast_admin_context) -> None:
     assert foreign_response.status_code in {302, 404}
     assert BroadcastCampaign.objects.filter(id=own.id).exists()
     assert BroadcastCampaign.objects.filter(id=foreign.id).exists()
+
+
+@pytest.mark.django_db
+def test_broadcast_buttons_may_leave_labels_to_localized_defaults(
+    broadcast_admin_context,
+) -> None:
+    context = broadcast_admin_context
+    response = context["http_client"].post(
+        reverse("admin:broadcasts_broadcastcampaign_add"),
+        {
+            "partner": str(context["created"].partner.id),
+            "text": "Book this week",
+            "photo": "",
+            "audience": "all",
+            "service": "",
+            "long_absent_days": "",
+            "include_book_button": "on",
+            "book_button_label": "",
+            "include_my_appointments_button": "on",
+            "my_appointments_button_label": "",
+            "external_link_label": "",
+            "external_link_url": "https://example.com/promo",
+            "delivery_mode": "now",
+            "scheduled_at": "",
+            "_save": "Save",
+        },
+    )
+
+    assert response.status_code == 302
+    campaign = BroadcastCampaign.objects.get(partner=context["created"].partner)
+    assert campaign.buttons == [
+        {"type": "book", "label": ""},
+        {"type": "my_appointments", "label": ""},
+        {"type": "external_link", "label": "", "url": "https://example.com/promo"},
+    ]
+    detail_page = context["http_client"].get(
+        reverse("admin:broadcasts_broadcastcampaign_change", args=[campaign.id])
+    )
+    assert "Book (default label)" in detail_page.content.decode()

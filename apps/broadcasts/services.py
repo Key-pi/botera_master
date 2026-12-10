@@ -901,8 +901,7 @@ def _clean_broadcast_buttons(buttons: list[dict[str, Any]]) -> list[dict[str, An
         url = str(button.get("url", "")).strip()
         if button_type not in ALLOWED_BROADCAST_BUTTON_TYPES:
             raise ValidationError({"buttons": f"Unsupported button type: {button_type}."})
-        if not label:
-            raise ValidationError({"buttons": "Button label is required."})
+        # An empty label means "use the localized default for each recipient".
         if len(label) > 64:
             raise ValidationError({"buttons": "Button label must be 64 characters or shorter."})
         if button_type == "external_link" and not url:

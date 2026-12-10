@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -8,7 +10,7 @@ from aiogram import F, Router
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, ErrorEvent, Message
 from asgiref.sync import sync_to_async
 from django.core.exceptions import ValidationError
 
@@ -40,6 +42,7 @@ from apps.bot.booking import (
     validate_date_source_token,
 )
 from apps.bot.broadcasts import BROADCAST_CALLBACK_PREFIX, build_broadcast_action_reply
+from apps.bot.content import system_text
 from apps.bot.delivery import deliver_scheduled_notification
 from apps.bot.master import (
     MASTER_REQUEST_CALLBACK_PREFIX,
@@ -96,6 +99,7 @@ from apps.bot.messaging import (
     parse_master_message_id,
     queue_master_conversation_reply,
 )
+from apps.bot.models import DEFAULT_TEMPLATE_LANGUAGE
 from apps.bot.notification_failures import (
     FAILED_NOTIFICATION_CALLBACK_PREFIX,
     BotFailedDeliveryReply,
@@ -161,6 +165,7 @@ from apps.bot.services import (
     render_invalid_master_contact_link_message,
     resolve_client_profile_from_telegram_user,
 )
+from apps.clients.models import ClientProfile
 from apps.clients.services import update_client_profile_phone_from_telegram
 from apps.partners.models import Partner
 from core.timezones import to_partner_time
@@ -223,6 +228,8 @@ class FailedNotificationMessageFlowState(StatesGroup):
 
     waiting_for_text = State()
 
+
+logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class BookingCallbackResult:
@@ -1361,7 +1368,58 @@ def build_partner_router() -> Router:
         await callback.message.edit_text(reply.text, reply_markup=reply.reply_markup)
         await callback.answer()
 
+    @router.errors()
+    async def unexpected_error_handler(event: ErrorEvent, **data) -> bool:
+        """Tell the user something went wrong instead of failing silently.
+
+        Only the exception class is logged: the message may contain client text,
+        phones, or Telegram payload fragments.
+        """
+
+        logger.error(
+            "Partner bot handler failed: %s",
+            type(event.exception).__name__,
+        )
+        partner = data.get("partner")
+        await _answer_generic_error(update=event.update, partner=partner)
+        return True
+
     return router
+
+
+async def _answer_generic_error(*, update, partner) -> None:
+    message = update.message
+    callback = update.callback_query
+    user = (message.from_user if message else None) or (callback.from_user if callback else None)
+    language = await sync_to_async(_generic_error_language)(
+        partner=partner,
+        telegram_user_id=user.id if user else None,
+    )
+    text = system_text("error.generic", language)
+    with suppress(Exception):
+        if callback is not None:
+            await callback.answer()
+            if callback.message is not None:
+                await callback.message.answer(text)
+        elif message is not None:
+            await message.answer(text)
+
+
+def _generic_error_language(*, partner, telegram_user_id: int | None) -> str:
+    if partner is None:
+        return DEFAULT_TEMPLATE_LANGUAGE
+    if telegram_user_id is not None:
+        language = (
+            ClientProfile.objects.filter(
+                partner=partner,
+                telegram_identity__telegram_user_id=telegram_user_id,
+            )
+            .values_list("language", flat=True)
+            .first()
+        )
+        if language:
+            return language
+    return partner.default_language or DEFAULT_TEMPLATE_LANGUAGE
 
 
 def _booking_reply_from_callback_data(
