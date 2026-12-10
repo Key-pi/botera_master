@@ -481,11 +481,34 @@ def release_active_penalty_applications_for_appointment(
     return released_count
 
 
+def _lock_appointments_before_penalty(*, penalty_id, extra_appointment_ids=()) -> None:
+    """Lock the appointments a penalty change will touch before the penalty itself.
+
+    Applying and settling lock the appointment first and its penalties second, so
+    every penalty change takes the same order (appointments by id, then the penalty)
+    and two of them cannot deadlock on PostgreSQL.
+    """
+
+    applied_ids = PenaltyApplication.objects.filter(
+        penalty_id=penalty_id,
+        status=PenaltyApplication.Status.ACTIVE,
+    ).values_list("appointment_id", flat=True)
+    appointment_ids = {*applied_ids, *(item for item in extra_appointment_ids if item)}
+    if appointment_ids:
+        list(
+            Appointment.objects.select_for_update()
+            .filter(id__in=appointment_ids)
+            .order_by("id")
+            .values_list("id", flat=True)
+        )
+
+
 def mark_penalty_paid(*, actor: User, penalty: Penalty) -> Penalty:
     """Mark an unpaid penalty paid, or settle its active appointment application."""
 
     ensure_partner_access(actor, penalty.partner)
     with transaction.atomic():
+        _lock_appointments_before_penalty(penalty_id=penalty.id)
         penalty = Penalty.objects.select_for_update().get(id=penalty.id)
         if penalty.status == Penalty.Status.PAID:
             return penalty
@@ -519,12 +542,22 @@ def mark_penalty_paid(*, actor: User, penalty: Penalty) -> Penalty:
     return penalty
 
 
-def waive_penalty(*, actor: User, penalty: Penalty, note: str = "") -> Penalty:
-    """Forgive an unpaid/applied penalty and release active appointment applications."""
+def waive_penalty(
+    *,
+    actor: User,
+    penalty: Penalty,
+    note: str = "",
+    reason: str = "",
+) -> Penalty:
+    """Forgive an unpaid/applied penalty and release active appointment applications.
+
+    ``note`` replaces the penalty note; ``reason`` only goes to the audit record.
+    """
 
     ensure_partner_access(actor, penalty.partner)
     now = timezone.now()
     with transaction.atomic():
+        _lock_appointments_before_penalty(penalty_id=penalty.id)
         penalty = Penalty.objects.select_for_update().get(id=penalty.id)
         if penalty.status == Penalty.Status.PAID:
             raise ValidationError({"penalty": "Paid penalties cannot be waived."})
@@ -555,10 +588,44 @@ def waive_penalty(*, actor: User, penalty: Penalty, note: str = "") -> Penalty:
             actor=actor,
             event_type="penalty.waived",
             message="Penalty waived.",
-            reason=note,
+            reason=note or reason,
         )
         _on_commit_schedule_penalty_notification(penalty_id=penalty.id, event="waived")
     return penalty
+
+
+def waive_penalty_no_longer_matching_status(*, actor: User, penalty: Penalty) -> Penalty:
+    """Waive an incident penalty after its appointment's status was corrected away.
+
+    Every channel offers this from ``penalties_no_longer_matching_status``; the check
+    runs again here under the appointment lock, so a stale button cannot waive a
+    penalty the current status supports.
+    """
+
+    ensure_partner_access(actor, penalty.partner)
+    with transaction.atomic():
+        source_id = (
+            Penalty.objects.filter(id=penalty.id).values_list("source_appointment_id", flat=True)
+        ).first()
+        if source_id is None:
+            raise ValidationError({"penalty": "This penalty has no source appointment."})
+        _lock_appointments_before_penalty(
+            penalty_id=penalty.id,
+            extra_appointment_ids=(source_id,),
+        )
+        appointment = Appointment.objects.get(id=source_id)
+        locked = Penalty.objects.select_for_update().get(id=penalty.id)
+        if locked.status not in (Penalty.Status.UNPAID, Penalty.Status.APPLIED_TO_APPOINTMENT):
+            raise ValidationError({"penalty": "Only an unsettled penalty can be waived here."})
+        if appointment_penalty_status_allows(appointment=appointment, reason=locked.reason):
+            raise ValidationError(
+                {"penalty": "The appointment status still supports this penalty."}
+            )
+        return waive_penalty(
+            actor=actor,
+            penalty=locked,
+            reason="Waived after the appointment status was corrected.",
+        )
 
 
 def create_expense(

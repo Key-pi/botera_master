@@ -36,9 +36,11 @@ from apps.bot.master_parity import (
     build_apply_debts_confirmation_reply,
     build_correction_reason_prompt_reply,
     build_correction_targets_reply,
+    build_waive_outdated_penalty_confirmation_reply,
     correction_status_from_token,
     detail_parity_lines,
     detail_parity_rows,
+    waive_outdated_penalty_reply,
     withdraw_master_proposal_reply,
 )
 from apps.bot.master_reschedule import master_reschedule_start_callback
@@ -1427,6 +1429,19 @@ def master_workspace_reply_from_callback_data(
             return_period=period,
             return_page=_parse_page(parts[5]),
         )
+    if len(parts) == 5 and parts[1] in {"pwv", "pwvgo"}:
+        # These carry the penalty id.
+        kwargs = {
+            "partner": partner,
+            "actor": actor,
+            "penalty_id": _parse_uuid(parts[2]),
+            "return_period": parts[3],
+            "return_page": _parse_page(parts[4]),
+        }
+        _validate_period(kwargs["return_period"])
+        if parts[1] == "pwv":
+            return build_waive_outdated_penalty_confirmation_reply(**kwargs)
+        return waive_outdated_penalty_reply(**kwargs)
     if len(parts) == 5 and parts[1] in {"debt", "fix"}:
         kwargs = {
             "partner": partner,

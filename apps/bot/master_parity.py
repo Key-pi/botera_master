@@ -6,7 +6,8 @@ shared rules in ``apps.appointments.actions.appointment_actions``:
 - answer a client's reschedule request (accept or decline);
 - withdraw the master's pending proposal;
 - add the client's unpaid debts to an appointment;
-- correct a final status (with the required reason).
+- correct a final status (with the required reason);
+- waive a penalty the corrected status no longer supports.
 
 Direct changes for clients the bot cannot reach reuse the change draft in
 ``apps.bot.master_change``.
@@ -31,7 +32,11 @@ from apps.appointments.proposals import (
 )
 from apps.appointments.selectors import appointment_proposal_for_partner_by_id
 from apps.appointments.services import correct_final_appointment_status
-from apps.finance.services import apply_penalties_to_appointment
+from apps.finance.selectors import penalty_for_partner_by_id
+from apps.finance.services import (
+    apply_penalties_to_appointment,
+    waive_penalty_no_longer_matching_status,
+)
 from apps.partners.models import Partner
 from core.money import Money
 from core.timezones import to_partner_time
@@ -73,6 +78,14 @@ def detail_parity_lines(*, appointment: Appointment, actions, language: str) -> 
             appointment.partner.timezone,
         )
         lines.append(_label("proposal_waiting", language) % {"time": f"{local:%Y-%m-%d %H:%M}"})
+    for penalty in actions.outdated_penalties:
+        lines.append(
+            _label("penalty_outdated", language)
+            % {
+                "reason": _penalty_reason_label(penalty.reason, language),
+                "amount": _money(penalty.amount, penalty.currency),
+            }
+        )
     return lines
 
 
@@ -144,6 +157,18 @@ def detail_parity_rows(
                 InlineKeyboardButton(
                     text=_label("correct_status", language),
                     callback_data=callback("fix"),
+                )
+            ]
+        )
+    for penalty in actions.outdated_penalties:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=(
+                        f"{_label('waive_penalty', language)} · "
+                        f"{_penalty_reason_label(penalty.reason, language)}"
+                    ),
+                    callback_data=callback("pwv", penalty.id),
                 )
             ]
         )
@@ -490,6 +515,125 @@ def correct_status_reply(
     )
 
 
+def build_waive_outdated_penalty_confirmation_reply(
+    *,
+    partner: Partner,
+    actor: User,
+    penalty_id: UUID,
+    return_period: str,
+    return_page: int = 1,
+):
+    """Confirm waiving a penalty the corrected status no longer supports."""
+
+    from apps.bot.master_workspace import BotMasterWorkspaceReply, _view_callback
+
+    penalty, appointment, current = _outdated_penalty(
+        partner=partner,
+        actor=actor,
+        penalty_id=penalty_id,
+    )
+    if current is None:
+        return _details_with_notice(
+            partner=partner,
+            actor=actor,
+            appointment_id=appointment.id,
+            return_period=return_period,
+            return_page=return_page,
+            notice=_label("penalty_offer_gone", partner.default_language),
+        )
+    language = partner.default_language
+    return BotMasterWorkspaceReply(
+        text=_label("waive_penalty_confirm", language)
+        % {
+            "client": appointment.client_profile.display_name,
+            "reason": _penalty_reason_label(penalty.reason, language),
+            "amount": _money(penalty.amount, penalty.currency),
+        },
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text=_label("waive_penalty", language),
+                        callback_data=_parity_callback(
+                            "pwvgo",
+                            penalty.id,
+                            return_period,
+                            return_page,
+                        ),
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text=_label("back", language),
+                        callback_data=_view_callback(
+                            appointment_id=appointment.id,
+                            period=return_period,
+                            page=return_page,
+                        ),
+                    )
+                ],
+            ]
+        ),
+    )
+
+
+def waive_outdated_penalty_reply(
+    *,
+    partner: Partner,
+    actor: User,
+    penalty_id: UUID,
+    return_period: str,
+    return_page: int = 1,
+):
+    """Waive the penalty through the same service as admin, then show the details."""
+
+    penalty, appointment, current = _outdated_penalty(
+        partner=partner,
+        actor=actor,
+        penalty_id=penalty_id,
+    )
+    if current is None:
+        notice_key = "penalty_offer_gone"
+    else:
+        try:
+            waive_penalty_no_longer_matching_status(actor=actor, penalty=current)
+        except ValidationError:
+            notice_key = "penalty_offer_gone"
+        else:
+            notice_key = "penalty_waived"
+    return _details_with_notice(
+        partner=partner,
+        actor=actor,
+        appointment_id=appointment.id,
+        return_period=return_period,
+        return_page=return_page,
+        notice=_label(notice_key, partner.default_language),
+    )
+
+
+def _outdated_penalty(*, partner: Partner, actor: User, penalty_id: UUID):
+    """Return the penalty, its appointment, and the penalty if it still needs a decision."""
+
+    ensure_partner_access(actor, partner)
+    penalty = penalty_for_partner_by_id(partner=partner, penalty_id=penalty_id)
+    if penalty is None or penalty.source_appointment is None:
+        raise ValidationError({"penalty": "Penalty was not found."})
+    appointment = _appointment(
+        partner=partner,
+        actor=actor,
+        appointment_id=penalty.source_appointment_id,
+    )
+    current = next(
+        (
+            outdated
+            for outdated in appointment_actions(appointment).outdated_penalties
+            if outdated.id == penalty.id
+        ),
+        None,
+    )
+    return penalty, appointment, current
+
+
 def client_request_markup(*, proposal_id: UUID, language: str) -> InlineKeyboardMarkup:
     """Accept/decline buttons for the "client asked to reschedule" notification."""
 
@@ -587,6 +731,22 @@ def _parity_callback(action: str, target_id: UUID, *parts: object) -> str:
     return ":".join(["mw", action, target_id.hex, *(str(part) for part in parts)])
 
 
+def _penalty_reason_label(reason: str, language: str) -> str:
+    labels = {
+        "no_show": {"uk": "неявка", "ru": "неявка", "en": "no-show"},
+        "late_cancel": {
+            "uk": "пізнє скасування",
+            "ru": "поздняя отмена",
+            "en": "late cancellation",
+        },
+        "late_arrival": {"uk": "запізнення", "ru": "опоздание", "en": "late arrival"},
+    }
+    value = labels.get(reason)
+    if value is None:
+        return reason
+    return value.get(language, value["uk"])
+
+
 def _money(amount: int, currency: str) -> str:
     return f"{Money(amount=amount, currency=currency).to_major_decimal()} {currency}"
 
@@ -672,6 +832,30 @@ def _label(key: str, language: str) -> str:
             "uk": "Потрібна причина до 500 символів.",
             "ru": "Нужна причина до 500 символов.",
             "en": "A reason of up to 500 characters is required.",
+        },
+        "penalty_outdated": {
+            "uk": "Штраф «%(reason)s» на %(amount)s уже не відповідає виправленому статусу.",
+            "ru": "Штраф «%(reason)s» на %(amount)s уже не соответствует исправленному статусу.",
+            "en": "The %(reason)s penalty of %(amount)s no longer matches the corrected status.",
+        },
+        "waive_penalty": {"uk": "Списати штраф", "ru": "Списать штраф", "en": "Waive penalty"},
+        "waive_penalty_confirm": {
+            "uk": "Списати штраф «%(reason)s» на %(amount)s для %(client)s? Клієнт отримає "
+            "повідомлення, повернути штраф не можна.",
+            "ru": "Списать штраф «%(reason)s» на %(amount)s для %(client)s? Клиент получит "
+            "уведомление, вернуть штраф нельзя.",
+            "en": "Waive the %(reason)s penalty of %(amount)s for %(client)s? The client is "
+            "notified, and the penalty cannot be restored.",
+        },
+        "penalty_waived": {
+            "uk": "Штраф списано.",
+            "ru": "Штраф списан.",
+            "en": "The penalty is waived.",
+        },
+        "penalty_offer_gone": {
+            "uk": "Цей штраф уже не потребує рішення. Ось запис зараз.",
+            "ru": "Этот штраф уже не требует решения. Вот запись сейчас.",
+            "en": "This penalty no longer needs a decision. Here is the booking now.",
         },
         "request_outdated": {
             "uk": "Цей запит на перенесення вже не чекає відповіді: клієнт його змінив або "

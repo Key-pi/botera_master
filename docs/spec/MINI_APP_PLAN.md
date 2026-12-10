@@ -1,6 +1,7 @@
 # Telegram Mini App Plan
 
-Status: approved direction, 2026-12-10. Nothing here is built yet. The user chose the stack on
+Status: approved direction, 2026-12-10. Phase 2 (API foundation) was built on 2026-12-11;
+the screens and the remaining endpoints are not built yet. The user chose the stack on
 2026-12-10 (React + TypeScript + Vite with Capacitor later, Django Ninja, signed session tokens,
 a `frontend/` folder in this repository; see `DECISION_LOG.md`). Choices still open are listed in
 `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance.
@@ -259,15 +260,48 @@ the user's review.
 
 1. Decisions. Stack chosen on 2026-12-10; the remaining open questions are answered before the
    phase that needs them.
-2. API foundation. `apps/app_api`, initData validation, session token, actor resolution, error
-   mapping, OpenAPI schema; tests for forged, stale, and foreign-bot initData, role checks, and
-   cross-tenant ids.
+2. API foundation. Done on 2026-12-11, see Built So Far.
 3. Client API and screens. Booking and My appointments end to end in the Mini App; channel
    parity tests that run the same scenario through the bot handler and the API.
 4. Master API and screens. Calendar, appointment card actions, schedule, conflicts.
 5. Entry and release. `web_app` buttons in bot messages behind `MINI_APP_ENABLED`, Caddy and
    Docker build, runbook section, pilot with one partner.
 6. Store apps. Capacitor shell, native login, push notifications, store listings.
+
+## Built So Far
+
+Phase 2, 2026-12-11 (`apps/app_api`, `tests/test_app_api.py`):
+
+- `POST /api/app/v1/auth/telegram` with `{bot_id, init_data}`. The bot id is the partner bot's
+  Telegram id; the backend checks `initData` with that bot's token (HMAC as Telegram
+  documents), refuses data older than 10 minutes, and returns `{token, expires_in, roles,
+  language, partner, client}`. A linked master gets the `master` role and no client profile; anyone
+  else becomes or stays a client of the partner, as with `/start` in the bot.
+- `GET /api/app/v1/me` with `Authorization: Bearer <token>` returns the same profile part.
+- The token is signed and lives 12 hours. Every request loads the partner and its bot again; a
+  partner or bot that is not active ends the session with `403 partner_unavailable`. The token
+  also carries a tag of the stored bot token fingerprint, so a replaced bot token, even a new
+  token for the same Telegram bot after a leak, ends every older session with `401`.
+- Mini App login creates the client profile like `/start`, but clears the profile's
+  "bot cannot reach" marker only when Telegram says the bot may write to the user
+  (`allows_write_to_pm`): a Mini App can be opened without a chat with the bot.
+- Interactive docs at `/api/app/v1/docs` and the schema at `/api/app/v1/openapi.json` exist
+  only with `DEBUG`; `python manage.py export_app_api_schema` prints the schema anywhere.
+- Rate limiting of the login endpoint is still to do before the release phase.
+
+### Error codes
+
+| HTTP | `code` | Meaning |
+| --- | --- | --- |
+| 400 | `invalid_request` | The body does not match the schema |
+| 400 | `validation_error` | A service refused the change; `fields` names the fields |
+| 401 | `init_data_invalid` | initData is forged, old, or signed by another bot |
+| 401 | `not_authenticated` | No token, a bad or expired one, or the bot changed |
+| 403 | `partner_unavailable` | The partner or its bot is not active now |
+| 403 | `not_a_client` / `not_a_master` | The signed-in user has no such role at this partner |
+| 403 | `no_role` | Neither role (should not happen after login) |
+| 403 | `forbidden` | Access refused by a service |
+| 404 | `not_found` | Missing, or belongs to another partner |
 
 ## Documents To Update While Building
 

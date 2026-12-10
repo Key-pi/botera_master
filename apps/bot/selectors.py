@@ -40,6 +40,14 @@ def active_polling_bot_instances() -> QuerySet[BotInstance]:
     )
 
 
+def bot_instances_for_telegram_bot_id(telegram_bot_id: int) -> QuerySet[BotInstance]:
+    """Return bot records for one Telegram bot id (normally one; the caller verifies)."""
+
+    return BotInstance.objects.select_related("partner").filter(
+        telegram_bot_id=telegram_bot_id,
+    ).exclude(encrypted_token="")
+
+
 def bot_instance_for_partner(partner: Partner) -> BotInstance | None:
     """Return the technical bot state for one partner without creating it."""
 

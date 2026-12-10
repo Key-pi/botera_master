@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "apps.finance.apps.FinanceConfig",
     "apps.audit.apps.AuditConfig",
     "apps.integrations.apps.IntegrationsConfig",
+    "apps.app_api.apps.AppApiConfig",
 ]
 
 MIDDLEWARE = [

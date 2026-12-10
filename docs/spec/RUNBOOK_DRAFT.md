@@ -192,6 +192,7 @@ All commands run inside a container, for example
 | `seed_pilot_demo` | Idempotent local demo partner and users; run by `init` only outside production when `DEMO_SEED` is not `false` |
 | `cleanup_retained_records` | Delete expired rows from the cleanup allowlist |
 | `record_worker_heartbeat <component> [--queue <q>] [--worker <w>]` | Write one heartbeat by hand |
+| `export_app_api_schema` | Print the Mini App API OpenAPI schema as JSON, for generating the frontend client |
 | `compilemessages` | Compile `locale/*/LC_MESSAGES/django.po` into `.mo`; needs GNU gettext. Run by the image build and by local `init`. The test session compiles stale catalogs itself (`tests/po_compile.py`) |
 
 Dry-run skip reasons: `partner_not_runtime_eligible` (setup incomplete or partner not active),
@@ -225,7 +226,7 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/partner/setup/` | Setup guide shared with readiness checks |
 | `/partner/calendar/` | Day/week/month calendar, range selection on the day/week time strip (prefills quick create through `?create=1&date=&start=&end=&type=`), quick create, copy day/week, appointment panel (including **Edit private note**) |
 | `/partner/calendar/conflicts/` | Active and kept schedule conflicts with bulk keep/reopen/reschedule-request actions |
-| `/partner/finance/` | Day/week/month revenue, expected revenue, expenses |
+| `/partner/finance/` | Day/week/month revenue, expected revenue, expenses; paid penalties count on the date they were marked paid |
 | `/partner/bot/` | Bot workspace: Instance, Settings, Content, Notifications, Booking, Penalties tabs; each tab lists its recent changes, and a "Settings need attention" block appears when stored values fail current validation |
 | `/admin/notifications/schedulednotification/<id>/resend/` | POST only: queue one partner-visible failed notification again (used by the dashboard button; the changelist also has a bulk **Resend selected failed notifications** action) |
 | `/admin/schedule/availabilitywindow/<id>/change/` and `.../delete/` | Owners edit or delete a future availability window; appointments left outside availability are listed and need confirmation |
@@ -235,6 +236,7 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/admin/appointments/appointment/<id>/penalties/` | Apply the client's unpaid debts to the appointment |
 | `/admin/appointments/appointment/<id>/penalties/no-show/` and `.../late-arrival/` | Create the no-show or late-arrival penalty for the appointment |
 | `/admin/appointments/appointment/<id>/private-note/` | Edit the master's private note (never shown to the client) |
+| `/admin/appointments/appointment/<id>/penalties/<penalty_id>/waive-outdated/` | POST only: waive a penalty the corrected status no longer supports (offered on the card) |
 | `/admin/appointments/appointment/<id>/cancel-proposal/` | POST only: withdraw the master's pending proposal |
 | `/admin/appointments/appointment/<id>/penalties/settle/` | POST only: mark every penalty applied to the appointment as paid |
 | `/admin/appointments/appointment/<id>/penalties/late-cancel/` | Optional late-cancellation penalty for an appointment cancelled after the deadline |
@@ -244,6 +246,9 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/admin/clients/clientprofile/<id>/penalties/<penalty_id>/action/` | Mark one client penalty paid or waive it |
 | `/admin/messaging/conversationmessage/client/<client_id>/reply/` | Reply to a client from admin |
 | `/i18n/` | Django's language switch for the admin interface |
+| `/api/app/v1/auth/telegram` | Mini App login: POST `{bot_id, init_data}`, returns a 12-hour bearer token (`MINI_APP_PLAN.md`) |
+| `/api/app/v1/me` | Mini App: who is signed in (roles, partner, client profile) |
+| `/api/app/v1/docs`, `/api/app/v1/openapi.json` | Interactive API docs and schema; only with `DEBUG` |
 | `/health/` | Process liveness probe used by Compose; not a business health check |
 
 ## PostgreSQL Backup And Restore Safety

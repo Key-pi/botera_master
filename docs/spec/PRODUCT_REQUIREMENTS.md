@@ -183,7 +183,7 @@ Superuser can:
 - Appointment list MVP filters should stay limited to practical operational filters: date/period, status, client search, service/category, penalty presence/unpaid penalty, and requested/near-fit markers.
 - MVP income report should be simple day/week/month reporting with service revenue, penalties as a separate combined line, and total.
 - MVP reporting should also show expected revenue from future `confirmed` appointments separately from actual revenue.
-- Actual revenue is calculated from `completed` appointments using the current appointment state; paid/settled penalties applied to those appointments are included.
+- Actual revenue is calculated from `completed` appointments using the current appointment state. Since 2026-12-11 penalty money counts as actual revenue on the partner-local date it was marked paid, whether it was paid through an appointment or directly, and even if that appointment is cancelled later: the money was received.
 - Expected revenue is calculated from future `confirmed` appointments and includes only penalties already applied to those appointments, not all unpaid client penalties.
 - If a `completed` appointment is corrected and its amount changes, reports recalculate from the appointment's current corrected state.
 - Reports must use the partner's timezone for day/week/month boundaries.
@@ -796,6 +796,10 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - Penalty payment/waiver is managed from the client penalty/debt context, while appointments show applied penalties that affected their total.
 - Implemented (2026-12-10): the admin appointment card can also mark all penalties applied to that appointment as paid in one step, like the master's Telegram card; it can withdraw the master's pending proposal and link to messaging the client.
 - Master can manually waive/remove a penalty.
+- Since 2026-12-11: when a status correction leaves an unsettled incident penalty that the new
+  status no longer supports (for example, no-show corrected to completed), the admin card and the
+  Telegram appointment details offer to waive it. Nothing is waived automatically; the offer
+  disappears once the penalty is waived or paid, or the status supports it again.
 - Client does not need penalty-specific messaging in MVP; the general "contact master" action is enough.
 - Client-facing price display should be detailed: service price, penalties, and final total.
 - Penalties appear as one separate combined line in income/revenue reports.

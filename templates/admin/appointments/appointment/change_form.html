@@ -71,6 +71,17 @@
         </div>
       {% endtimezone %}
     {% endif %}
+    {% for penalty in outdated_penalties %}
+      <div class="appointment-card-notice">
+        <p>
+          {% blocktranslate with reason=penalty.reason_label amount=penalty.amount_label %}The {{ reason }} penalty of {{ amount }} no longer matches the corrected appointment status. Waive it?{% endblocktranslate %}
+        </p>
+        <form method="post" action="{{ penalty.waive_url }}">
+          {% csrf_token %}
+          <button type="submit" class="button">{% translate "Waive penalty" %}</button>
+        </form>
+      </div>
+    {% endfor %}
     {% if settle_penalties_action_url %}
       <div class="appointment-card-notice">
         <p>

@@ -388,6 +388,16 @@ This document records approved architecture-preparation decisions and deferred t
 - Adding new keys later is allowed when the key has system defaults, placeholder allowlist, sample validation context, and editable/system-only classification.
 - Exact default localized copy wording is a seed/copywriting task and does not reopen the registry decision.
 
+### AD-016 App API For The Mini App
+
+Added 2026-12-11. The Mini App and later the store apps talk to `apps/app_api`, a Django Ninja
+API under `/api/app/v1/` in the existing `web` process. It owns no models and no rules: it
+authenticates, resolves the actor (client profile or master contact user), calls the owner
+services and selectors, and maps errors to `{code, message, fields}`. Login validates Telegram
+`initData` with the partner bot's token; the session is a signed, stateless token (12 hours)
+that names the partner, the bot's Telegram id, and the user, and is checked against the current
+partner and bot on every request. Details and error codes: `MINI_APP_PLAN.md`.
+
 ## Channel Parity: Bot, Admin, Mini App
 
 Added 2026-12-10. BoteraMaster has three channels: the partner's Telegram bot (client
@@ -431,7 +441,7 @@ Rules for every channel, the Mini App included:
 
 | Operation | Service or selector | Bot | Admin | Mini App |
 | --- | --- | --- | --- | --- |
-| Identify the client | `clients.services.upsert_telegram_identity`, `resolve_client_profile_for_telegram_identity` (the bot calls both through `bot.services.resolve_client_profile_from_telegram_user`) | yes | — | planned |
+| Identify the client | `clients.services.upsert_telegram_identity`, `resolve_client_profile_for_telegram_identity` (the bot calls both through `bot.services.resolve_client_profile_from_telegram_user`) | yes | — | yes (login, `apps.app_api.auth`) |
 | Browse categories and services | `client_booking.booking_category_page`, `booking_services_page` | yes | — | planned |
 | Booking summary (price, duration) | `client_booking.build_booking_summary` | yes | — | planned |
 | Months, dates, and free slots | `client_booking.available_booking_months`, `available_booking_dates`, `available_booking_slots` | yes | — | planned |
@@ -468,6 +478,7 @@ Rules for every channel, the Mini App included:
 | Apply debts to an appointment | `finance.services.apply_penalties_to_appointment`; choices from `finance.selectors.debts_applicable_to_appointment` | all at once (refused if the list changed after the confirmation) | yes | planned |
 | Mark applied penalties paid | `finance.services.settle_active_penalty_applications_for_appointment` | yes | yes | planned |
 | Mark a penalty paid or waive it | `finance.services.mark_penalty_paid`, `waive_penalty` | — | yes | planned |
+| Waive a penalty the corrected status no longer supports | `finance.services.waive_penalty_no_longer_matching_status`; offers from `finance.selectors.penalties_no_longer_matching_status` (`appointment_actions.outdated_penalties`) | yes (button carries the penalty id) | yes | planned |
 | Clients: create without Telegram, edit, merge | `clients.services.create_manual_client_profile`, `update_client_profile`, `merge_manual_client_into_telegram_client` | — | yes | planned |
 | Reply to a client | `messaging.services.create_master_reply_to_client` | yes | yes | planned |
 | Resend a failed notification | `notifications.services.resend_failed_notification` | yes | yes | planned |

@@ -13,12 +13,6 @@ No blocking open questions remain. All approved MVP milestones are implemented.
 
 The questions raised by the 2026-11-14 audit were answered on 2026-12-10 (see below).
 
-Raised by the 2026-12-11 audit (product behavior, not defects):
-- A no-show or late-cancellation penalty stays an unpaid debt after the master corrects the
-  status away from no-show or the cancellation. Should a correction offer to waive it?
-- Penalties marked paid through an appointment before the visit stop counting as actual revenue
-  if the appointment is cancelled later. Is that the intended finance report?
-
 Open questions for the Telegram Mini App (`docs/spec/MINI_APP_PLAN.md`), each with the phase that
 needs the answer:
 
@@ -55,6 +49,10 @@ Still open:
 
 - 2026-12-10: Client-visible appointment change proposals exist both in admin and in the master
   Telegram workspace.
+- 2026-12-11: After a status correction, a penalty the new status no longer supports is offered
+  for waiving in admin and in the Telegram workspace (user decision).
+- 2026-12-11: Paid penalties count as actual revenue on the date they were marked paid, also when
+  the appointment is cancelled later (decided by Claude at the user's request).
 - 2026-12-10: Clients the bot cannot reach get direct, audited appointment changes in admin; the
   reason is optional. The Telegram workspace offers the same change without a time change.
 - 2026-12-10: Manual clients are linked by merging them into the phone-matched Telegram profile

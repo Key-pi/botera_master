@@ -10,7 +10,8 @@ Requirements that are not met yet are listed in
 `docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps After Pilot Acceptance.
 
 Runtime: Python 3.12 in Docker (`pyproject.toml` allows 3.10+), Django 5,
-aiogram 3, Celery + Redis, PostgreSQL 16. The interface languages are Ukrainian
+aiogram 3, Celery + Redis, PostgreSQL 16, and Django Ninja for the Mini App API
+(`apps/app_api`, `docs/spec/MINI_APP_PLAN.md`). The interface languages are Ukrainian
 (default), Russian, and English.
 
 ## Local checks

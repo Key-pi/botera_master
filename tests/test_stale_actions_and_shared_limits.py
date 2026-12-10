@@ -739,3 +739,109 @@ def test_proposal_screens_show_the_total_with_current_debts(ctx):
     )
 
     assert context["total"] == "350.00 UAH"
+
+
+def _no_show_with_penalty(context):
+    update_penalty_settings(
+        actor=context["owner"],
+        partner=context["partner"],
+        penalties_enabled=True,
+        no_show_penalty_amount=5_000,
+    )
+    appointment = _appointment(context, start_in=timedelta(hours=-3))
+    transition_appointment_status(
+        actor=context["owner"],
+        appointment=appointment,
+        new_status=Appointment.Status.NO_SHOW,
+    )
+    appointment.refresh_from_db()
+    penalty = create_no_show_penalty_for_appointment(
+        actor=context["owner"],
+        appointment=appointment,
+    )
+    return appointment, penalty
+
+
+@pytest.mark.django_db
+def test_corrected_no_show_offers_to_waive_its_penalty_in_the_bot(ctx):
+    appointment, penalty = _no_show_with_penalty(ctx)
+    assert appointment_actions(appointment).outdated_penalties == ()
+
+    correct_final_appointment_status(
+        actor=ctx["owner"],
+        appointment=appointment,
+        new_status=Appointment.Status.COMPLETED,
+        reason="The client came after all",
+    )
+    appointment.refresh_from_db()
+    assert [p.id for p in appointment_actions(appointment).outdated_penalties] == [penalty.id]
+
+    detail = _detail(ctx, appointment)
+    assert "уже не відповідає виправленому статусу" in detail.text
+    offer = f"mw:pwv:{penalty.id.hex}:u:1"
+    assert offer in _callbacks(detail)
+    confirm = _press(ctx, offer)
+    assert "Списати штраф" in confirm.text
+    done = _press(ctx, f"mw:pwvgo:{penalty.id.hex}:u:1")
+
+    penalty.refresh_from_db()
+    assert penalty.status == Penalty.Status.WAIVED
+    assert "Штраф списано" in done.text
+    assert offer not in _callbacks(done)
+    assert appointment_actions(appointment).outdated_penalties == ()
+
+
+@pytest.mark.django_db
+def test_waive_offer_is_refused_once_the_status_supports_the_penalty_again(ctx):
+    from apps.finance.services import waive_penalty_no_longer_matching_status
+
+    appointment, penalty = _no_show_with_penalty(ctx)
+    correct_final_appointment_status(
+        actor=ctx["owner"],
+        appointment=appointment,
+        new_status=Appointment.Status.COMPLETED,
+        reason="Mistake",
+    )
+    stale_button = f"mw:pwvgo:{penalty.id.hex}:u:1"
+    correct_final_appointment_status(
+        actor=ctx["owner"],
+        appointment=appointment,
+        new_status=Appointment.Status.NO_SHOW,
+        reason="It was a no-show after all",
+    )
+
+    reply = _press(ctx, stale_button)
+    with pytest.raises(ValidationError):
+        waive_penalty_no_longer_matching_status(actor=ctx["owner"], penalty=penalty)
+
+    penalty.refresh_from_db()
+    assert penalty.status == Penalty.Status.UNPAID
+    assert "уже не потребує рішення" in reply.text
+
+
+@pytest.mark.django_db
+def test_corrected_no_show_offers_to_waive_its_penalty_in_admin(ctx, client):
+    from django.urls import reverse
+
+    appointment, penalty = _no_show_with_penalty(ctx)
+    correct_final_appointment_status(
+        actor=ctx["owner"],
+        appointment=appointment,
+        new_status=Appointment.Status.COMPLETED,
+        reason="The client came after all",
+    )
+    client.force_login(ctx["owner"])
+    change_url = reverse("admin:appointments_appointment_change", args=[appointment.id])
+    waive_url = reverse(
+        "admin:appointments_appointment_waive_outdated_penalty",
+        args=[appointment.id, penalty.id],
+    )
+
+    card = client.get(change_url).content.decode()
+    assert waive_url in card
+    assert card.index(waive_url) < card.index('id="appointment_form"')
+    assert client.post(waive_url).status_code == 302
+
+    penalty.refresh_from_db()
+    assert penalty.status == Penalty.Status.WAIVED
+    assert waive_url not in client.get(change_url).content.decode()

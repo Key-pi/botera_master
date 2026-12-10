@@ -30,6 +30,7 @@ from apps.finance.models import PartnerPenaltySettings, Penalty, PenaltyApplicat
 from apps.finance.selectors import (
     active_penalty_applications_for_appointment,
     debts_applicable_to_appointment,
+    penalties_no_longer_matching_status,
     penalty_offer_for_appointment,
 )
 
@@ -54,6 +55,7 @@ class AppointmentActions:
     pending_client_request: AppointmentProposal | None = None
     applicable_debts: tuple[Penalty, ...] = ()
     correction_targets: tuple[str, ...] = ()
+    outdated_penalties: tuple[Penalty, ...] = ()
 
     @property
     def can_answer_client_request(self) -> bool:
@@ -70,6 +72,10 @@ class AppointmentActions:
     @property
     def can_correct_status(self) -> bool:
         return bool(self.correction_targets)
+
+    @property
+    def can_waive_outdated_penalties(self) -> bool:
+        return bool(self.outdated_penalties)
 
     @property
     def can_cancel_pending_proposal(self) -> bool:
@@ -137,6 +143,9 @@ def appointment_actions(
             available_appointment_status_targets(appointment=appointment, now=current_time)
             if appointment.status in FINAL_APPOINTMENT_STATUSES
             else ()
+        ),
+        outdated_penalties=tuple(
+            penalties_no_longer_matching_status(appointment=appointment, now=current_time)
         ),
     )
 

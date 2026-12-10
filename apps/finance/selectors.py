@@ -67,6 +67,16 @@ def penalties_for_client(client_profile: ClientProfile) -> QuerySet[Penalty]:
     )
 
 
+def penalty_for_partner_by_id(*, partner: Partner, penalty_id) -> Penalty | None:
+    """Return one partner-scoped penalty with its source appointment."""
+
+    return (
+        Penalty.objects.filter(partner=partner, client_profile__partner=partner, id=penalty_id)
+        .select_related("partner", "client_profile", "source_appointment")
+        .first()
+    )
+
+
 def active_unpaid_penalties_for_client(client_profile: ClientProfile) -> QuerySet[Penalty]:
     """Return penalties visible as active unpaid debt for a client."""
 
@@ -287,7 +297,12 @@ def finance_report_for_partner(
     currency: str = DEFAULT_CURRENCY,
     now: datetime | None = None,
 ) -> FinanceReport:
-    """Build actual/expected revenue and expense totals using partner local dates."""
+    """Build actual/expected revenue and expense totals using partner local dates.
+
+    Actual revenue: services of completed appointments by their start date, plus
+    penalties by the date they were marked paid. Expected revenue: services and
+    applied, still unpaid penalties of future confirmed appointments.
+    """
 
     if start_date > end_date:
         raise ValueError("start_date must be before or equal to end_date.")
@@ -302,16 +317,18 @@ def finance_report_for_partner(
         currency=currency,
     )
     actual_service_revenue = _sum(completed_appointments, "service_total_amount")
+    # Penalty money counts when it is marked paid, on that local date: through an
+    # appointment or directly from the client card, and even if the appointment is
+    # cancelled later. The money was received either way (decision 2026-12-11).
     actual_penalty_revenue = _sum(
-        PenaltyApplication.objects.filter(
+        Penalty.objects.filter(
             partner=partner,
-            appointment__status=Appointment.Status.COMPLETED,
-            appointment__start_at__gte=start_at,
-            appointment__start_at__lt=end_at,
-            status=PenaltyApplication.Status.SETTLED,
+            status=Penalty.Status.PAID,
+            paid_at__gte=start_at,
+            paid_at__lt=end_at,
             currency=currency,
         ),
-        "amount_snapshot",
+        "amount",
     )
 
     expected_appointments = Appointment.objects.filter(
@@ -380,3 +397,30 @@ def _shift_month_start(*, start_date: date, months: int) -> date:
     month_index = start_date.year * 12 + start_date.month - 1 + months
     year, zero_based_month = divmod(month_index, 12)
     return date(year, zero_based_month + 1, 1)
+
+
+def penalties_no_longer_matching_status(
+    *,
+    appointment: Appointment,
+    now: datetime | None = None,
+) -> list[Penalty]:
+    """Unsettled incident penalties of this appointment that its status no longer supports.
+
+    After a status correction (for example, no-show corrected to completed) the
+    penalty created for the old status stays a debt; every channel offers the master
+    to waive it. Paid and waived penalties are left alone.
+    """
+
+    candidates = Penalty.objects.filter(
+        source_appointment=appointment,
+        status__in=(Penalty.Status.UNPAID, Penalty.Status.APPLIED_TO_APPOINTMENT),
+    ).order_by("created_at", "id")
+    return [
+        penalty
+        for penalty in candidates
+        if not appointment_penalty_status_allows(
+            appointment=appointment,
+            reason=penalty.reason,
+            now=now,
+        )
+    ]
