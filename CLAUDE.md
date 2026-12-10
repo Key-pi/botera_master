@@ -29,6 +29,7 @@
 | Что ещё не сделано | `docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps After Pilot Acceptance |
 | Решения, которых ждём от пользователя | `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance |
 | Принятые решения | `docs/discovery/DECISION_LOG.md` |
+| План мини-аппа (ещё не построен) | `docs/spec/MINI_APP_PLAN.md` |
 | Тексты бота (uk/ru/en) | `apps/bot/content.py` (реестр, 161 ключ) |
 | Какой сервис вызывать из канала (бот, админка, мини-апп) | `docs/spec/ARCHITECTURE_DECISIONS.md` > Channel Parity |
 | Права владельца партнёра в админке | `apps/accounts/permissions.py` |

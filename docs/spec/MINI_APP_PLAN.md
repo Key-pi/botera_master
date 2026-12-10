@@ -1,0 +1,281 @@
+# Telegram Mini App Plan
+
+Status: approved direction, 2026-12-10. Nothing here is built yet. The user chose the stack on
+2026-12-10 (React + TypeScript + Vite with Capacitor later, Django Ninja, signed session tokens,
+a `frontend/` folder in this repository; see `DECISION_LOG.md`). Choices still open are listed in
+`docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance.
+
+## Goal
+
+A Telegram Mini App is the third partner channel next to the bot and the admin
+(`ARCHITECTURE_DECISIONS.md` > Channel Parity). It serves both clients and masters inside the
+partner's own bot. The same frontend must later ship as iOS and Android apps in the App Store and
+Google Play, so neither the API nor the frontend may depend on Telegram beyond one replaceable
+layer.
+
+First version (user decision, 2026-12-10):
+
+| Audience | Screens |
+| --- | --- |
+| Client | Booking (categories, services, summary, date, slot, required profile fields, confirm); My appointments (future and history, cancel, reschedule, answer a master's proposal) |
+| Master | Calendar (day/week/month, appointment card with the actions `appointment_actions` allows); Schedule (availability windows, blocked time, templates, copy day/week, conflicts) |
+
+Entry point (user decision): `web_app` buttons in messages that the partner's bot sends.
+
+Out of the first version: settings, catalog, clients, broadcasts, finance, bot content, and
+master messaging. These stay in admin and the bot.
+
+## Fixed Constraints
+
+These come from the existing system and are not up for choice:
+
+- One partner, one bot. The Mini App takes the partner from the bot it was opened in, never from
+  request data (AD-001, AD-003, Channel Parity rules).
+- Every change goes through the owner services, every read through the owner selectors listed
+  in the Channel Parity table. The API is a thin adapter like the bot and admin; it never calls
+  `save()`, `create()`, `update()`, or `delete()` on business models.
+- What an appointment allows comes from `appointment_actions`, the client cancellation policy
+  from `client_cancellation_policy`, proposals from `live_master_proposal_for_client` and
+  `pending_client_request`. The frontend shows what the API says is allowed; it does not
+  re-derive rules.
+- Money is stored in kopecks; the API returns minor units plus currency and the frontend formats
+  them. Times are returned as ISO 8601 with the partner's offset; the partner time zone decides
+  day boundaries.
+- Languages are `uk`, `ru`, and `en`; a client sees their profile language, a master the partner
+  language.
+- A paused or suspended partner or bot refuses client actions the same way the bot does
+  (`apps.bot.selectors.partner_delivery_allowed` and the runtime checks the bot uses).
+- New models, migrations, dependencies, and product behavior need the user's approval
+  (`AGENTS.md`). Each step below names what it needs.
+
+## Architecture
+
+```
+Telegram client ──web_app button──▶ https://<BOTERA_DOMAIN>/app/<bot_id>/...  (static SPA, Caddy)
+                                         │  initData (once)          ▲
+                                         ▼                           │ JSON
+                              POST /api/app/v1/auth/telegram   GET/POST /api/app/v1/...
+                                         │                           │
+                                         └──────── Django (web container) ─────────┐
+                                                   apps/app_api: auth, actor,      │
+                                                   endpoints, schemas (no models)  │
+                                                            │                      │
+                                                            ▼                      │
+                                         owner services and selectors (unchanged) ─┘
+```
+
+- One domain for all partners, as today (`BOTERA_DOMAIN`). The bot id in the path only tells
+  the backend which partner token to check; it grants nothing by itself.
+- The SPA is static files served by Caddy under `/app/`; the API runs in the existing `web`
+  container under `/api/app/v1/`. Same origin, so no CORS for the Mini App. Native apps will
+  need CORS for their own origin later.
+- A new adapter app (working name `apps/app_api`) holds authentication, actor resolution,
+  endpoints, request/response schemas, and error mapping. It owns no business rules.
+
+## Authentication
+
+### Mini App (now)
+
+1. The bot sends a `web_app` button whose URL contains the partner bot's Telegram id.
+2. The SPA sends `Telegram.WebApp.initData` once to `POST /api/app/v1/auth/telegram`.
+3. The backend loads the `BotInstance` by that id and validates `initData` with the bot's token:
+   HMAC-SHA256 with the secret `HMAC_SHA256(bot_token, "WebAppData")` over the sorted
+   data-check-string, as Telegram documents. It rejects data older than a short window
+   (proposed: 10 minutes) by `auth_date`. A valid hash proves the data was signed for exactly
+   this partner's bot. Alternative without decrypting the token: Telegram's Ed25519 `signature`
+   field checked with the bot id and Telegram's public key (`cryptography` already supports
+   Ed25519).
+4. The backend finds or creates the `TelegramIdentity`, then the actor:
+   - client: `resolve_client_profile_for_telegram_identity` (the same call the bot makes; it
+     clears `bot_unreachable`, which is correct because the user just used the bot);
+   - master: `master_telegram_contact_for_user`; `contact.user` is the actor for services.
+   A user who is both gets a role switch in the UI; each request names the role and the backend
+   re-checks it.
+5. The backend returns an app session token. The SPA sends it as `Authorization: Bearer` on
+   every request. No cookies, so no CSRF handling, and the same transport works in Capacitor.
+
+Session token options (decided 2026-12-10: A):
+
+| Option | What it needs | Trade-off |
+| --- | --- | --- |
+| A. Signed stateless token (`django.core.signing`), 12 hours, carries partner, Telegram identity, and role; the actor is re-checked on every request | nothing new | cannot revoke one token; fine for the Mini App because initData can silently issue a new one |
+| B. Opaque random token stored hashed in a new `AppSession` model, with expiry and revocation | model + migration | needed anyway for native apps (long sessions, logout, "sign out everywhere") |
+
+Decision: A for the Mini App now; B arrives with native login.
+
+### Native apps (later)
+
+Native apps have no `initData`, so they need their own login. The API stays the same; only a new
+`/auth/...` exchange is added. See Native Apps Later.
+
+## JSON API
+
+### Framework (decided 2026-12-10: Django Ninja)
+
+| Option | New dependency | Fit |
+| --- | --- | --- |
+| Django Ninja | `django-ninja` (pydantic is already installed with aiogram) | typed schemas and an OpenAPI schema out of the box; thin views that call services; little code |
+| Django REST Framework + drf-spectacular | two packages | most common; serializers tend to duplicate validation the services already do |
+| Plain Django views returning JSON | none | no schema generation, so the TypeScript client and request validation are hand-written |
+
+Decision: Django Ninja. The OpenAPI schema generates the TypeScript client, so the frontend
+cannot drift from the API. Adding `django-ninja` to `pyproject.toml` happens with the API
+foundation phase.
+
+### Conventions
+
+- Versioned prefix `/api/app/v1/`. The client and master endpoints are separate routers
+  (`/client/...`, `/master/...`), each with its own actor dependency.
+- Domain `ValidationError` becomes `400 {"code", "message", "fields"}` with a localized message;
+  access errors become `403`; objects of another partner are `404`, never `403`, so ids from
+  other tenants reveal nothing.
+- Response schemas are built from the selector results (`PartnerCalendarSnapshot`,
+  `AppointmentActions`, booking pages). If a channel needs data that only a bot or admin view
+  computes today, that logic moves into a selector first, with a test, and the old channel
+  calls it too.
+- Lists use the selectors' pagination, not new queries.
+- Double submit: in manual confirmation mode a repeated `POST` booking would create a second
+  request (the overlap check only protects confirmed appointments). The API takes an
+  `Idempotency-Key` header on create endpoints. Storage needs either a shared cache (Redis is
+  already in the stack; `CACHES` is not configured yet, so the default per-process cache would
+  not work across workers) or a small model (open question).
+- Rate limits for the auth endpoint at Caddy or in Django.
+
+### First endpoints
+
+Client (actor: `ClientProfile`):
+
+| Endpoint | Calls |
+| --- | --- |
+| `GET /client/me` | profile overview, language, missing booking fields |
+| `GET /client/catalog/categories`, `/services` | `booking_category_page`, `booking_services_page` |
+| `POST /client/booking/summary` | `build_booking_summary` |
+| `GET /client/booking/months`, `/dates`, `/slots` | `available_booking_months`, `available_booking_dates`, `available_booking_slots` |
+| `PATCH /client/profile` | `update_client_profile_*_from_telegram`, `update_client_profile_language` |
+| `POST /client/bookings` | `confirm_client_booking` |
+| `GET /client/appointments?scope=future|history` | `client_future_appointments_page`, `client_appointment_history_page` |
+| `GET /client/appointments/{id}` | appointment, cancellation policy, live master proposal |
+| `POST /client/appointments/{id}/cancel` | `cancel_appointment_by_client` |
+| `GET .../reschedule/dates`, `/slots`; `POST .../reschedule` | `available_client_reschedule_*`, `reschedule_client_appointment` |
+| `POST /client/proposals/{id}/accept`, `/decline`; alternative time | `accept_appointment_proposal_option`, `decline_appointment_proposal`, `select_client_requested_alternative_time` |
+
+Master (actor: `PartnerTelegramContact.user`):
+
+| Endpoint | Calls |
+| --- | --- |
+| `GET /master/calendar?view=&date=` | `partner_calendar_snapshot` |
+| `GET /master/appointments/{id}` | appointment plus `appointment_actions` |
+| `POST /master/appointments/{id}/status` | `transition_appointment_status` |
+| `POST /master/appointments/{id}/correct-status` | `correct_final_appointment_status` |
+| `POST /master/appointments/{id}/proposals`, `DELETE .../proposals/{id}` | `propose_appointment_times`, `create_appointment_change_proposal`, `cancel_appointment_proposal` |
+| `POST /master/appointments/{id}/client-request/accept`, `/decline` | `accept_appointment_proposal_option_as_partner`, `decline_appointment_proposal_as_partner` |
+| `POST /master/appointments/{id}/penalties`, `/debts` | `penalty_offer_for_appointment` services, `apply_penalties_to_appointment` |
+| `GET/POST/PATCH/DELETE /master/schedule/windows` | `availability_windows_for_resource`, `create_/update_/delete_availability_window` |
+| `GET/POST /master/schedule/blocked` | `blocked_times_for_resource`, `create_blocked_time` |
+| `POST /master/schedule/templates/{id}/apply`, `/copy-day`, `/copy-week` | `apply_availability_template`, `copy_schedule_day`, `copy_schedule_week` |
+| `GET /master/schedule/conflicts`; acknowledge, reopen, request reschedules | `upcoming_schedule_conflicts_for_partner` and the conflict services |
+
+Before the master schedule endpoints, the calendar view's form handling
+(`apps/schedule/views.py` `_run_quick_create`, `_run_schedule_copy`) is checked for rules that
+live in the view rather than in services; any found move into `schedule.services` first.
+
+## Frontend
+
+### Options
+
+| | React + TypeScript + Vite, Capacitor later | Expo (React Native + React Native Web) | Flutter |
+| --- | --- | --- | --- |
+| Inside Telegram | a normal small web app; fast start in the Telegram web view | web output works but is a second-class target; some native libraries have no web version | web build ships a rendering engine (CanvasKit, about 1.5 MB more) and starts slowly in a web view |
+| App stores | the same build inside a native shell (WKWebView / Android WebView) with plugins for push, deep links, biometrics | real native UI on iOS and Android | real native UI |
+| Master calendar | many mature web calendar and drag libraries | fewer libraries that work on both native and web | custom work |
+| Apple review risk | a thin web wrapper can be rejected under 4.2 ("beyond a repackaged website"); needs native features such as push notifications | low | low |
+| Shared with this repo | TypeScript client generated from OpenAPI | same | Dart client generated from OpenAPI |
+
+Decision (2026-12-10): React + TypeScript + Vite now, Capacitor for the store apps later. The Mini App is the
+first and main surface, the calendar is web-heavy, and the whole UI is reused as is. Store apps
+add native features (push notifications at least) so they are more than a wrapped website.
+
+### Structure
+
+- `platform/` is the only place that talks to Telegram (`initData`, theme, back button, haptics,
+  closing, opening links). A `platform/native` implementation replaces it in Capacitor.
+  Screens never touch `window.Telegram`.
+- Generated API client from the OpenAPI schema; server state through a query cache (for example
+  TanStack Query); no business rules in the frontend.
+- Translations `uk`, `ru`, `en` as JSON files. Partner-editable bot texts are not reused in the
+  first version (decision needed if partners should edit Mini App texts).
+- Theme follows Telegram `themeParams` in the Mini App and the system theme in native apps.
+
+### Where the code lives (decided 2026-12-10)
+
+A `frontend/` folder in `botera_master`: one branch changes the API and the screens together, a
+check verifies that the generated client matches the schema, and one Docker build ships both.
+A separate submodule repository was rejected because every API change would need two
+coordinated merge requests.
+
+### Build and deploy
+
+- A Node build stage in the Docker build produces static files; Caddy serves them under
+  `/app/*` with a fallback to `index.html` and long cache headers for hashed assets.
+- Development: Vite dev server with a proxy to Django. Telegram phone clients need HTTPS, so
+  phone testing uses a tunnel or Telegram's test environment, which allows plain HTTP.
+- New env setting `MINI_APP_ENABLED` (or a base URL). When off, the bot sends no `web_app`
+  buttons, so the Mini App can be deployed before it is shown to anyone. A per-partner switch
+  would need a model field (decision needed).
+
+## Bot Entry Points
+
+- Client: an "Open app" `web_app` button in the main menu, after a booking, and on appointment
+  notifications (opening that appointment through a route parameter).
+- Master: a "Calendar" button in the master workspace menu and on new-request notifications.
+- Button labels become new content keys in `apps/bot/content.py` (system-only unless partners
+  should edit them).
+- Optional later: set each partner bot's menu button to the Mini App with `setChatMenuButton`
+  on activation; this needs no BotFather step from the partner.
+
+## Native Apps Later
+
+Not part of the first version. Questions that must be answered before store work starts:
+
+- Distribution. One Botera app where a client picks their master by link or code, or a branded
+  app per partner. Apple rejects template-generated apps unless the content provider submits
+  them itself (guideline 4.2.6), so branded apps would have to be published from each
+  partner's own developer account.
+- Login without Telegram. Options: confirm the login in the partner's Telegram bot through a
+  deep link (no SMS cost, same identity as today; Apple may treat it as a third-party login,
+  which requires an equivalent option such as Sign in with Apple under 4.8); phone number with an
+  SMS code (own account system, paid SMS; a phone match must not silently merge clients, AD-005);
+  Sign in with Apple or Google (a new identity type next to `TelegramIdentity`).
+- Account deletion. Apple requires in-app account deletion when an app lets users create an
+  account (5.1.1(v)). Self-service client deletion is currently an explicitly deferred product
+  area, so store apps reopen it.
+- Push notifications as a delivery channel next to Telegram, through the notification
+  services, with the same idempotency and outcome records.
+
+## Phases
+
+Each phase ends with tests, the documentation updates from `CLAUDE.md` > Definition of done, and
+the user's review.
+
+1. Decisions. Stack chosen on 2026-12-10; the remaining open questions are answered before the
+   phase that needs them.
+2. API foundation. `apps/app_api`, initData validation, session token, actor resolution, error
+   mapping, OpenAPI schema; tests for forged, stale, and foreign-bot initData, role checks, and
+   cross-tenant ids.
+3. Client API and screens. Booking and My appointments end to end in the Mini App; channel
+   parity tests that run the same scenario through the bot handler and the API.
+4. Master API and screens. Calendar, appointment card actions, schedule, conflicts.
+5. Entry and release. `web_app` buttons in bot messages behind `MINI_APP_ENABLED`, Caddy and
+   Docker build, runbook section, pilot with one partner.
+6. Store apps. Capacitor shell, native login, push notifications, store listings.
+
+## Documents To Update While Building
+
+- `ARCHITECTURE_DECISIONS.md` > Channel Parity: set the Mini App column per operation as it
+  ships; add a short AD entry for the API and authentication.
+- `PRODUCT_REQUIREMENTS.md`: what clients and masters can do in the Mini App.
+- `RUNBOOK_DRAFT.md`: URLs (`/app/`, `/api/app/v1/`), env settings, build steps, Caddy, how to
+  test on a phone.
+- `SCHEMA_DRAFT.md`: only if a model is approved (`AppSession`, idempotency records, a
+  per-partner switch).
+- `apps/bot/content.py` and `PRODUCT_REQUIREMENTS.md` for the new button labels.

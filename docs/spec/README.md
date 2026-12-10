@@ -28,6 +28,13 @@ Use these for day-to-day work. `AGENTS.md` lists the same set as canonical.
 - `ECOSYSTEM_GUARDRAILS_DRAFT.md` - draft cross-product guardrails; not a final
   TableOS/Partnership/Discovery architecture.
 
+## Plans
+
+Approved direction for work that is not built yet. Not a description of current behavior.
+
+- `MINI_APP_PLAN.md` - Telegram Mini App for clients and masters (2026-12-10): first scope, API,
+  authentication, frontend stack, bot entry points, and the later App Store / Google Play path.
+
 ## Historical Documents
 
 Kept for traceability. Do not use them as current references.

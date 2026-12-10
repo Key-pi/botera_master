@@ -11,7 +11,20 @@ No blocking open questions remain. All approved MVP milestones are implemented.
 
 ## Decisions Needed After Pilot Acceptance
 
-None. The questions raised by the 2026-11-14 audit were answered on 2026-12-10 (see below).
+The questions raised by the 2026-11-14 audit were answered on 2026-12-10 (see below). Open
+questions for the Telegram Mini App (`docs/spec/MINI_APP_PLAN.md`), each with the phase that
+needs the answer:
+
+- Before the client API (phase 3): where idempotency keys for create endpoints live - a shared
+  Redis cache (needs `CACHES` configured) or a small model.
+- Before the client screens (phase 3): whether partners can edit Mini App texts the way they
+  edit bot content. Default in the plan: no, fixed `uk`/`ru`/`en` texts.
+- Before the release (phase 5): one environment switch for every partner, or a per-partner
+  switch (a model field and migration).
+- Before the store apps (phase 6): one Botera app or a branded app per partner (Apple accepts
+  template apps only from the content provider, guideline 4.2.6); the login method without
+  Telegram; in-app account deletion, which Apple requires and which reopens the deferred
+  self-service client deletion; push notifications as a delivery channel.
 
 ## Implementation Design Details
 

@@ -393,7 +393,7 @@ This document records approved architecture-preparation decisions and deferred t
 Added 2026-12-10. BoteraMaster has three channels: the partner's Telegram bot (client
 flows and the master workspace), the Django admin with the partner web views (dashboard,
 calendar, conflicts, finance, Bot workspace), and a planned Telegram Mini App for both
-masters and clients. A business operation behaves the same in every channel because every
+masters and clients (`MINI_APP_PLAN.md`). A business operation behaves the same in every channel because every
 channel is a thin adapter over the same owner services and selectors.
 
 Rules for every channel, the Mini App included:
