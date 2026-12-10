@@ -1,8 +1,8 @@
 # BoteraMaster Product Requirements
 
 Status: finalized MVP product requirements on 2026-08-20, extended with approved behavior through
-the Pilot Wiring and Pilot Acceptance milestones. Last checked against the implementation on
-2026-11-14.
+the Pilot Wiring and Pilot Acceptance milestones and the 2026-12-10 gap closure. Last checked
+against the implementation on 2026-12-10.
 
 This document describes product requirements for the BoteraMaster MVP. It is based on `docs/spec/MVP_SPEC_OVERVIEW.md`. It is not an implementation plan and does not choose a final technical architecture.
 
@@ -570,7 +570,7 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - The confirmed conceptual schema is `SystemTemplate(key, language)` plus `PartnerTemplateOverride(partner, key, language)`.
 - System templates define default text/label, content type, allowed placeholders, and whether the template is required.
 - Partner overrides are optional and language-specific.
-- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (140 keys on 2026-11-14, 69 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
+- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (159 keys on 2026-12-10, 78 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
 - Partner should have broad control over bot content in MVP, including as many user-facing bot messages and button labels as is practical for the initial release.
 - MVP editable content should include booking flow, reminders, cancellation/reschedule, client profile, broadcast buttons, contact master, penalties, and no-show related messages/buttons.
 - MVP editable content key groups start with: start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.

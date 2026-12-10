@@ -1086,5 +1086,5 @@ The items this section used to leave open are now implemented:
 - operational command names/URLs: `RUNBOOK_DRAFT.md`.
 - localized default copy for uk/ru/en: `apps/bot/content.py`.
 
-Still open: per-code metadata schemas for platform diagnostics, because most diagnostic codes
-are not emitted yet.
+Still open: a formal metadata schema per platform diagnostic code. The keys the emitters write
+today are listed in `DIAGNOSTICS_TAXONOMY.md` > Implementation Status.

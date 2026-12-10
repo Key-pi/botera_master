@@ -2,7 +2,7 @@
 
 Status: finalized MVP domain model on 2026-08-20, not final database schema. Concepts here are
 implemented; exact persistence is in `SCHEMA_DRAFT.md` and the Django models. Last checked against
-the implementation on 2026-11-14.
+the implementation on 2026-12-10.
 
 Last reviewed: 2026-08-20.
 

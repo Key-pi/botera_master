@@ -402,9 +402,9 @@ Resolved by the implementation:
 - enum/class names: `PlatformDiagnostic.Component` and `PlatformDiagnostic.Severity`.
 - superuser dashboard layout: **Audit > Worker heartbeats** plus the **Platform diagnostics**
   changelist.
+- emitters for every situation the application can observe, and one-hour deduplication of
+  repeats through `metadata.occurrences` (2026-12-10; see Implementation Status, including the
+  codes that are deliberately not emitted).
 
 Still open:
-- emitters for the codes above (bot runner, Telegram, jobs, health, security, broadcast,
-  notification, content, scheduler, PostgreSQL/Redis)
-- exact metadata schema per code
-- exact aggregation/deduplication behavior for high-volume diagnostics
+- a formal metadata schema per code beyond the keys listed in Implementation Status

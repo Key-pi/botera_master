@@ -1,7 +1,8 @@
 # BoteraMaster Architecture Decisions
 
 Status: finalized architecture-decision backlog, last updated on 2026-09-09; the decisions below
-are implemented. The deferred list was reconciled with the implementation on 2026-11-14.
+are implemented. The deferred list was reconciled with the implementation on 2026-11-14 and
+2026-12-10.
 
 This document records approved architecture-preparation decisions and deferred technical decisions for BoteraMaster MVP. It does not approve final code structure, framework boundaries, database schema, migrations, dependencies, AGENTS.md, project skills, or application code.
 
@@ -397,7 +398,7 @@ marked open.
 - Open: future hot reload path for bot runner.
 - Resolved on 2026-12-10: diagnostic enum/class names, dashboard, hourly deduplication, resolve/reopen actions, and emitters for every situation the application can observe (`DIAGNOSTICS_TAXONOMY.md` > Implementation Status).
 - Resolved: localized copy and formatting for paginated lists, appointment detail cards, completed/no-show/penalty events, and failed notifications.
-- Partly resolved: calendar day/week/month views, quick create, copy, and appointment panel exist; mouse/touch range selection remains open.
+- Resolved on 2026-12-10: calendar day/week/month views, quick create, copy, appointment panel, and mouse/touch range selection on the day/week time strip exist.
 
 ## Explicitly Deferred Product Areas
 

@@ -29,7 +29,7 @@
 | Что ещё не сделано | `docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps After Pilot Acceptance |
 | Решения, которых ждём от пользователя | `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance |
 | Принятые решения | `docs/discovery/DECISION_LOG.md` |
-| Тексты бота (uk/ru/en) | `apps/bot/content.py` (реестр, 140 ключей) |
+| Тексты бота (uk/ru/en) | `apps/bot/content.py` (реестр, 159 ключей) |
 | Права владельца партнёра в админке | `apps/accounts/permissions.py` |
 | Коды диагностики и что реально пишется | `docs/spec/DIAGNOSTICS_TAXONOMY.md` > Implementation Status |
 
@@ -50,7 +50,8 @@
   `test_operations_scripts.py`, `test_production_ingress.py` (запускают `.sh`, WinError 193).
   `.mo` не коммитятся: тестовая сессия сама компилирует устаревшие каталоги
   (`tests/conftest.py`, `tests/po_compile.py`), gettext для тестов не нужен. Всё остальное
-  должно проходить.
+  должно проходить; на Linux на 2026-12-10 проходят все 513 тестов, 3 пропуска — тесты, которым
+  нужен Docker CLI.
 - Полный набор на PostgreSQL (advisory locks, `select_for_update`) — только в Docker, и всегда с
   явным модулем настроек: контейнер экспортирует `core.settings.local`, а pytest-django ставит
   переменную окружения выше `pyproject.toml`.

@@ -372,8 +372,11 @@ appointment, and copy day/week. The admin screens below remain available.
    tab) and choose confirmation mode, slot step, booking horizon, near-fit
    tolerance, cancellation deadline, and the required-phone rule.
 2. Use **Availability windows** for one-off concrete working intervals. Partner
-   owners can create and view windows but cannot edit or delete them in MVP; to
-   close time inside an existing window, add a blocked time.
+   owners can create, edit (start and end), and delete windows that have not
+   started yet; a window that already started is read-only. If a change leaves
+   confirmed appointments outside availability, the form lists them and asks for
+   confirmation, and they then appear in the conflict list. To close time inside
+   an existing window, add a blocked time.
 3. Use **Blocked times** for breaks, days off, vacations, or other unavailable
    intervals. Blocks can be created, edited, and deleted by the partner owner.
 4. For reusable schedules, create an **Availability template**, then add its
