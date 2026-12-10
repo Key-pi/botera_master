@@ -77,6 +77,21 @@ def audit_events_for_partner(partner) -> QuerySet[AuditEvent]:
     return AuditEvent.objects.filter(partner=partner).select_related("partner", "actor")
 
 
+def recent_audit_events_for_partner(
+    partner,
+    *,
+    event_types,
+    limit: int = 5,
+) -> tuple[AuditEvent, ...]:
+    """Return the newest partner activity events of the given types (local history)."""
+
+    return tuple(
+        audit_events_for_partner(partner)
+        .filter(event_type__in=tuple(event_types))
+        .order_by("-created_at", "-id")[:limit]
+    )
+
+
 def audit_events_visible_to_user(user) -> QuerySet[AuditEvent]:
     """Return audit events visible through trusted partner memberships."""
 

@@ -550,6 +550,11 @@ def _calendar_appointment_actions(*, request, appointment):
             else None
         ),
         "status_url": status_url,
+        "private_note_url": (
+            reverse("admin:appointments_appointment_private_note", args=[appointment.id])
+            if can_change_appointment
+            else None
+        ),
         "confirm_url": status_target_url(Appointment.Status.CONFIRMED),
         "cancel_url": status_target_url(Appointment.Status.CANCELLED_BY_MASTER),
         "complete_url": status_target_url(Appointment.Status.COMPLETED),

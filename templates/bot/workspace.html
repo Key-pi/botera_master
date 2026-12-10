@@ -62,6 +62,19 @@
       padding-bottom: 9px;
       padding-top: 9px;
     }
+    .bot-recent-changes-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .bot-recent-changes-list li {
+      border-bottom: 1px solid var(--hairline-color);
+      padding: 6px 0;
+    }
+    .bot-settings-warnings ul {
+      margin: 0;
+      padding-left: 18px;
+    }
     .bot-section {
       border-top: 3px solid var(--primary);
       min-width: 0;
@@ -567,6 +580,17 @@
         {% endfor %}
       </nav>
 
+      {% if settings_warnings %}
+        <section class="bot-section bot-section--error bot-settings-warnings">
+          <div class="bot-section-heading"><h2>{% translate "Settings need attention" %}</h2></div>
+          <div class="bot-section-body">
+            <ul>
+              {% for warning in settings_warnings %}<li>{{ warning }}</li>{% endfor %}
+            </ul>
+          </div>
+        </section>
+      {% endif %}
+
       {% if selected_tab == "instance" %}
         <section class="bot-section{% if bot_instance and bot_instance.last_error_code %} bot-section--error{% endif %}">
           <div class="bot-section-heading">
@@ -954,6 +978,29 @@
               </div>
               <button class="default bot-form-submit" type="submit">{% translate "Save penalty rules" %}</button>
             </form>
+          </div>
+        </section>
+      {% endif %}
+
+      {% if recent_setting_changes is not None %}
+        <section class="bot-section bot-recent-changes">
+          <div class="bot-section-heading">
+            <h2>{% translate "Recent changes" %}</h2>
+            <a href="{% url 'admin:audit_auditevent_changelist' %}?partner__id__exact={{ selected_partner.pk }}">{% translate "Full activity log" %}</a>
+          </div>
+          <div class="bot-section-body">
+            {% if recent_setting_changes %}
+              <ul class="bot-recent-changes-list">
+                {% for change in recent_setting_changes %}
+                  <li>
+                    <time datetime="{{ change.created_at|date:'c' }}">{% timezone selected_partner.timezone %}{{ change.created_at|date:"d.m.Y H:i" }}{% endtimezone %}</time>
+                    · {{ change.title }} · <span class="bot-muted">{{ change.actor }}</span>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p class="bot-muted">{% translate "No changes recorded in this section yet." %}</p>
+            {% endif %}
           </div>
         </section>
       {% endif %}

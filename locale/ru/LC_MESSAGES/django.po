@@ -5342,3 +5342,42 @@ msgstr "Внешняя ссылка"
 
 msgid "%(type)s (default label)"
 msgstr "%(type)s (стандартная подпись)"
+
+msgid "Settings need attention"
+msgstr "Настройки требуют внимания"
+
+msgid "Recent changes"
+msgstr "Последние изменения"
+
+msgid "Full activity log"
+msgstr "Весь журнал действий"
+
+msgid "No changes recorded in this section yet."
+msgstr "В этом разделе ещё нет изменений."
+
+msgid "Booking rules contain a value that current validation no longer accepts. Open the Booking tab, review the values, and save them again."
+msgstr "Правила записи содержат значение, которое текущая проверка больше не принимает. Откройте вкладку «Запись», проверьте значения и сохраните их снова."
+
+msgid "Notification timing contains a value that current validation no longer accepts. Open the Notifications tab and save valid values."
+msgstr "Время уведомлений содержит значение, которое текущая проверка больше не принимает. Откройте вкладку «Уведомления» и сохраните корректные значения."
+
+msgid "Appointment reminder rules contain a value that current validation no longer accepts. Open the Notifications tab and save the reminder rules again."
+msgstr "Правила напоминаний содержат значение, которое текущая проверка больше не принимает. Откройте вкладку «Уведомления» и сохраните правила напоминаний снова."
+
+msgid "Penalty rules contain a value that current validation no longer accepts. Open the Penalties tab and save valid values."
+msgstr "Правила штрафов содержат значение, которое текущая проверка больше не принимает. Откройте вкладку «Штрафы» и сохраните корректные значения."
+
+msgid "Private note"
+msgstr "Приватная заметка"
+
+msgid "Edit private note"
+msgstr "Изменить приватную заметку"
+
+msgid "Save note"
+msgstr "Сохранить заметку"
+
+msgid "Private note saved."
+msgstr "Приватная заметка сохранена."
+
+msgid "Only you see this note. The client is not notified, and the text is not written to the activity log. Leave empty to remove the note."
+msgstr "Эту заметку видите только вы. Клиент не получает уведомление, а текст не записывается в журнал действий. Оставьте пустым, чтобы удалить заметку."

@@ -312,6 +312,47 @@ def replace_partner_reminder_rules(
     return tuple(active_reminder_rules_for_partner(partner=partner))
 
 
+def stored_notification_settings_problems(*, partner: Partner) -> tuple[str, ...]:
+    """Return areas whose stored notification values fail today's validation.
+
+    The database constraints keep values usable, so runtime never crashes on them;
+    this read-only check lets admin warn when validation rules became stricter.
+    """
+
+    problems: list[str] = []
+    settings = PartnerNotificationSettings.objects.filter(partner=partner).first()
+    if settings is not None:
+        try:
+            _validate_notification_settings_input(
+                quiet_hours_enabled=settings.quiet_hours_enabled,
+                quiet_hours_start_local=settings.quiet_hours_start_local,
+                quiet_hours_end_local=settings.quiet_hours_end_local,
+                morning_digest_enabled=settings.morning_digest_enabled,
+                morning_digest_time_local=settings.morning_digest_time_local,
+                stale_requested_base_interval_minutes=(
+                    settings.stale_requested_base_interval_minutes
+                ),
+            )
+        except ValidationError:
+            problems.append("notifications")
+    rules = tuple(active_reminder_rules_for_partner(partner=partner))
+    try:
+        _validate_client_reminder_offsets(
+            rule.offset_minutes for rule in rules if rule.target == ReminderRule.Target.CLIENT
+        )
+        for rule in rules:
+            if rule.target == ReminderRule.Target.MASTER:
+                _validate_reminder_offset(
+                    rule.offset_minutes,
+                    field_name="master_offset_minutes",
+                    minimum=MIN_MASTER_REMINDER_OFFSET_MINUTES,
+                    maximum=MAX_MASTER_REMINDER_OFFSET_MINUTES,
+                )
+    except ValidationError:
+        problems.append("reminders")
+    return tuple(problems)
+
+
 def _validate_notification_settings_input(
     *,
     quiet_hours_enabled: bool,

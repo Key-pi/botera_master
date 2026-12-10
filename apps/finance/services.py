@@ -49,6 +49,26 @@ def get_or_create_penalty_settings(*, partner: Partner) -> PartnerPenaltySetting
     return settings
 
 
+def stored_penalty_settings_problems(*, partner: Partner) -> tuple[str, ...]:
+    """Return areas whose stored penalty values fail today's validation (read-only)."""
+
+    settings = PartnerPenaltySettings.objects.filter(partner=partner).first()
+    if settings is None:
+        return ()
+    try:
+        for field_name in (
+            "late_cancel_penalty_amount",
+            "no_show_penalty_amount",
+            "late_arrival_penalty_amount",
+        ):
+            _validate_non_negative_money(getattr(settings, field_name), field_name)
+        if settings.late_arrival_threshold_minutes <= 0:
+            raise ValidationError({"late_arrival_threshold_minutes": "Must be positive."})
+    except ValidationError:
+        return ("penalties",)
+    return ()
+
+
 def update_penalty_settings(
     *,
     actor: User,

@@ -13,6 +13,7 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.selectors import partner_ids_for_user
 from apps.appointments.forms import (
+    AppointmentPrivateNoteAdminForm,
     AppointmentProposalAdminForm,
     AppointmentProposalOptionAdminFormSet,
     AppointmentStatusAdminForm,
@@ -51,6 +52,7 @@ from apps.appointments.services import (
     correct_final_appointment_status,
     create_manual_appointment_with_client,
     transition_appointment_status,
+    update_appointment_private_master_note,
 )
 from apps.clients.models import ClientProfile
 from apps.finance.forms import (
@@ -314,6 +316,11 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 self.admin_site.admin_view(self.late_arrival_penalty_view),
                 name="appointments_appointment_late_arrival_penalty",
             ),
+            path(
+                "<path:object_id>/private-note/",
+                self.admin_site.admin_view(self.private_note_view),
+                name="appointments_appointment_private_note",
+            ),
         ]
         return custom_urls + super().get_urls()
 
@@ -463,12 +470,57 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
             ),
             "no_show_penalty_action_url": no_show_penalty_action_url,
             "late_arrival_penalty_action_url": late_arrival_penalty_action_url,
+            "private_note_action_url": reverse(
+                "admin:appointments_appointment_private_note",
+                args=[object_id],
+            ),
         }
         return super().change_view(
             request,
             object_id,
             form_url=form_url,
             extra_context=extra_context,
+        )
+
+    def private_note_view(self, request, object_id):
+        """Edit the master-only appointment note; it never reaches the client."""
+
+        appointment = self.get_object(request, object_id)
+        if appointment is None:
+            raise Http404(_("Appointment not found."))
+        if not self.has_change_permission(request, appointment):
+            raise PermissionDenied
+
+        form = AppointmentPrivateNoteAdminForm(
+            request.POST or None,
+            initial={"private_master_note": appointment.private_master_note},
+        )
+        change_url = reverse("admin:appointments_appointment_change", args=[appointment.id])
+        if request.method == "POST" and form.is_valid():
+            try:
+                update_appointment_private_master_note(
+                    actor=request.user,
+                    appointment=appointment,
+                    private_master_note=form.cleaned_data["private_master_note"],
+                )
+            except ValidationError as exc:
+                _add_validation_error(form, exc)
+            else:
+                self.message_user(request, _("Private note saved."))
+                return HttpResponseRedirect(change_url)
+
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "appointment": appointment,
+            "form": form,
+            "change_url": change_url,
+            "title": _("Private note"),
+        }
+        return TemplateResponse(
+            request,
+            "admin/appointments/appointment/private_note_form.html",
+            context,
         )
 
     def status_view(self, request, object_id):

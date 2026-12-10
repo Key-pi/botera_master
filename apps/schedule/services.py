@@ -192,6 +192,27 @@ def validate_schedule_settings_input(
     _validate_require_phone_for_booking(require_phone_for_booking)
 
 
+def stored_schedule_settings_problems(*, partner: Partner) -> tuple[str, ...]:
+    """Return areas whose stored booking values fail today's validation (read-only)."""
+
+    settings = PartnerScheduleSettings.objects.filter(partner=partner).first()
+    if settings is None:
+        return ()
+    try:
+        # An empty confirmation mode is the "not chosen yet" setup state, which the
+        # setup guide reports; it is not an invalid stored value.
+        if settings.confirmation_mode:
+            validate_confirmation_mode(settings.confirmation_mode)
+        _validate_slot_step(settings.slot_step_minutes)
+        _validate_booking_horizon(settings.booking_horizon_days)
+        _validate_near_fit_tolerance(settings.near_fit_tolerance_minutes)
+        _validate_cancellation_deadline(settings.cancellation_deadline_hours)
+        _validate_require_phone_for_booking(settings.require_phone_for_booking)
+    except ValidationError:
+        return ("booking",)
+    return ()
+
+
 def validate_confirmation_mode(value: str) -> None:
     if value not in PartnerScheduleSettings.ConfirmationMode.values:
         raise ValidationError({"confirmation_mode": "Unknown confirmation mode."})

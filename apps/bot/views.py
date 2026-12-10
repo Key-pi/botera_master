@@ -14,6 +14,8 @@ from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.selectors import partner_is_read_only_for_user
+from apps.audit.presentation import activity_actor_label, activity_title
+from apps.audit.selectors import recent_audit_events_for_partner
 from apps.bot.content import (
     SYSTEM_TEMPLATE_DEFINITION_BY_KEY,
     SYSTEM_TEMPLATE_DEFINITIONS,
@@ -85,7 +87,11 @@ from apps.notifications.services import (
     update_partner_notification_settings,
 )
 from apps.partners.models import Partner
-from apps.partners.selectors import partner_onboarding_snapshot, visible_partners_for_user
+from apps.partners.selectors import (
+    partner_onboarding_snapshot,
+    partner_settings_warnings,
+    visible_partners_for_user,
+)
 from apps.partners.services import update_partner_settings
 from apps.schedule.models import (
     DEFAULT_BOOKING_HORIZON_DAYS,
@@ -549,6 +555,11 @@ def workspace(request):
         "generated_master_link": generated_master_link,
     }
     if selected_partner is not None:
+        context["recent_setting_changes"] = _recent_setting_changes(
+            partner=selected_partner,
+            tab=selected_tab,
+        )
+        context["settings_warnings"] = partner_settings_warnings(selected_partner)
         context.update(
             _workspace_context(
                 partner=selected_partner,
@@ -564,6 +575,48 @@ def workspace(request):
             )
         )
     return TemplateResponse(request, "bot/workspace.html", context)
+
+
+# Audit event types that make up the short local change history of each tab.
+BOT_WORKSPACE_TAB_AUDIT_EVENTS = {
+    "instance": (
+        "bot.token_updated",
+        "bot.status_changed",
+        "bot.connection_checked",
+        "bot.master_contact_link_created",
+    ),
+    "settings": ("partner.settings_updated",),
+    "content": ("bot.content_override_saved", "bot.content_override_reset"),
+    "notifications": ("notification.settings_updated", "notification.reminder_rules_updated"),
+    "booking": ("schedule.settings_updated",),
+    "penalties": ("penalty.settings_updated",),
+}
+RECENT_SETTING_CHANGES_LIMIT = 5
+
+
+@dataclass(frozen=True, slots=True)
+class RecentSettingChange:
+    created_at: object
+    title: str
+    actor: str
+
+
+def _recent_setting_changes(*, partner, tab: str) -> tuple[RecentSettingChange, ...]:
+    event_types = BOT_WORKSPACE_TAB_AUDIT_EVENTS.get(tab, ())
+    if not event_types:
+        return ()
+    return tuple(
+        RecentSettingChange(
+            created_at=event.created_at,
+            title=activity_title(event.event_type),
+            actor=activity_actor_label(event),
+        )
+        for event in recent_audit_events_for_partner(
+            partner,
+            event_types=event_types,
+            limit=RECENT_SETTING_CHANGES_LIMIT,
+        )
+    )
 
 
 def _perform_instance_action(*, actor, partner, action: str):

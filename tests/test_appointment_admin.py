@@ -863,3 +863,84 @@ def _proposal_formset_management(*, total_forms: int) -> dict[str, str]:
 def _admin_result_ids(response) -> list:
     assert response.status_code == 200
     return [appointment.id for appointment in response.context["cl"].result_list]
+
+
+@pytest.mark.django_db
+def test_owner_edits_private_note_without_client_side_effects(appointment_admin_context) -> None:
+    client, _superuser, created, resource, service = appointment_admin_context
+    client_profile = create_manual_client_profile(
+        actor=created.owner,
+        partner=created.partner,
+        name="Note client",
+    )
+    appointment = create_confirmed_appointment(
+        actor=created.owner,
+        partner=created.partner,
+        booking_resource=resource,
+        client_profile=client_profile,
+        start_at=_future_hour(days=2),
+        service_items=[AppointmentServiceItemInput(service=service)],
+    )
+    note_url = reverse("admin:appointments_appointment_private_note", args=[appointment.id])
+
+    change_url = reverse("admin:appointments_appointment_change", args=[appointment.id])
+    change_page = client.get(change_url)
+    form_page = client.get(note_url)
+    saved = client.post(note_url, {"private_master_note": "Prefers a quiet room."})
+
+    assert note_url in change_page.content.decode()
+    assert form_page.status_code == 200
+    assert saved.status_code == 302
+    appointment.refresh_from_db()
+    assert appointment.private_master_note == "Prefers a quiet room."
+    event = AuditEvent.objects.get(
+        partner=created.partner,
+        target_id=str(appointment.id),
+        event_type="appointment.private_note_updated",
+    )
+    assert "quiet" not in str(event.payload_masked)
+
+    cleared = client.post(note_url, {"private_master_note": ""})
+    assert cleared.status_code == 302
+    appointment.refresh_from_db()
+    assert appointment.private_master_note == ""
+
+
+@pytest.mark.django_db
+def test_private_note_view_is_tenant_scoped(appointment_admin_context) -> None:
+    client, superuser, _created, _resource, _service = appointment_admin_context
+    other = create_partner_with_owner(
+        actor=superuser,
+        partner_name="Other Note Partner",
+        owner_username="other-note-owner",
+        owner_password="secret",
+    )
+    other_resource = BookingResource.objects.get(partner=other.partner, is_default=True)
+    other_client = create_manual_client_profile(
+        actor=other.owner,
+        partner=other.partner,
+        name="Foreign",
+    )
+    other_appointment = create_confirmed_appointment(
+        actor=other.owner,
+        partner=other.partner,
+        booking_resource=other_resource,
+        client_profile=other_client,
+        start_at=_future_hour(days=2),
+        service_items=[
+            AppointmentServiceItemInput(
+                service_name="Consultation",
+                price_amount=0,
+                duration_minutes=30,
+            )
+        ],
+    )
+
+    response = client.post(
+        reverse("admin:appointments_appointment_private_note", args=[other_appointment.id]),
+        {"private_master_note": "intrusion"},
+    )
+
+    assert response.status_code == 404
+    other_appointment.refresh_from_db()
+    assert other_appointment.private_master_note == ""

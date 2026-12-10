@@ -345,7 +345,7 @@ Superuser can:
 - Manual clients without phone, for example only name/note, are not auto-linked later.
 - Partner can confirm, cancel, complete, reschedule, and mark no-show.
 - For a future `confirmed` appointment, the master may propose client-visible changes such as time, service set, price/duration, or client-visible comment, but these changes should require client confirmation before taking effect.
-- Master private note may be edited by the master without client confirmation because it is not client-visible.
+- Master private note may be edited by the master without client confirmation because it is not client-visible. It can be edited from the appointment card and the calendar appointment panel in admin, and from the Telegram master workspace.
 - Internal-only changes such as master private note, internal-only status metadata, and internal comments do not require client confirmation.
 - When a client-visible appointment change requires confirmation, the current appointment remains unchanged until the client accepts.
 - Client receives a "master proposed appointment changes" message with accept and decline actions.
@@ -690,13 +690,13 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 
 - Critical partner settings should show a warning/confirmation before saving. Examples include bot token, auto-confirm/manual-confirm mode, cancellation deadline, penalties, reminder timings, quiet hours, and required booking fields.
 - Critical settings use a normal confirmation modal in MVP; typed confirmations such as entering `CONFIRM` are not required.
-- Settings screens should show a short local change history for that setting area where useful.
+- Settings screens should show a short local change history for that setting area where useful. Each Bot workspace tab lists its five most recent Activity Log entries with time and actor, plus a link to the full log.
 - The full settings history remains in the partner-visible activity log/audit log.
 - Partner-editable settings should be validated during save where possible.
 - Invalid save-time values should be rejected with a clear validation error instead of saved and handled later.
 - Reminder settings, cancellation settings, quiet hours, required booking fields, and other numeric/time settings should use explicit min/max constraints in admin/UI.
 - The system should not try to execute nonsensical settings such as reminder timing of `0 minutes` or an extreme value such as `999 days`; those values should be blocked or constrained during configuration.
-- If a previously saved setting becomes invalid after a system change, migration, or stricter validation, runtime should use safe defaults/fallbacks where possible and show a warning to the partner in admin.
+- If a previously saved setting becomes invalid after a system change, migration, or stricter validation, runtime should use safe defaults/fallbacks where possible and show a warning to the partner in admin. Database constraints keep stored values usable at runtime; the Bot workspace shows a "Settings need attention" warning naming each area (booking, notifications, reminders, penalties) whose stored values fail today's validation.
 - Invalid legacy settings must not crash bot runtime or background jobs.
 
 ### Reminders And Notifications

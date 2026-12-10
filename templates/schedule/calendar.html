@@ -727,6 +727,7 @@
                 {% if appointment_actions.cancel_url %}<a class="button" href="{{ appointment_actions.cancel_url }}">{% translate "Cancel appointment" %}</a>{% endif %}
                 {% if appointment_actions.proposal_url %}<a class="button" href="{{ appointment_actions.proposal_url }}">{% translate "Propose another time" %}</a>{% endif %}
                 {% if appointment_actions.message_url %}<a class="button" href="{{ appointment_actions.message_url }}">{% translate "Message client" %}</a>{% endif %}
+                {% if appointment_actions.private_note_url %}<a class="button" href="{{ appointment_actions.private_note_url }}">{% translate "Edit private note" %}</a>{% endif %}
                 {% if appointment_actions.client_url %}<a class="button" href="{{ appointment_actions.client_url }}">{% translate "Open client" %}</a>{% endif %}
                 {% if appointment_actions.record_url %}<a class="button" href="{{ appointment_actions.record_url }}">{% translate "Open full record" %}</a>{% endif %}
               </nav>

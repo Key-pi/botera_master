@@ -15,6 +15,7 @@ from apps.accounts.selectors import partner_ids_for_user
 from apps.appointments.models import Appointment
 from apps.appointments.proposals import AppointmentProposalOptionInput
 from apps.appointments.services import (
+    MAX_APPOINTMENT_PRIVATE_NOTE_LENGTH,
     AppointmentServiceItemInput,
     available_appointment_status_targets,
 )
@@ -210,6 +211,21 @@ class AppointmentStatusAdminForm(forms.Form):
         if self.appointment.is_final and not reason:
             raise forms.ValidationError(_("Correction reason is required."))
         return reason
+
+
+class AppointmentPrivateNoteAdminForm(forms.Form):
+    """Edit the master-only note of one appointment."""
+
+    private_master_note = forms.CharField(
+        label=_("Private note"),
+        required=False,
+        max_length=MAX_APPOINTMENT_PRIVATE_NOTE_LENGTH,
+        widget=forms.Textarea(attrs={"rows": 5}),
+        help_text=_(
+            "Only you see this note. The client is not notified, and the text is not "
+            "written to the activity log. Leave empty to remove the note."
+        ),
+    )
 
 
 class AppointmentProposalAdminForm(forms.Form):

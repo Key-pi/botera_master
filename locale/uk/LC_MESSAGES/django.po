@@ -5352,3 +5352,42 @@ msgstr "Зовнішнє посилання"
 
 msgid "%(type)s (default label)"
 msgstr "%(type)s (стандартний підпис)"
+
+msgid "Settings need attention"
+msgstr "Налаштування потребують уваги"
+
+msgid "Recent changes"
+msgstr "Останні зміни"
+
+msgid "Full activity log"
+msgstr "Увесь журнал дій"
+
+msgid "No changes recorded in this section yet."
+msgstr "У цьому розділі ще немає змін."
+
+msgid "Booking rules contain a value that current validation no longer accepts. Open the Booking tab, review the values, and save them again."
+msgstr "Правила запису містять значення, яке поточна перевірка більше не приймає. Відкрийте вкладку «Запис», перевірте значення й збережіть їх знову."
+
+msgid "Notification timing contains a value that current validation no longer accepts. Open the Notifications tab and save valid values."
+msgstr "Час сповіщень містить значення, яке поточна перевірка більше не приймає. Відкрийте вкладку «Сповіщення» й збережіть коректні значення."
+
+msgid "Appointment reminder rules contain a value that current validation no longer accepts. Open the Notifications tab and save the reminder rules again."
+msgstr "Правила нагадувань містять значення, яке поточна перевірка більше не приймає. Відкрийте вкладку «Сповіщення» й збережіть правила нагадувань знову."
+
+msgid "Penalty rules contain a value that current validation no longer accepts. Open the Penalties tab and save valid values."
+msgstr "Правила штрафів містять значення, яке поточна перевірка більше не приймає. Відкрийте вкладку «Штрафи» й збережіть коректні значення."
+
+msgid "Private note"
+msgstr "Приватна нотатка"
+
+msgid "Edit private note"
+msgstr "Змінити приватну нотатку"
+
+msgid "Save note"
+msgstr "Зберегти нотатку"
+
+msgid "Private note saved."
+msgstr "Приватну нотатку збережено."
+
+msgid "Only you see this note. The client is not notified, and the text is not written to the activity log. Leave empty to remove the note."
+msgstr "Цю нотатку бачите лише ви. Клієнт не отримує сповіщення, а текст не записується в журнал дій. Залиште порожнім, щоб видалити нотатку."

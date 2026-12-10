@@ -224,10 +224,10 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | --- | --- |
 | `/partner/dashboard/` | Operational dashboard and main navigation (default landing page `/`) |
 | `/partner/setup/` | Setup guide shared with readiness checks |
-| `/partner/calendar/` | Day/week/month calendar, quick create, copy day/week, appointment panel |
+| `/partner/calendar/` | Day/week/month calendar, quick create, copy day/week, appointment panel (including **Edit private note**) |
 | `/partner/calendar/conflicts/` | Active and kept schedule conflicts with bulk keep/reopen/reschedule-request actions |
 | `/partner/finance/` | Day/week/month revenue, expected revenue, expenses |
-| `/partner/bot/` | Bot workspace: Instance, Settings, Content, Notifications, Booking, Penalties tabs |
+| `/partner/bot/` | Bot workspace: Instance, Settings, Content, Notifications, Booking, Penalties tabs; each tab lists its recent changes, and a "Settings need attention" block appears when stored values fail current validation |
 | `/health/` | Process liveness probe used by Compose; not a business health check |
 
 ## PostgreSQL Backup And Restore Safety
