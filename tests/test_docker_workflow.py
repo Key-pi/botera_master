@@ -227,6 +227,17 @@ def test_docker_image_reinstalls_and_validates_timezone_database() -> None:
     assert "ZoneInfo('Europe/Kyiv')" in dockerfile
 
 
+def test_admin_translations_are_compiled_for_image_and_local_stack() -> None:
+    dockerfile = (REPOSITORY_ROOT / "infrastructure" / "docker" / "Dockerfile").read_text()
+    init_script = (REPOSITORY_ROOT / "infrastructure" / "docker" / "init.sh").read_text()
+
+    assert "--no-install-recommends gettext" in dockerfile
+    assert dockerfile.index("COPY . /app") < dockerfile.index("manage.py compilemessages")
+    production_exit = init_script.index('= "core.settings.production" ]; then\n    exit 0')
+    assert production_exit < init_script.index("python manage.py compilemessages")
+    assert "*.mo" in (REPOSITORY_ROOT / ".gitignore").read_text()
+
+
 def test_postgres_test_settings_keep_compose_database_and_deterministic_language() -> None:
     environment = {
         **os.environ,

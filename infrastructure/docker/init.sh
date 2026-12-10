@@ -43,6 +43,16 @@ if [ "${DJANGO_SETTINGS_MODULE:-}" = "core.settings.production" ]; then
     exit 0
 fi
 
+# Production images already contain compiled translations. The local stack
+# bind-mounts the source tree over /app, so compile them into the ignored
+# locale/*/LC_MESSAGES/*.mo files here. A read-only mount only loses the uk/ru
+# admin translations, so it must not block the pilot stack.
+echo "==> Compiling admin translations"
+if ! python manage.py compilemessages \
+    --ignore=.venv --ignore=brag-output --ignore=node_modules; then
+    echo "WARNING: could not compile locale/*.po; the admin falls back to English." >&2
+fi
+
 case "${DEMO_SEED:-true}" in
     false|0|no)
         echo "==> Local pilot demo is disabled (DEMO_SEED=${DEMO_SEED})"

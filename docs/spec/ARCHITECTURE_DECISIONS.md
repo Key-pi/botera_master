@@ -196,7 +196,7 @@ This document records approved architecture-preparation decisions and deferred t
 - Partner-facing admin should show only partner-relevant bot health/status, not internal queue/worker/beat infrastructure.
 - External Telegram/email alerts are nice-to-have for MVP, not required for first implementation.
 - Platform health should be stored as durable current-state records, with noisy heartbeat/diagnostic history cleanup-eligible through `retain_until`.
-- MVP health thresholds are 3/5 minutes for `beat` and `notifications` pings, 2/5 minutes for due reminder lag, 10/30 minutes for `broadcasts` ping, and 15/60 minutes for active broadcast no-progress warnings.
+- MVP health thresholds are 3/5 minutes for `beat` and `notifications` pings, 2/5 minutes for due notification lag (any queued notification past its due time, reminders included), 10/30 minutes for `broadcasts` ping, and 15/60 minutes for active broadcast no-progress warnings.
 - Docker is the confirmed deployment direction for MVP.
 - Production MVP requires process supervision through Docker Compose restart policies / healthchecks unless the deployment target later demands a heavier orchestrator.
 - Kubernetes or other heavy orchestration is not required for MVP.
@@ -224,8 +224,8 @@ This document records approved architecture-preparation decisions and deferred t
 - Appointment reschedule/cancel/complete/no-show should make old pending reminders stale/cancelled.
 - If a reminder delayed by quiet hours would be sent after the appointment has already passed, it is skipped.
 - Failed reminder handling uses automatic retries before notifying the master when feasible.
-- Default failed reminder retry count is 3.
-- Retry backoff direction is `1 min -> 5 min -> 15 min`.
+- Failed reminders get 3 delivery attempts in total (the first send plus 2 automatic retries).
+- Retry backoff is 1 minute after the first failure and 5 minutes after the second.
 - If Telegram says the user blocked the bot, do not retry; mark that client unreachable for that partner bot.
 
 ### AD-009 Broadcasts
@@ -262,7 +262,7 @@ This document records approved architecture-preparation decisions and deferred t
 - Reason is optional in MVP for master cancellation, penalty waiver, and expense deletion.
 - Business records are not cleanup-eligible by default.
 - Noisy technical records should use `retain_until`.
-- Candidate cleanup-eligible records include detailed broadcast delivery records, delivery attempts, partner-visible technical logs, and platform/system logs.
+- Candidate cleanup-eligible records include detailed broadcast delivery records, delivery attempts, finished scheduled notifications, partner-visible technical logs, and platform/system logs.
 - Default cleanup retention is 90 days: `retain_until = created_at + 90 days`.
 
 ### AD-011 Sensitive Data

@@ -318,3 +318,76 @@ def test_check_bot_connection_masks_failure_message(monkeypatch, partner_with_ow
     assert bot_instance.last_error_code == "telegram_connection_failed"
     assert VALID_TOKEN not in bot_instance.last_error_message_masked
     assert "123456789:***fghi" in bot_instance.last_error_message_masked
+
+
+@pytest.mark.django_db(transaction=True)
+def test_runner_marks_only_the_rejected_bot_as_error_and_keeps_other_bots(
+    monkeypatch,
+    bot_token_settings,
+):
+    import asyncio
+
+    from aiogram import Dispatcher
+    from aiogram.exceptions import TelegramUnauthorizedError
+
+    from apps.audit.models import PlatformDiagnostic
+    from apps.bot import runner
+
+    superuser = User.objects.create_superuser(username="runner-root", password="secret")
+    bot_instances = []
+    for index, raw_token in enumerate((VALID_TOKEN, SECOND_VALID_TOKEN)):
+        created = create_partner_with_owner(
+            actor=superuser,
+            partner_name=f"Runner Partner {index}",
+            owner_username=f"runner-owner-{index}",
+            owner_password="secret",
+        )
+        Partner.objects.filter(id=created.partner.id).update(status=Partner.Status.ACTIVE)
+        bot_instance = set_bot_token(
+            actor=created.owner,
+            partner=created.partner,
+            raw_token=raw_token,
+        )
+        BotInstance.objects.filter(id=bot_instance.id).update(status=BotInstance.Status.ACTIVE)
+        bot_instances.append(bot_instance)
+    rejected, healthy = bot_instances
+    configs = load_runtime_bot_configs(
+        completed_setup_steps_by_partner={
+            bot_instance.partner_id: FUTURE_SETUP_STEPS for bot_instance in bot_instances
+        }
+    ).configs
+    polled_bot_ids = []
+
+    async def fake_start_polling(self, bot, **_kwargs):
+        if bot.token == VALID_TOKEN:
+            raise TelegramUnauthorizedError(method=None, message="Unauthorized")
+        polled_bot_ids.append(bot.id)
+
+    async def no_heartbeat():
+        await asyncio.Event().wait()
+
+    def same_thread_sync_to_async(func, **_kwargs):
+        async def call(*args, **kwargs):
+            return func(*args, **kwargs)
+
+        return call
+
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    monkeypatch.setattr(Dispatcher, "start_polling", fake_start_polling)
+    monkeypatch.setattr(runner, "_record_bot_runner_heartbeat_loop", no_heartbeat)
+    monkeypatch.setattr(runner, "sync_to_async", same_thread_sync_to_async)
+
+    asyncio.run(runner.run_polling(configs))
+
+    rejected.refresh_from_db()
+    healthy.refresh_from_db()
+    diagnostic = PlatformDiagnostic.objects.get(code="bot_runner.token_validation_failed")
+    assert len(configs) == 2
+    assert polled_bot_ids == [987654321]
+    assert rejected.status == BotInstance.Status.ERROR
+    assert rejected.last_error_code == "telegram_unauthorized"
+    assert healthy.status == BotInstance.Status.ACTIVE
+    assert diagnostic.partner_id == rejected.partner_id
+    assert diagnostic.target_id == str(rejected.id)
+    assert diagnostic.severity == PlatformDiagnostic.Severity.ERROR
+    assert "ABCDEFGHIJKLMNOPQRSTUVWXYZ" not in str(diagnostic.metadata)

@@ -109,3 +109,11 @@ Non-blocking first-pilot limitations:
 - Python dependencies currently use the project's approved version ranges,
   not a newly introduced lock file. Exact dependency pinning remains a separate
   change that requires explicit dependency approval under the project rules.
+
+## Post-Acceptance Notes
+
+- 2026-12-10: The recorded `437 passed` host result depended on locally compiled
+  `locale/*/LC_MESSAGES/django.mo` files, which are not committed. A fresh
+  checkout without them fails the four `tests/test_admin_i18n.py` tests, and an
+  image built from a fresh checkout had no admin translations. The image build
+  and local Compose `init` now compile them; see `README.md` > Local checks.

@@ -47,12 +47,11 @@
   - `DJANGO_SETTINGS_MODULE=core.settings.test .venv/Scripts/python manage.py makemigrations --check --dry-run`
   - `.venv/Scripts/python -m pytest -q`
 - Ожидаемые падения на Windows-хосте, не регрессии: 9 тестов в `test_docker_workflow.py`,
-  `test_operations_scripts.py`, `test_production_ingress.py` (запускают `.sh`, WinError 193);
-  4 теста `test_admin_i18n.py` (переводы не скомпилированы); плавающие
-  `test_profile_penalties_show_outstanding_debt_with_pagination` и
-  `test_settle_all_active_penalties_for_appointment_is_atomic_and_idempotent` (сортировка
-  `-created_at` без второго ключа). Две последние группы — пункты Known Gaps. Всё остальное
-  должно проходить: 422–424 из 437 на 2026-11-14.
+  `test_operations_scripts.py`, `test_production_ingress.py` (запускают `.sh`, WinError 193).
+  Если `locale/*/LC_MESSAGES/django.mo` ещё не скомпилированы, падают и 4 теста
+  `test_admin_i18n.py`: `.mo` не коммитятся, их собирает `init` при
+  `./scripts/compose.sh dev up` (или `compilemessages` с установленным gettext). Всё остальное
+  должно проходить; на Linux с `.mo` на 2026-12-10 проходят все 442 теста.
 - Полный набор на PostgreSQL (advisory locks, `select_for_update`) — только в Docker, и всегда с
   явным модулем настроек: контейнер экспортирует `core.settings.local`, а pytest-django ставит
   переменную окружения выше `pyproject.toml`.
@@ -80,15 +79,16 @@
 
 ## Ловушки, о которых легко забыть
 
-- Платформенная диагностика почти пустая: пишется только `cleanup.deleted_records`. При отладке
-  смотреть `DeliveryAttempt`, `*.failure_code`, `BotInstance.last_error_code`, `WorkerHeartbeat`
-  и логи контейнеров.
+- Платформенная диагностика почти пустая: пишутся только `cleanup.deleted_records` и
+  `bot_runner.token_validation_failed`. При отладке смотреть `DeliveryAttempt`, `*.failure_code`,
+  `BotInstance.last_error_code`, `WorkerHeartbeat` и логи контейнеров.
 - Деньги в базе — целые копейки; формы для партнёра принимают и показывают гривны.
 - Настоящий токен бота нельзя писать в команды, файлы, логи и документы; хук
   `.claude/hooks/block-raw-bot-token.sh` блокирует такие вызовы. В тестах используется фейковый
   `VALID_TOKEN` с хвостом `ABCDEFGHIJKLMNOPQRSTUVWXYZ...`.
 - `brag-output/` — локальный вывод skill `/brag`, игнорируется git. Ничего оттуда не коммитить.
-- Переводы `.po` нигде не компилируются в `.mo` (пункт Known Gaps). Новые строки интерфейса
-  всё равно добавлять в `locale/uk` и `locale/ru`.
+- Переводы `.po` компилируются в `.mo` при сборке Docker-образа (gettext в Dockerfile) и в
+  локальном `init`; сами `.mo` в git не попадают. Новые строки интерфейса добавлять в
+  `locale/uk` и `locale/ru`.
 - Перед переносом любого паттерна из TableOS прочитать `docs/spec/IMPLEMENTATION_PLAN.md` >
   TableOS Reuse Policy.

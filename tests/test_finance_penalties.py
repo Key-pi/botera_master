@@ -156,9 +156,11 @@ def test_settle_all_active_penalties_for_appointment_is_atomic_and_idempotent(
         appointment=appointment,
     )
 
-    assert [application.id for application in settled] == [
+    # Applications created in one transaction may share `created_at`; compare membership.
+    assert len(settled) == len(applications)
+    assert {application.id for application in settled} == {
         application.id for application in applications
-    ]
+    }
     assert set(
         PenaltyApplication.objects.filter(
             appointment=appointment,

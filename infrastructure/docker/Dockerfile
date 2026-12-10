@@ -10,8 +10,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# gettext provides msgfmt for Django's compilemessages; compiled .mo files are
+# not committed, so the image builds them from locale/*.po below.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends --reinstall tzdata \
+    && apt-get install --yes --no-install-recommends gettext \
     && rm -rf /var/lib/apt/lists/* \
     && python -c "from zoneinfo import ZoneInfo; ZoneInfo('Europe/Kyiv')"
 
@@ -27,6 +30,10 @@ RUN if [ "$INSTALL_DEV" = "true" ]; then \
     fi
 
 COPY . /app
+
+# Admin uk/ru translations. Production uses these image-built files; the local
+# stack bind-mounts the source tree, so init.sh compiles them there as well.
+RUN python manage.py compilemessages --ignore=.venv --ignore=brag-output --ignore=node_modules
 
 RUN useradd --create-home --uid 10001 app \
     && mkdir -p /app/staticfiles \

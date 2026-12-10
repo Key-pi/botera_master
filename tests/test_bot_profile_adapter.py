@@ -364,6 +364,13 @@ def test_profile_penalties_show_outstanding_debt_with_pagination(
         )
         for index in range(6)
     ]
+    # Distinct timestamps keep the newest-first page order deterministic on hosts with
+    # a coarse clock (Windows), where rapid creates can share one `created_at`.
+    created_base = timezone.now()
+    for index, penalty in enumerate(penalties):
+        Penalty.objects.filter(id=penalty.id).update(
+            created_at=created_base - timedelta(minutes=len(penalties) - index),
+        )
     paid = create_penalty(
         actor=context["owner"],
         partner=context["partner"],

@@ -4,7 +4,7 @@ Status: approved implementation plan after `IMPLEMENTATION_PLAN_APPROVED` on
 2026-10-08; all explicitly approved MVP milestones, including Pilot Acceptance
 And Release Hardening, are implemented. Requirements that the code does not yet
 meet are listed under **Known Gaps After Pilot Acceptance**.
-Last updated: 2026-11-14.
+Last updated: 2026-12-10.
 
 This document translates the approved MVP specification into an implementation sequence. It does not create or approve future application code, migrations, dependencies, AGENTS.md changes, or project skills by itself.
 
@@ -620,54 +620,66 @@ Exit criteria:
 
 ## Known Gaps After Pilot Acceptance
 
-Found by the documentation/code consistency audit on 2026-11-14. Each item is
-an approved requirement or documented direction that the code does not fully
-meet yet. None of them is scheduled; fixing any of them needs its own approved
-scope under the project rules.
+Found by the documentation/code consistency audit on 2026-11-14 and rechecked
+on 2026-12-10, when the items closed that day were removed. Each item is an
+approved requirement or documented direction that the code does not fully meet
+yet. None of them is scheduled; fixing any of them needs its own approved scope
+under the project rules.
 
 Operations and runtime:
 - Platform diagnostics are almost empty. `record_platform_diagnostic` and the
-  storage exist, but only `cleanup.deleted_records` is emitted. Bot runner,
+  storage exist, but only `cleanup.deleted_records` and
+  `bot_runner.token_validation_failed` are emitted. The other bot runner,
   Telegram, job, health, security, broadcast, notification, content, and
   scheduler codes from `DIAGNOSTICS_TAXONOMY.md` have no emitters, and there is
   no admin action to mark a diagnostic resolved.
-- A Telegram rejection during polling does not set `BotInstance.status=error`
-  or record a diagnostic; only the explicit connection check does. The runner
-  also never writes `BotInstance.last_started_at` / `last_activity_at`, so the
-  partner sees no per-bot activity timestamp (Product Requirements > Partner And
-  Bot Setup).
-- All bots run in one `asyncio.gather` without per-bot error isolation. A bot
-  whose polling fails at startup is expected to stop the whole runner process
-  and cause a restart loop for every partner. Not reproduced yet; needs a test.
+- The runner never writes `BotInstance.last_started_at` / `last_activity_at`,
+  so the partner sees no per-bot activity timestamp (Product Requirements >
+  Partner And Bot Setup).
+- Runner isolation covers only a Telegram token rejection at startup (closed on
+  2026-12-10: that bot moves to `error` and the others keep polling). Any other
+  exception from one bot's polling, such as a network error during its startup
+  `getMe`, still stops the whole runner, which then restarts.
+- A token that Telegram revokes while polling is already running is not
+  detected: aiogram keeps retrying `getUpdates` with backoff and the bot stays
+  `active`. The partner sees the problem only after a connection check or the
+  next runner restart.
 - Broadcast pacing is one recipient per second for the whole platform (Beat
   tick, batch size 1), not per bot. It is safe for Telegram limits, but
   concurrent campaigns of different partners slow each other down.
   `MIN_BROADCAST_SEND_INTERVAL_SECONDS` is declared and unused.
-- Interface translations are not compiled anywhere. Only `locale/*/django.po`
-  is tracked (`*.mo` is gitignored), and neither the Dockerfile nor `init.sh`
-  runs `compilemessages`, so a fresh clone or production image shows the
-  English admin. Verified on 2026-11-14: on a fresh clone the four
-  `tests/test_admin_i18n.py` tests fail because the `uk` page renders English
-  strings.
+- Compiled translations (`*.mo`) are not committed. Since 2026-12-10 the image
+  build and the local Compose `init` compile them, but a bare host checkout
+  without GNU gettext and without a prior Compose run still fails the four
+  `tests/test_admin_i18n.py` tests.
 - Default `-created_at` ordering has no tiebreaker (for example on `Penalty`
   and `PenaltyApplication`). Rows created within one clock tick come back in
-  arbitrary order. On Windows with Python 3.12 (15.6 ms clock resolution)
-  `test_profile_penalties_show_outstanding_debt_with_pagination` and
-  `test_settle_all_active_penalties_for_appointment_is_atomic_and_idempotent`
-  fail intermittently for this reason; Linux containers are not affected in
-  practice.
+  arbitrary order; on Windows the clock tick is about 15.6 ms. The two tests
+  that depended on this order were made deterministic on 2026-12-10; the
+  production ordering itself is unchanged.
 - The integration outbox is a contract only: no domain service calls
   `record_integration_event`, and delivery is disabled
   (`INTEGRATION_EVENT_DELIVERY_ENABLED=false`) with no target adapter.
 
 Partner admin:
+- Client-visible appointment changes: a master cannot propose changes to the
+  services, price, duration, or client-visible comment of a future confirmed
+  appointment (Product Requirements > Appointment Management). The
+  `appointment_change` proposal type exists in the model and proposal service,
+  but no admin or Telegram adapter creates it; only time proposals exist.
+- Direct changes for clients without Telegram: appointment time, services, and
+  price are read-only in admin, and **Propose another time** refuses clients
+  without a Telegram connection. A manual client's appointment can only be
+  cancelled and created again; the audited "save directly" path from the
+  Product Requirements does not exist.
 - Manual client to Telegram profile linking: `manual_client_link_candidates`
   and `link_client_profile_to_telegram_identity` exist, but no partner screen
   suggests a phone match or lets the master confirm the link (Product
   Requirements > Appointment Management).
 - Availability windows can only be created (admin, calendar quick create, copy,
   template application). Owners cannot edit or delete a concrete window; there
-  is no service for it.
+  is no service for it. A superuser can still edit a window in admin; that goes
+  through form validation but bypasses the service and writes no audit event.
 - The calendar creates availability, blocked time, and manual appointments
   through a date/time quick-create form. Selecting a range with mouse/touch
   (Product Requirements > Schedule And Availability) is not implemented.

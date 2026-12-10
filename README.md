@@ -33,6 +33,11 @@ The host suite uses in-memory SQLite (`core.settings.test`). On a Windows host,
 the tests that execute the shell scripts in `scripts/` cannot run and fail with
 `WinError 193`; run them in Docker or on Linux/macOS.
 
+The four `tests/test_admin_i18n.py` tests need compiled translations. Compiled
+`.mo` files are not committed: start the Compose stack once (its `init` service
+compiles them into `locale/`) or run `python manage.py compilemessages` with GNU
+gettext installed.
+
 Before a pilot/release candidate, also run the suite against the Compose
 PostgreSQL backend. The default fast suite uses SQLite and cannot exercise
 PostgreSQL advisory locks or every `SELECT ... FOR UPDATE` rule:
@@ -72,8 +77,9 @@ cp .env.example .env
 ```
 
 PostgreSQL and Redis become healthy first. The one-shot `init` service validates
-token-security settings, applies migrations, synchronizes owner permissions,
-and ensures an idempotent local `Preview Studio` demo. Only then do `web`,
+token-security settings, applies migrations, synchronizes system templates and
+owner permissions, compiles admin translations, and ensures an idempotent local
+`Preview Studio` demo. Only then do `web`,
 `bot-runner`, `celery-beat`, isolated notification/broadcast workers, and the
 default/maintenance worker start.
 

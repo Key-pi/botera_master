@@ -19,6 +19,7 @@ from apps.appointments.services import (
     create_requested_appointment,
     transition_appointment_status,
 )
+from apps.audit.models import AuditEvent
 from apps.catalog.services import create_service, create_service_category
 from apps.clients.services import (
     create_manual_client_profile,
@@ -151,6 +152,32 @@ def test_confirmed_appointment_schedules_client_and_master_reminders_after_commi
         notifications.filter(type=ScheduledNotification.Type.MASTER_APPOINTMENT_REMINDER).count()
         == 1
     )
+
+
+@pytest.mark.django_db
+def test_far_future_reminder_retention_starts_from_its_due_time(
+    notification_context,
+    django_capture_on_commit_callbacks,
+):
+    context = notification_context
+    far_start = (timezone.now() + timedelta(days=200)).replace(
+        hour=12,
+        minute=0,
+        second=0,
+        microsecond=0,
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        appointment = create_confirmed_appointment(
+            actor=context["owner"],
+            partner=context["partner"],
+            booking_resource=context["resource"],
+            client_profile=context["telegram_client"],
+            start_at=far_start,
+            service_items=[_service_input(context["service"])],
+        )
+
+    for notification in ScheduledNotification.objects.filter(appointment=appointment):
+        assert notification.retain_until == notification.due_at + timedelta(days=90)
 
 
 @pytest.mark.django_db
@@ -601,6 +628,74 @@ def test_exhausted_client_reminder_creates_one_durable_master_marker(
     assert marker.client_profile == context["telegram_client"]
     assert marker.status == ScheduledNotification.Status.QUEUED
     assert duplicate.id == marker.id
+
+
+@pytest.mark.django_db
+def test_reminder_outcomes_are_recorded_in_partner_activity_log(
+    notification_context,
+    future_start,
+    django_capture_on_commit_callbacks,
+):
+    context = notification_context
+    PartnerNotificationSettings.objects.filter(partner=context["partner"]).update(
+        quiet_hours_enabled=False,
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        appointment = create_confirmed_appointment(
+            actor=context["owner"],
+            partner=context["partner"],
+            booking_resource=context["resource"],
+            client_profile=context["telegram_client"],
+            start_at=future_start,
+            service_items=[_service_input(context["service"])],
+        )
+    client_reminder = ScheduledNotification.objects.filter(
+        appointment=appointment,
+        type=ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER,
+    ).first()
+    master_reminder = ScheduledNotification.objects.get(
+        appointment=appointment,
+        type=ScheduledNotification.Type.MASTER_APPOINTMENT_REMINDER,
+    )
+    now = timezone.now()
+    ScheduledNotification.objects.filter(
+        id__in=[client_reminder.id, master_reminder.id],
+    ).update(due_at=now, max_attempts=1)
+    client_reminder.refresh_from_db()
+    master_reminder.refresh_from_db()
+
+    with django_capture_on_commit_callbacks(execute=True):
+        dispatch_notification(
+            notification=client_reminder,
+            deliver=lambda _notification: DeliveryResult(
+                success=False,
+                failure_code="telegram_timeout",
+                failure_message="token 123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ failed",
+            ),
+            now=now,
+        )
+        dispatch_notification(
+            notification=master_reminder,
+            deliver=lambda _notification: DeliveryResult(success=True),
+            now=now,
+        )
+
+    failed_event = AuditEvent.objects.get(event_type="reminder.failed")
+    sent_event = AuditEvent.objects.get(event_type="reminder.sent")
+
+    assert failed_event.partner == context["partner"]
+    assert failed_event.actor is None
+    assert failed_event.target_type == "Appointment"
+    assert failed_event.target_id == str(appointment.id)
+    assert failed_event.payload_masked["status"] == ScheduledNotification.Status.FAILED
+    assert failed_event.payload_masked["failure_code"] == "telegram_timeout"
+    assert "ABCDEFGHIJKLMNOPQRSTUVWXYZ" not in str(failed_event.payload_masked)
+    assert failed_event.message.startswith("Client appointment reminder")
+    assert sent_event.target_id == str(appointment.id)
+    assert sent_event.message.startswith("Master appointment reminder")
+    assert not AuditEvent.objects.filter(
+        event_type__in=["reminder.sent", "reminder.failed"],
+    ).exclude(id__in=[failed_event.id, sent_event.id]).exists()
 
 
 @pytest.mark.django_db
