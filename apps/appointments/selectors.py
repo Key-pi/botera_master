@@ -116,6 +116,68 @@ def requested_appointments_for_partner(*, partner: Partner) -> QuerySet[Appointm
     )
 
 
+PARTNER_LIST_REQUESTS = "requests"
+PARTNER_LIST_TODAY = "today"
+PARTNER_LIST_TOMORROW = "tomorrow"
+PARTNER_LIST_UPCOMING = "upcoming"
+PARTNER_LISTS = (
+    PARTNER_LIST_REQUESTS,
+    PARTNER_LIST_TODAY,
+    PARTNER_LIST_TOMORROW,
+    PARTNER_LIST_UPCOMING,
+)
+PARTNER_DAY_LIST_STATUSES = (
+    Appointment.Status.REQUESTED,
+    Appointment.Status.CONFIRMED,
+    Appointment.Status.COMPLETED,
+    Appointment.Status.NO_SHOW,
+)
+
+
+def partner_appointment_list(
+    *,
+    partner: Partner,
+    period: str,
+    now: datetime | None = None,
+) -> QuerySet[Appointment]:
+    """Return one of the master's working lists: requests, today, tomorrow, upcoming.
+
+    The Telegram master workspace and the master Mini App show the same lists, so
+    they read them here. Today and tomorrow follow the partner's time zone.
+    """
+
+    current_time = now or timezone.now()
+    if period == PARTNER_LIST_REQUESTS:
+        return requested_appointments_for_partner(partner=partner)
+    if period == PARTNER_LIST_UPCOMING:
+        return (
+            appointments_for_partner(partner)
+            .filter(
+                status__in=(Appointment.Status.REQUESTED, Appointment.Status.CONFIRMED),
+                start_at__gte=current_time,
+            )
+            .prefetch_related("service_items")
+            .order_by("start_at", "created_at")
+        )
+    if period not in (PARTNER_LIST_TODAY, PARTNER_LIST_TOMORROW):
+        raise ValueError(f"Unknown appointment list: {period}")
+    zone = get_zone(partner.timezone)
+    local_today = current_time.astimezone(zone).date()
+    local_date = local_today if period == PARTNER_LIST_TODAY else local_today + timedelta(days=1)
+    start_at = datetime.combine(local_date, time.min, tzinfo=zone).astimezone(datetime_timezone.utc)
+    end_at = datetime.combine(
+        local_date + timedelta(days=1),
+        time.min,
+        tzinfo=zone,
+    ).astimezone(datetime_timezone.utc)
+    return appointments_for_partner_period(
+        partner=partner,
+        start_at=start_at,
+        end_at=end_at,
+        statuses=PARTNER_DAY_LIST_STATUSES,
+    )
+
+
 def appointment_for_partner_by_id(
     *,
     partner: Partner,
@@ -346,3 +408,57 @@ def confirmed_busy_intervals_for_resource(
         exclude_appointment=exclude_appointment,
     ).only("start_at", "end_at")
     return tuple(TimeInterval(item.start_at, item.end_at) for item in appointments)
+
+
+def live_master_proposal_for_client(
+    *,
+    partner: Partner,
+    client_profile,
+    proposal_id,
+    now: datetime | None = None,
+):
+    """Return the master's live proposal addressed to this client, or None.
+
+    The client bot and the client Mini App use this before showing or answering a
+    proposal; a proposal of another client, a client's own request, or one that is
+    no longer pending or has expired is never returned.
+    """
+
+    from apps.appointments.models import AppointmentProposal
+
+    current_time = now or timezone.now()
+    return (
+        AppointmentProposal.objects.filter(
+            partner=partner,
+            appointment__client_profile=client_profile,
+            created_by__isnull=False,
+            id=proposal_id,
+            status=AppointmentProposal.Status.PENDING,
+            expires_at__gt=current_time,
+        )
+        .select_related("partner", "appointment", "appointment__client_profile")
+        .prefetch_related("options", "appointment__service_items")
+        .first()
+    )
+
+
+def master_proposal_option_for_client(*, partner: Partner, client_profile, option_id):
+    """Return one option of a master's proposal addressed to this client, or None."""
+
+    from apps.appointments.models import AppointmentProposalOption
+
+    return (
+        AppointmentProposalOption.objects.filter(
+            id=option_id,
+            proposal__partner=partner,
+            proposal__appointment__client_profile=client_profile,
+            proposal__created_by__isnull=False,
+        )
+        .select_related(
+            "proposal",
+            "proposal__partner",
+            "proposal__appointment",
+            "proposal__appointment__client_profile",
+        )
+        .first()
+    )

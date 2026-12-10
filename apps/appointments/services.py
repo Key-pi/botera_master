@@ -1128,7 +1128,7 @@ def _client_cancellation_policy(
         return ClientCancellationPolicy(allowed=True)
 
     from apps.finance.models import PartnerPenaltySettings
-    from apps.finance.services import is_late_cancellation
+    from apps.finance.selectors import is_late_cancellation
 
     schedule_settings = PartnerScheduleSettings.objects.filter(partner=appointment.partner).first()
     deadline_hours = schedule_settings.cancellation_deadline_hours if schedule_settings else 6

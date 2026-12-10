@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from datetime import timezone as datetime_timezone
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
@@ -133,6 +134,117 @@ def create_appointment_proposal(
         else:
             _on_commit_schedule_client_proposal_notification(proposal.id)
     return proposal
+
+
+def appointment_allows_time_proposal(
+    appointment: Appointment,
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """Return whether any channel may propose new times for this booking.
+
+    A booking request gets alternatives even when its requested time has passed;
+    a confirmed booking must still be ahead. The client must be reachable by bot.
+    """
+
+    from apps.appointments.direct_changes import client_is_unreachable_by_bot
+
+    current_time = now or timezone.now()
+    if appointment.status == Appointment.Status.REQUESTED:
+        allowed_by_status = True
+    elif appointment.status == Appointment.Status.CONFIRMED:
+        allowed_by_status = appointment.start_at > current_time
+    else:
+        allowed_by_status = False
+    return allowed_by_status and not client_is_unreachable_by_bot(appointment)
+
+
+def propose_appointment_times(
+    *,
+    actor: User,
+    appointment: Appointment,
+    start_ats: Iterable[datetime],
+    message: str = "",
+    reason: str = "",
+    now: datetime | None = None,
+) -> AppointmentProposal:
+    """Propose one or more new times; the one rule for admin, bot, and Mini App.
+
+    Any future time is allowed, inside or outside availability, as long as it does
+    not overlap another confirmed appointment. A time that lands on a near-fit slot
+    is marked near-fit. Requests get "alternatives", confirmed bookings get a
+    reschedule proposal; the booking changes only when the client accepts.
+    """
+
+    from apps.appointments.client_booking import matching_bookable_slot
+
+    current_time = now or timezone.now()
+    ensure_partner_access(actor, appointment.partner)
+    unique_start_ats: list[datetime] = []
+    for value in start_ats:
+        _validate_aware_datetime(value, "start_at")
+        normalized = value.astimezone(datetime_timezone.utc)
+        if normalized not in unique_start_ats:
+            unique_start_ats.append(normalized)
+    if not unique_start_ats:
+        raise ValidationError({"options": "Select at least one alternative time."})
+
+    with transaction.atomic():
+        locked = (
+            Appointment.objects.select_for_update()
+            .select_related("partner", "booking_resource", "client_profile")
+            .prefetch_related("service_items")
+            .get(id=appointment.id)
+        )
+        if not appointment_allows_time_proposal(locked, now=current_time):
+            raise ValidationError(
+                {
+                    "appointment": (
+                        "New times can be proposed only for a request or a future confirmed "
+                        "appointment of a client the bot can reach."
+                    )
+                }
+            )
+        duration = timedelta(
+            minutes=sum(item.duration_minutes for item in locked.service_items.all())
+        )
+        options: list[AppointmentProposalOptionInput] = []
+        for index, start_at in enumerate(sorted(unique_start_ats)):
+            if start_at <= current_time:
+                raise ValidationError({"start_at": "Proposed time must be in the future."})
+            if start_at == locked.start_at:
+                raise ValidationError(
+                    {"start_at": "Choose a time different from the current booking."}
+                )
+            if confirmed_appointments_overlapping(
+                booking_resource=locked.booking_resource,
+                start_at=start_at,
+                end_at=start_at + duration,
+                exclude_appointment=(
+                    locked if locked.status == Appointment.Status.CONFIRMED else None
+                ),
+            ).exists():
+                raise ValidationError({"start_at": "This time is already occupied."})
+            slot = matching_bookable_slot(appointment=locked, start_at=start_at, now=current_time)
+            options.append(
+                AppointmentProposalOptionInput(
+                    start_at=start_at,
+                    is_near_fit=bool(slot and slot.is_near_fit),
+                    sort_order=index,
+                )
+            )
+        return create_appointment_proposal(
+            actor=actor,
+            appointment=locked,
+            proposal_type=(
+                AppointmentProposal.Type.REQUESTED_ALTERNATIVES
+                if locked.status == Appointment.Status.REQUESTED
+                else AppointmentProposal.Type.RESCHEDULE_CONFIRMED
+            ),
+            options=options,
+            message=message.strip(),
+            reason=reason.strip(),
+        )
 
 
 def appointment_allows_change_proposal(

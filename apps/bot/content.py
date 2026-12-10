@@ -673,6 +673,22 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         editable=False,
     ),
     _definition(
+        "master.workspace_late_cancel_penalty_confirm",
+        uk=("Створити для {client_name} штраф за пізнє скасування {penalty_amount} {currency}?"),
+        ru=("Создать для {client_name} штраф за позднюю отмену {penalty_amount} {currency}?"),
+        en=("Create a {penalty_amount} {currency} late-cancellation penalty for {client_name}?"),
+        placeholders=("client_name", "penalty_amount", "currency"),
+        editable=False,
+    ),
+    _definition(
+        "master.workspace_late_cancel_penalty_created",
+        uk="Штраф за пізнє скасування створено: {penalty_amount} {currency}.",
+        ru="Штраф за позднюю отмену создан: {penalty_amount} {currency}.",
+        en="Late-cancellation penalty created: {penalty_amount} {currency}.",
+        placeholders=("penalty_amount", "currency"),
+        editable=False,
+    ),
+    _definition(
         "master.workspace_no_show_penalty_created",
         uk="Штраф за неявку створено: {penalty_amount} {currency}.",
         ru="Штраф за неявку создан: {penalty_amount} {currency}.",

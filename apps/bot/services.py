@@ -34,7 +34,6 @@ from apps.clients.services import (
     upsert_telegram_identity,
 )
 from apps.partners.models import Partner
-from apps.schedule.selectors import schedule_settings_for_partner
 from core.security.crypto import decrypt_text, encrypt_text
 from core.security.fingerprints import token_fingerprint
 from core.security.masking import mask_sensitive_text, mask_token
@@ -208,8 +207,9 @@ REQUIRED_PHONE_FIELD_LABELS = {
 def _missing_required_profile_fields(*, partner: Partner, profile) -> str:
     """Return a localized list of profile fields the partner requires for booking."""
 
-    settings = schedule_settings_for_partner(partner)
-    if settings is None or not settings.require_phone_for_booking or profile.phone.strip():
+    from apps.appointments.client_booking import missing_booking_profile_fields
+
+    if not missing_booking_profile_fields(partner=partner, client_profile=profile):
         return ""
     return REQUIRED_PHONE_FIELD_LABELS.get(profile.language, REQUIRED_PHONE_FIELD_LABELS["uk"])
 
@@ -368,6 +368,58 @@ def bind_master_contact_from_start_payload(
         link.consumed_at = current_time
         link.save(update_fields=["consumed_at", "updated_at"])
         return contact
+
+
+def update_master_contact(
+    *,
+    actor: User,
+    contact: PartnerTelegramContact,
+    role: str,
+    is_primary: bool,
+    is_active: bool,
+) -> PartnerTelegramContact:
+    """Change a master contact's role, primary flag, or active state.
+
+    Making a contact the active primary one moves the flag from the previous
+    primary contact, so master notifications always have at most one recipient.
+    """
+
+    ensure_partner_access(actor, contact.partner)
+    if role not in PartnerTelegramContact.Role.values:
+        raise ValidationError({"role": "Unknown contact role."})
+    with transaction.atomic():
+        locked = PartnerTelegramContact.objects.select_for_update().get(id=contact.id)
+        before = {
+            "role": locked.role,
+            "is_primary": locked.is_primary,
+            "is_active": locked.is_active,
+        }
+        if is_primary and is_active:
+            PartnerTelegramContact.objects.filter(
+                partner=locked.partner,
+                is_primary=True,
+                is_active=True,
+            ).exclude(id=locked.id).update(is_primary=False, updated_at=timezone.now())
+        locked.role = role
+        locked.is_primary = bool(is_primary)
+        locked.is_active = bool(is_active)
+        after = {
+            "role": locked.role,
+            "is_primary": locked.is_primary,
+            "is_active": locked.is_active,
+        }
+        if after == before:
+            return locked
+        locked.save(update_fields=["role", "is_primary", "is_active", "updated_at"])
+        record_audit_event(
+            partner=locked.partner,
+            actor=actor,
+            event_type="bot.master_contact_updated",
+            target=locked,
+            message="Master Telegram contact settings changed.",
+            payload={"before": before, "after": after},
+        )
+    return locked
 
 
 def mark_master_contact_delivery_failure(
@@ -619,6 +671,38 @@ def seed_system_templates() -> int:
     return synchronized_count
 
 
+def validate_partner_template_override(
+    *,
+    key: str,
+    language: str,
+    body: str,
+) -> tuple[str, str, str]:
+    """Validate one partner content override; returns cleaned key, language, body.
+
+    Shared by the Bot workspace, the Django admin form, and the future Mini App,
+    so every channel refuses the same unknown keys, system-only keys, and bodies
+    with unknown placeholders.
+    """
+
+    cleaned_key = key.strip()
+    cleaned_language = _normalize_template_language(language)
+    system_template = _system_template_for_key_language(
+        key=cleaned_key,
+        language=cleaned_language,
+    )
+    if not system_template.editable:
+        raise ValidationError({"key": "This template is system-only."})
+    cleaned_body = body.strip()
+    if cleaned_body:
+        validate_template_body(
+            body=cleaned_body,
+            allowed_placeholders=tuple(system_template.placeholder_allowlist),
+            sample_context=system_template.sample_context,
+            content_type=system_template.content_type,
+        )
+    return cleaned_key, cleaned_language, cleaned_body
+
+
 def set_partner_template_override(
     *,
     actor: User,
@@ -631,23 +715,11 @@ def set_partner_template_override(
     """Create or update a partner localized override after strict validation."""
 
     ensure_partner_access(actor, partner)
-    cleaned_key = key.strip()
-    cleaned_language = _normalize_template_language(language)
-    system_template = _system_template_for_key_language(
-        key=cleaned_key,
-        language=cleaned_language,
+    cleaned_key, cleaned_language, cleaned_body = validate_partner_template_override(
+        key=key,
+        language=language,
+        body=body,
     )
-    if not system_template.editable:
-        raise ValidationError({"key": "This template is system-only."})
-
-    cleaned_body = body.strip()
-    if cleaned_body:
-        validate_template_body(
-            body=cleaned_body,
-            allowed_placeholders=tuple(system_template.placeholder_allowlist),
-            sample_context=system_template.sample_context,
-            content_type=system_template.content_type,
-        )
 
     with transaction.atomic():
         override, _created = PartnerTemplateOverride.objects.update_or_create(
@@ -669,7 +741,10 @@ def set_partner_template_override(
             payload={
                 "template_key": cleaned_key,
                 "language": cleaned_language,
-                "content_type": system_template.content_type,
+                "content_type": _system_template_for_key_language(
+                    key=cleaned_key,
+                    language=cleaned_language,
+                ).content_type,
             },
         )
     return override

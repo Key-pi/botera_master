@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -16,7 +16,7 @@ from apps.appointments.models import Appointment
 from apps.audit.services import record_audit_event
 from apps.catalog.models import DEFAULT_CURRENCY
 from apps.finance.models import Expense, PartnerPenaltySettings, Penalty, PenaltyApplication
-from apps.schedule.models import PartnerScheduleSettings
+from apps.finance.selectors import appointment_penalty_status_allows
 
 if TYPE_CHECKING:
     from datetime import date
@@ -204,14 +204,27 @@ def create_late_cancel_penalty_for_appointment(
     appointment: Appointment,
     note: str = "",
 ) -> Penalty:
-    """Create the configured late-cancellation penalty for an appointment."""
+    """Create the configured late-cancellation penalty for an appointment.
 
+    The client's own late cancellation creates it automatically (``actor`` is
+    None); a master may create it for an appointment cancelled late by either
+    side, for example when the client asked the master to cancel.
+    """
+
+    if actor is not None:
+        ensure_partner_access(actor, appointment.partner)
     settings = _penalty_settings_enabled(appointment.partner)
-    if appointment.status != Appointment.Status.CANCELLED_BY_CLIENT:
+    if appointment.status not in {
+        Appointment.Status.CANCELLED_BY_CLIENT,
+        Appointment.Status.CANCELLED_BY_MASTER,
+    }:
         raise ValidationError(
-            {"appointment": "Late-cancel penalty requires a client-cancelled appointment."}
+            {"appointment": "Late-cancel penalty requires a cancelled appointment."}
         )
-    if not is_late_cancellation(appointment=appointment):
+    if not appointment_penalty_status_allows(
+        appointment=appointment,
+        reason=Penalty.Reason.LATE_CANCEL,
+    ):
         raise ValidationError({"appointment": "Appointment was not cancelled late."})
     return create_penalty(
         actor=actor,
@@ -282,21 +295,6 @@ def create_late_arrival_penalty_for_appointment(
         late_by_minutes=late_by_minutes,
         note=penalty_note,
     )
-
-
-def is_late_cancellation(
-    *,
-    appointment: Appointment,
-    cancelled_at: datetime | None = None,
-) -> bool:
-    """Return whether cancellation is inside the partner-configured deadline."""
-
-    cancelled_at = cancelled_at or appointment.cancelled_at or timezone.now()
-    if timezone.is_naive(cancelled_at):
-        raise ValidationError({"cancelled_at": "Datetime must be timezone-aware."})
-    settings = PartnerScheduleSettings.objects.filter(partner=appointment.partner).first()
-    deadline_hours = settings.cancellation_deadline_hours if settings else 6
-    return cancelled_at > appointment.start_at - timedelta(hours=deadline_hours)
 
 
 def apply_penalties_to_appointment(

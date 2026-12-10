@@ -108,7 +108,11 @@ class Appointment(PartnerBoundModel):
         ]
 
     def __str__(self) -> str:
-        return f"{self.client_profile} {self.start_at} ({self.status})"
+        # Shown in admin titles and breadcrumbs: partner-local time and the status label.
+        from core.timezones import to_partner_time
+
+        local_start = to_partner_time(self.start_at, self.partner.timezone)
+        return f"{self.client_profile} · {local_start:%Y-%m-%d %H:%M} · {self.get_status_display()}"
 
     @property
     def is_final(self) -> bool:

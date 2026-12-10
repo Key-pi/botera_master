@@ -1,0 +1,27 @@
+{% load i18n %}
+<fieldset class="module" id="recent-activity">
+  <h2>{% translate "Recent activity" %}</h2>
+  {% if recent_activity %}
+    <table>
+      <thead>
+        <tr>
+          <th>{% translate "When" %}</th>
+          <th>{% translate "What" %}</th>
+          <th>{% translate "Who" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in recent_activity %}
+          <tr>
+            <td>{{ row.created_at|date:"SHORT_DATETIME_FORMAT" }}</td>
+            <td>{{ row.title }}{% if row.reason %} · {{ row.reason }}{% endif %}</td>
+            <td>{{ row.actor }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p>{% translate "No recorded activity yet." %}</p>
+  {% endif %}
+  <p><a href="{{ activity_log_url }}">{% translate "Open the full activity log" %}</a></p>
+</fieldset>

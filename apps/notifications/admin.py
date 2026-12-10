@@ -32,6 +32,17 @@ class PartnerNotificationSettingsAdmin(PartnerScopedAdminMixin, admin.ModelAdmin
     search_fields = ["partner__name"]
     autocomplete_fields = ["partner"]
 
+    # Settings change only through the Bot workspace (Notifications tab), which uses
+    # update_partner_notification_settings, so every channel validates the same way.
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
 
 @admin.register(ReminderRule)
 class ReminderRuleAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
@@ -39,6 +50,16 @@ class ReminderRuleAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
     list_filter = ["target", "is_active", "partner"]
     search_fields = ["partner__name"]
     autocomplete_fields = ["partner"]
+
+    # Reminder rules change only through replace_partner_reminder_rules (Bot workspace).
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(ScheduledNotification)

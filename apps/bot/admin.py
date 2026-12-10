@@ -4,7 +4,7 @@ from django.utils.html import format_html, format_html_join
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.selectors import partner_ids_for_user
-from apps.bot.forms import BotInstanceAdminForm
+from apps.bot.forms import BotInstanceAdminForm, PartnerTemplateOverrideAdminForm
 from apps.bot.models import (
     BotInstance,
     PartnerTelegramContact,
@@ -16,9 +16,12 @@ from apps.bot.services import (
     activate_partner_bot,
     check_bot_connection,
     create_master_contact_link,
+    reset_partner_template_override,
     seed_system_templates,
     set_bot_status,
     set_bot_token,
+    set_partner_template_override,
+    update_master_contact,
 )
 from apps.partners.selectors import visible_partners_for_user
 from core.admin import PartnerScopedAdminMixin
@@ -246,6 +249,19 @@ class PartnerTelegramContactAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
     def has_add_permission(self, request):
         return False
 
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def save_model(self, request, obj, form, change):
+        stored = update_master_contact(
+            actor=request.user,
+            contact=obj,
+            role=form.cleaned_data["role"],
+            is_primary=form.cleaned_data["is_primary"],
+            is_active=form.cleaned_data["is_active"],
+        )
+        _copy_model_state(target=obj, source=stored)
+
 
 @admin.register(PartnerTelegramContactLink)
 class PartnerTelegramContactLinkAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
@@ -285,11 +301,45 @@ class SystemTemplateAdmin(admin.ModelAdmin):
 
 @admin.register(PartnerTemplateOverride)
 class PartnerTemplateOverrideAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
+    """Raw override rows; writes go through the same services as the Bot workspace."""
+
+    form = PartnerTemplateOverrideAdminForm
     list_display = ["partner", "key", "language", "is_active", "last_validated_at"]
     list_filter = ["language", "is_active", "partner"]
     search_fields = ["partner__name", "key", "body"]
     autocomplete_fields = ["partner"]
     readonly_fields = ["last_validated_at", "created_at", "updated_at"]
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly = list(super().get_readonly_fields(request, obj))
+        if obj is not None:
+            readonly.extend(["partner", "key", "language"])
+        return readonly
+
+    def save_model(self, request, obj, form, change):
+        stored = set_partner_template_override(
+            actor=request.user,
+            partner=obj.partner if change else form.cleaned_data["partner"],
+            key=obj.key if change else form.cleaned_data["key"],
+            language=obj.language if change else form.cleaned_data["language"],
+            body=form.cleaned_data["body"],
+            is_active=form.cleaned_data["is_active"],
+        )
+        for field in stored._meta.concrete_fields:
+            setattr(obj, field.attname, getattr(stored, field.attname))
+        obj._state.adding = False
+
+    def delete_model(self, request, obj):
+        reset_partner_template_override(
+            actor=request.user,
+            partner=obj.partner,
+            key=obj.key,
+            language=obj.language,
+        )
+
+    def delete_queryset(self, request, queryset):
+        for override in queryset.select_related("partner"):
+            self.delete_model(request, override)
 
 
 def _copy_model_state(*, target: BotInstance, source: BotInstance) -> None:

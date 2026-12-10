@@ -1288,19 +1288,22 @@ def resend_failed_notification(
     *,
     actor: User,
     notification: ScheduledNotification,
+    deliver: DeliverNotification | None = None,
 ) -> ScheduledNotification:
-    """Queue a partner-visible failed notification again from admin.
+    """Send a partner-visible failed notification again; every channel uses this.
 
-    The worker sends it on its next pass (or later, while the partner bot is not
-    active). The existing delivery history is kept, and obsolete notifications are
-    skipped by the normal checks instead of being sent late.
+    Without ``deliver`` (admin) the worker sends it on its next pass; with it (the
+    master's Telegram button) it is sent right away when the bot is active. While
+    the partner or bot is stopped it waits in the queue. The delivery history is
+    kept, and obsolete notifications are skipped instead of being sent late.
     """
 
     ensure_partner_access(actor, notification.partner)
     if not notification.failed_visible_to_partner:
         raise ValidationError({"notification": "Only failed notifications can be resent."})
+    current_time = timezone.now()
     with transaction.atomic():
-        queued = retry_failed_notification(notification=notification)
+        queued = retry_failed_notification(notification=notification, now=current_time)
         record_audit_event(
             partner=notification.partner,
             actor=actor,
@@ -1308,6 +1311,13 @@ def resend_failed_notification(
             target=queued,
             message="Failed notification queued again.",
             payload={"notification_type": queued.type},
+        )
+    if deliver is not None:
+        # Telegram I/O happens only after the queue change and audit are committed.
+        queued = _dispatch_requeued_notification(
+            notification=queued,
+            deliver=deliver,
+            now=current_time,
         )
     return queued
 
@@ -1330,16 +1340,34 @@ def retry_failed_notification(
         locked.save(update_fields=["status", "due_at", "updated_at"])
         emit_notification_manual_retry(notification=locked)
 
-    if deliver is not None and partner_delivery_allowed(locked.partner):
-        dispatch_notification(notification=locked, deliver=deliver, now=current_time)
-        locked.refresh_from_db()
-        if (
-            locked.status == ScheduledNotification.Status.SKIPPED
-            and locked.failed_visible_to_partner
-        ):
-            locked.failed_visible_to_partner = False
-            locked.save(update_fields=["failed_visible_to_partner", "updated_at"])
+    if deliver is not None:
+        locked = _dispatch_requeued_notification(
+            notification=locked,
+            deliver=deliver,
+            now=current_time,
+        )
     return locked
+
+
+def _dispatch_requeued_notification(
+    *,
+    notification: ScheduledNotification,
+    deliver: DeliverNotification,
+    now: datetime,
+) -> ScheduledNotification:
+    """Send a just-requeued notification now, unless delivery is on hold."""
+
+    if not partner_delivery_allowed(notification.partner):
+        return notification
+    dispatch_notification(notification=notification, deliver=deliver, now=now)
+    notification.refresh_from_db()
+    if (
+        notification.status == ScheduledNotification.Status.SKIPPED
+        and notification.failed_visible_to_partner
+    ):
+        notification.failed_visible_to_partner = False
+        notification.save(update_fields=["failed_visible_to_partner", "updated_at"])
+    return notification
 
 
 def schedule_failed_delivery_to_master(

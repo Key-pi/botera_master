@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import timedelta
 
-from django.db.models import Count, Min, QuerySet
+from django.db.models import Count, Min, Q, QuerySet
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import ngettext
@@ -89,6 +89,29 @@ def recent_audit_events_for_partner(
         audit_events_for_partner(partner)
         .filter(event_type__in=tuple(event_types))
         .order_by("-created_at", "-id")[:limit]
+    )
+
+
+def recent_audit_events_for_targets(
+    partner,
+    *,
+    targets: dict[str, list],
+    limit: int = 10,
+) -> tuple[AuditEvent, ...]:
+    """Return the newest partner activity about the given objects (card history).
+
+    ``targets`` maps a target type (the model class name the audit stores) to the
+    object ids to include, for example ``{"Appointment": [appointment.id]}``.
+    """
+
+    condition = Q()
+    for target_type, ids in targets.items():
+        if ids:
+            condition |= Q(target_type=target_type, target_id__in=[str(value) for value in ids])
+    if not condition:
+        return ()
+    return tuple(
+        audit_events_for_partner(partner).filter(condition).order_by("-created_at", "-id")[:limit]
     )
 
 

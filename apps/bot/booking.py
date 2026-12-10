@@ -12,6 +12,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from apps.appointments.client_booking import (
+    BOOKING_PROFILE_FIELD_PHONE,
     BookingServiceLine,
     BookingSummary,
     available_booking_dates,
@@ -21,6 +22,7 @@ from apps.appointments.client_booking import (
     booking_services_page,
     build_booking_summary,
     confirm_client_booking,
+    missing_booking_profile_fields,
 )
 from apps.bot.pagination import paginate_telegram_entities
 from apps.catalog.models import Service, ServiceCategory
@@ -28,6 +30,7 @@ from apps.catalog.selectors import active_services_for_booking
 from apps.clients.models import ClientProfile
 from apps.partners.models import Partner
 from apps.schedule.models import PartnerScheduleSettings
+from apps.schedule.selectors import effective_schedule_settings
 from core.money import Money
 from core.timezones import to_partner_time
 
@@ -773,8 +776,9 @@ def confirm_booking_reply(
 def booking_requires_phone(*, partner: Partner, client_profile: ClientProfile) -> bool:
     """Return whether this client is missing the partner-required booking phone."""
 
-    return (
-        _schedule_settings(partner).require_phone_for_booking and not client_profile.phone.strip()
+    return BOOKING_PROFILE_FIELD_PHONE in missing_booking_profile_fields(
+        partner=partner,
+        client_profile=client_profile,
     )
 
 
@@ -1084,7 +1088,7 @@ def _active_service_for_partner(*, partner: Partner, service_id: UUID) -> Servic
 
 
 def _schedule_settings(partner: Partner) -> PartnerScheduleSettings:
-    settings, _created = PartnerScheduleSettings.objects.get_or_create(partner=partner)
+    settings = effective_schedule_settings(partner)
     return settings
 
 

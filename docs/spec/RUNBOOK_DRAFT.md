@@ -230,6 +230,10 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/partner/bot/` | Bot workspace: Instance, Settings, Content, Notifications, Booking, Penalties tabs; each tab lists its recent changes, and a "Settings need attention" block appears when stored values fail current validation |
 | `/admin/notifications/schedulednotification/<id>/resend/` | POST only: queue one partner-visible failed notification again (used by the dashboard button; the changelist also has a bulk **Resend selected failed notifications** action) |
 | `/admin/schedule/availabilitywindow/<id>/change/` and `.../delete/` | Owners edit or delete a future availability window; appointments left outside availability are listed and need confirmation |
+| `/admin/clients/clientprofile/add/` | Create a client without Telegram (name or phone required); a later Telegram client with the same phone gets a merge suggestion |
+| `/admin/appointments/appointment/<id>/cancel-proposal/` | POST only: withdraw the master's pending proposal |
+| `/admin/appointments/appointment/<id>/penalties/settle/` | POST only: mark every penalty applied to the appointment as paid |
+| `/admin/appointments/appointment/<id>/penalties/late-cancel/` | Optional late-cancellation penalty for an appointment cancelled after the deadline |
 | `/admin/appointments/appointment/<id>/propose-change/` | Send a reachable client a proposal to change time, services, price, duration, or comment |
 | `/admin/appointments/appointment/<id>/change-directly/` | Direct time/service/price/comment change for a client the bot cannot reach (audited, optional reason) |
 | `/admin/clients/clientprofile/<id>/merge/<other_id>/` | Confirm and merge a phone-matched manual client into the Telegram client |
@@ -319,6 +323,18 @@ permissions change, and once for installations that already contain partner
 owners. The command is idempotent; `--dry-run` only reports the affected count.
 Do not manually add broad model permissions to owner accounts: every permitted
 admin surface must first be tenant-scoped and safe for its available writes.
+Since 2026-12-10 owners also have `clients.add_clientprofile` (the **Add client
+without Telegram** form), so run `init` or `sync_partner_owner_access` after
+deploying that change.
+
+Every admin write goes through the owner service that the bot and the planned
+Mini App use: raw bot content overrides (`set_partner_template_override` /
+`reset_partner_template_override`, with the same placeholder validation as the Bot
+workspace), master Telegram contacts (`update_master_contact`, which moves the
+primary flag instead of failing), clients, appointments, schedule, catalog,
+finance, and broadcasts. Notification settings and reminder rules are read-only
+in admin for everyone, including superusers; change them in the Bot workspace
+**Notifications** tab.
 
 ## Partner Bot Setup In Admin
 

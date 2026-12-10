@@ -193,6 +193,8 @@ Superuser can:
 - Expenses can be edited or deleted by the partner, and these changes must be audit logged.
 - Partner client card should show client data, future appointments, appointment history, unpaid penalties, visit count, and total amount spent with this partner.
 - Partner Activity Log should exist as a standalone screen, while appointment and client cards may also show short related local history.
+- Implemented (2026-12-10): the admin appointment card shows the last ten Activity Log entries about the appointment, its proposals, and its penalties; the client card shows them for the client, the client's appointments, and the client's penalties. Both link to the full Activity Log.
+- Implemented (2026-12-10): partner owners can create a client without Telegram from the client list (**Add client without Telegram**), not only while creating a manual appointment.
 - Superuser admin in MVP can remain Django-admin-like/pragmatic rather than a polished separate product dashboard, with dedicated operational views/filters for health, setup-required partners, and problems/incidents.
 
 ### Services
@@ -249,6 +251,7 @@ Superuser can:
 - Conflict list shows client, service, current/old appointment time, conflict reason/problem, and available actions.
 - Available conflict actions: leave as is, propose reschedule, cancel, or message client.
 - Partner can send concrete alternative slots to clients.
+- Implemented rule for master time proposals, the same in admin, the Telegram master workspace, and the Mini App (2026-12-10): a request (even one whose time passed) or a future confirmed appointment of a client the bot can reach may get new times; every proposed time must be in the future, differ from the current time, and not overlap another confirmed appointment. It may lie outside availability. A time that lands on a near-fit slot is marked near-fit. The Telegram flow still lists free slots as a convenience.
 - If proposed slots do not fit, client can choose another available slot or cancel.
 - Bulk actions for schedule conflicts are part of MVP.
 - From active conflicts, the partner can ask selected Telegram-linked clients to choose another
@@ -570,7 +573,7 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - The confirmed conceptual schema is `SystemTemplate(key, language)` plus `PartnerTemplateOverride(partner, key, language)`.
 - System templates define default text/label, content type, allowed placeholders, and whether the template is required.
 - Partner overrides are optional and language-specific.
-- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (159 keys on 2026-12-10, 78 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
+- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (161 keys on 2026-12-10, 78 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
 - Partner should have broad control over bot content in MVP, including as many user-facing bot messages and button labels as is practical for the initial release.
 - MVP editable content should include booking flow, reminders, cancellation/reschedule, client profile, broadcast buttons, contact master, penalties, and no-show related messages/buttons.
 - MVP editable content key groups start with: start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.
@@ -751,6 +754,7 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - If client tries to cancel after the deadline and penalties are disabled, the bot does not allow self-service cancellation and suggests contacting the master.
 - Master can cancel an appointment after the client deadline.
 - Master can cancel without penalty or manually create/apply a penalty where appropriate.
+- Implemented (2026-12-10): after an appointment is cancelled later than the cancellation deadline (by the master or by the client) and penalties are enabled, the admin appointment card and the master's Telegram appointment card offer the configured late-cancellation penalty. Cancelling late from admin opens the penalty form right away; it stays optional. One late-cancellation penalty per appointment.
 - MVP currency is UAH.
 - Money amounts must be stored as integer minor units. Example: `500.00 UAH` is stored as `50000`.
 - MVP appointment total is `selected_service_price_snapshots_sum + penalties_applied_to_this_appointment`.
@@ -772,6 +776,7 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - The master chooses which unpaid penalties to apply to the current appointment.
 - Master separately marks whether a penalty is paid.
 - Penalty payment/waiver is managed from the client penalty/debt context, while appointments show applied penalties that affected their total.
+- Implemented (2026-12-10): the admin appointment card can also mark all penalties applied to that appointment as paid in one step, like the master's Telegram card; it can withdraw the master's pending proposal and link to messaging the client.
 - Master can manually waive/remove a penalty.
 - Client does not need penalty-specific messaging in MVP; the general "contact master" action is enough.
 - Client-facing price display should be detailed: service price, penalties, and final total.

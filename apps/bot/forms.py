@@ -8,8 +8,12 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.translation import gettext_lazy as _
 
 from apps.bot.content import TemplateDefinition
-from apps.bot.models import BotInstance
-from apps.bot.services import validate_bot_token_for_partner, validate_template_body
+from apps.bot.models import BotInstance, PartnerTemplateOverride
+from apps.bot.services import (
+    validate_bot_token_for_partner,
+    validate_partner_template_override,
+    validate_template_body,
+)
 from apps.notifications.models import (
     MAX_CLIENT_REMINDER_OFFSET_MINUTES,
     MAX_CLIENT_REMINDER_RULES,
@@ -57,6 +61,39 @@ DURATION_UNIT_MULTIPLIERS = {
     "hours": 60,
     "days": 24 * 60,
 }
+
+
+class PartnerTemplateOverrideAdminForm(forms.ModelForm):
+    """Validate a raw override row with the same rules as the Bot workspace."""
+
+    class Meta:
+        model = PartnerTemplateOverride
+        fields = ["partner", "key", "language", "body", "is_active"]
+
+    def clean(self):
+        cleaned_data = super().clean()
+        key = cleaned_data.get("key") or getattr(self.instance, "key", "")
+        language = cleaned_data.get("language") or getattr(self.instance, "language", "")
+        body = cleaned_data.get("body", "")
+        if not key or not language:
+            return cleaned_data
+        try:
+            cleaned_key, cleaned_language, cleaned_body = validate_partner_template_override(
+                key=key,
+                language=language,
+                body=body or "",
+            )
+        except DjangoValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                for field_name, messages in exc.message_dict.items():
+                    target = field_name if field_name in self.fields else None
+                    for message in messages:
+                        self.add_error(target, message)
+            else:
+                self.add_error("body", exc)
+            return cleaned_data
+        cleaned_data.update(key=cleaned_key, language=cleaned_language, body=cleaned_body)
+        return cleaned_data
 
 
 class BotInstanceAdminForm(forms.ModelForm):

@@ -8,6 +8,42 @@ from apps.clients.models import ClientProfile
 from apps.clients.services import validate_client_profile_details
 
 
+class ManualClientAdminForm(forms.Form):
+    """Create a client without Telegram from admin (validated by the client service)."""
+
+    partner = forms.ModelChoiceField(queryset=None, label=_("Partner"))
+    name = forms.CharField(label=_("Name"), max_length=255, required=False)
+    phone = forms.CharField(label=_("Phone"), max_length=32, required=False)
+    language = forms.ChoiceField(
+        label=_("Language"),
+        choices=(
+            ("uk", _("Ukrainian")),
+            ("ru", _("Russian")),
+            ("en", _("English")),
+        ),
+    )
+    private_master_note = forms.CharField(
+        label=_("Private note"),
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+
+    def __init__(self, *args, partner_queryset, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["partner"].queryset = partner_queryset
+        if partner_queryset.count() == 1:
+            self.fields["partner"].initial = partner_queryset.first()
+            self.fields["partner"].widget = forms.HiddenInput()
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if not (cleaned_data.get("name") or "").strip() and not (
+            cleaned_data.get("phone") or ""
+        ).strip():
+            raise DjangoValidationError(_("Enter a name or a phone number."))
+        return cleaned_data
+
+
 class ClientProfileAdminForm(forms.ModelForm):
     """Validate the small partner-editable portion of a client profile."""
 

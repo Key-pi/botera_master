@@ -20,6 +20,7 @@ from apps.appointments.models import Appointment, AppointmentProposal
 from apps.appointments.proposals import (
     AppointmentProposalOptionInput,
     create_appointment_proposal,
+    propose_appointment_times,
 )
 from apps.appointments.selectors import (
     appointments_for_client,
@@ -45,6 +46,7 @@ from apps.schedule.models import PartnerScheduleSettings
 from apps.schedule.selectors import (
     availability_windows_for_resource,
     blocked_times_for_resource,
+    effective_schedule_settings,
 )
 from apps.schedule.services import (
     GeneratedSlot,
@@ -157,6 +159,9 @@ class ClientProfileOverview:
     client_profile: ClientProfile
     visit_count: int
     future_appointments: Page[Appointment]
+
+
+BOOKING_PROFILE_FIELD_PHONE = "phone"
 
 
 def booking_category_page(
@@ -318,7 +323,10 @@ def confirm_client_booking(
     booking_resource = booking_resource or get_or_create_default_booking_resource(partner=partner)
     summary = build_booking_summary(partner=partner, selected_service_ids=selected_service_ids)
     schedule_settings = _schedule_settings_for_booking(partner)
-    if schedule_settings.require_phone_for_booking and not client_profile.phone.strip():
+    if BOOKING_PROFILE_FIELD_PHONE in missing_booking_profile_fields(
+        partner=partner,
+        client_profile=client_profile,
+    ):
         raise ValidationError({"phone": "Phone is required before booking."})
     local_date = to_partner_time(start_at, partner.timezone).date()
     matching_slot = _find_matching_slot(
@@ -494,44 +502,18 @@ def create_requested_alternative_proposal(
     selected_start_ats: Iterable[datetime],
     now: datetime | None = None,
 ) -> AppointmentProposal:
-    """Create a requested-alternatives proposal from freshly validated slots."""
+    """Offer alternative times for a booking request (Telegram master flow)."""
 
-    current_time = now or timezone.now()
-    start_ats = _unique_aware_datetimes(selected_start_ats)
-    if not start_ats:
-        raise ValidationError({"options": "Select at least one alternative time."})
-
-    with transaction.atomic():
-        appointment = (
-            Appointment.objects.select_for_update()
-            .select_related("partner", "booking_resource", "client_profile")
-            .prefetch_related("service_items")
-            .get(id=appointment.id)
-        )
-        _validate_requested_alternative_access(
-            actor=actor,
-            partner=partner,
-            appointment=appointment,
-        )
-        option_inputs = []
-        for start_at in start_ats:
-            matching_slot = _find_matching_requested_alternative_slot(
-                appointment=appointment,
-                start_at=start_at,
-                now=current_time,
-            )
-            option_inputs.append(
-                AppointmentProposalOptionInput(
-                    start_at=matching_slot.start_at,
-                    is_near_fit=matching_slot.is_near_fit,
-                )
-            )
-        return create_appointment_proposal(
-            actor=actor,
-            appointment=appointment,
-            proposal_type=AppointmentProposal.Type.REQUESTED_ALTERNATIVES,
-            options=option_inputs,
-        )
+    if appointment.partner_id != partner.id:
+        raise ValidationError({"appointment": "Appointment is not available to this partner."})
+    if appointment.status != Appointment.Status.REQUESTED:
+        raise ValidationError({"appointment": "Appointment is no longer requested."})
+    return propose_appointment_times(
+        actor=actor,
+        appointment=appointment,
+        start_ats=selected_start_ats,
+        now=now,
+    )
 
 
 def available_master_reschedule_dates(
@@ -597,6 +579,47 @@ def available_master_reschedule_slots(
     return paginate_telegram_entities(slots, page=page, per_page=per_page)
 
 
+def matching_bookable_slot(
+    *,
+    appointment: Appointment,
+    start_at: datetime,
+    now: datetime | None = None,
+) -> BookingSlotOption | None:
+    """Return the free slot that starts exactly at ``start_at``, or None.
+
+    Used to mark a proposed time as near-fit when it lands on a near-fit slot. A
+    proposed time does not have to be a free slot.
+    """
+
+    current_time = now or timezone.now()
+    finder = (
+        _find_matching_requested_alternative_slot
+        if appointment.status == Appointment.Status.REQUESTED
+        else _find_matching_reschedule_slot
+    )
+    try:
+        return finder(appointment=appointment, start_at=start_at, now=current_time)
+    except ValidationError:
+        return None
+
+
+def missing_booking_profile_fields(
+    *,
+    partner: Partner,
+    client_profile: ClientProfile,
+) -> tuple[str, ...]:
+    """Return client profile fields the partner requires before a booking.
+
+    One rule for the bot, the client Mini App, and ``confirm_client_booking``,
+    which refuses the booking while anything is missing. Currently only the phone.
+    """
+
+    settings = effective_schedule_settings(partner)
+    if settings.require_phone_for_booking and not client_profile.phone.strip():
+        return (BOOKING_PROFILE_FIELD_PHONE,)
+    return ()
+
+
 def create_master_reschedule_proposal(
     *,
     actor: User,
@@ -605,45 +628,18 @@ def create_master_reschedule_proposal(
     selected_start_ats: Iterable[datetime],
     now: datetime | None = None,
 ) -> AppointmentProposal:
-    """Create a multi-option reschedule proposal after fresh slot validation."""
+    """Propose new times for a confirmed appointment (Telegram master flow)."""
 
-    current_time = now or timezone.now()
-    start_ats = _unique_aware_datetimes(selected_start_ats)
-    if not start_ats:
-        raise ValidationError({"options": "Select at least one alternative time."})
-
-    with transaction.atomic():
-        appointment = (
-            Appointment.objects.select_for_update()
-            .select_related("partner", "booking_resource", "client_profile")
-            .prefetch_related("service_items")
-            .get(id=appointment.id)
-        )
-        _validate_master_reschedule_access(
-            actor=actor,
-            partner=partner,
-            appointment=appointment,
-            now=current_time,
-        )
-        option_inputs = []
-        for start_at in start_ats:
-            matching_slot = _find_matching_reschedule_slot(
-                appointment=appointment,
-                start_at=start_at,
-                now=current_time,
-            )
-            option_inputs.append(
-                AppointmentProposalOptionInput(
-                    start_at=matching_slot.start_at,
-                    is_near_fit=matching_slot.is_near_fit,
-                )
-            )
-        return create_appointment_proposal(
-            actor=actor,
-            appointment=appointment,
-            proposal_type=AppointmentProposal.Type.RESCHEDULE_CONFIRMED,
-            options=option_inputs,
-        )
+    if appointment.partner_id != partner.id:
+        raise ValidationError({"appointment": "Appointment is not available to this partner."})
+    if appointment.status != Appointment.Status.CONFIRMED:
+        raise ValidationError({"appointment": "Only a confirmed appointment can be moved."})
+    return propose_appointment_times(
+        actor=actor,
+        appointment=appointment,
+        start_ats=selected_start_ats,
+        now=now,
+    )
 
 
 def available_client_requested_alternative_dates(
@@ -1377,18 +1373,6 @@ def _validate_client_requested_alternative_selection(
         raise ValidationError({"proposal": "Proposal is no longer available."})
     if appointment.status != Appointment.Status.REQUESTED:
         raise ValidationError({"appointment": "Appointment is no longer requested."})
-
-
-def _unique_aware_datetimes(values: Iterable[datetime]) -> tuple[datetime, ...]:
-    unique_values: list[datetime] = []
-    seen: set[datetime] = set()
-    for value in values:
-        _validate_aware_datetime(value, "start_at")
-        normalized = value.astimezone(datetime_timezone.utc)
-        if normalized not in seen:
-            seen.add(normalized)
-            unique_values.append(normalized)
-    return tuple(unique_values)
 
 
 def _active_services_for_selection(

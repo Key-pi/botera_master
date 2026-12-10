@@ -3421,7 +3421,7 @@ msgstr "Повідомлення в черзі для доставки Telegram.
 #: templates/admin/messaging/conversationmessage/reply_form.html:9
 #: templates/schedule/calendar.html:729
 msgid "Message client"
-msgstr "Клієнт повідомлень"
+msgstr "Написати клієнту"
 
 #: apps/messaging/forms.py:18
 msgid "Write a message to the client"
@@ -5599,3 +5599,86 @@ msgstr "Зміни надіслано клієнту. До його згоди �
 
 msgid "Send to the client"
 msgstr "Надіслати клієнту"
+
+msgid "There is no pending proposal to cancel."
+msgstr "Немає пропозиції, яка очікує відповіді."
+
+msgid "The proposal was withdrawn. The client can no longer accept it."
+msgstr "Пропозицію відкликано. Клієнт більше не зможе її прийняти."
+
+msgid "This appointment has no unpaid applied penalties."
+msgstr "У цьому записі немає неоплачених застосованих штрафів."
+
+msgid "Create late-cancellation penalty"
+msgstr "Створити штраф за пізнє скасування"
+
+msgid "Withdraw proposal"
+msgstr "Відкликати пропозицію"
+
+msgid "Mark applied penalties paid"
+msgstr "Позначити застосовані штрафи оплаченими"
+
+msgid "The appointment was cancelled after the cancellation deadline. Review the optional late-cancellation penalty."
+msgstr "Запис скасовано після дедлайну скасування. Перегляньте можливий штраф за пізнє скасування."
+
+msgid "New times can be proposed only for a request or a future confirmed appointment of a client the bot can reach."
+msgstr "Новий час можна запропонувати лише для запиту або майбутнього підтвердженого запису клієнта, з яким бот може зв'язатися."
+
+msgid "A proposal is waiting for the client's answer until %(expires)s. The appointment stays as it is until the client accepts."
+msgstr "Пропозиція очікує відповіді клієнта до %(expires)s. До згоди клієнта запис залишається без змін."
+
+msgid "%(count)s applied penalty marked as paid."
+msgid_plural "%(count)s applied penalties marked as paid."
+msgstr[0] "Оплаченими позначено застосованих штрафів: %(count)s."
+msgstr[1] "Оплаченими позначено застосованих штрафів: %(count)s."
+msgstr[2] "Оплаченими позначено застосованих штрафів: %(count)s."
+msgstr[3] "Оплаченими позначено застосованих штрафів: %(count)s."
+
+msgid "One unpaid penalty is included in this appointment."
+msgid_plural "%(counter)s unpaid penalties are included in this appointment."
+msgstr[0] "До цього запису включено неоплачених штрафів: %(counter)s."
+msgstr[1] "До цього запису включено неоплачених штрафів: %(counter)s."
+msgstr[2] "До цього запису включено неоплачених штрафів: %(counter)s."
+msgstr[3] "До цього запису включено неоплачених штрафів: %(counter)s."
+
+msgid "When"
+msgstr "Коли"
+
+msgid "What"
+msgstr "Що"
+
+msgid "Who"
+msgstr "Хто"
+
+msgid "Recent activity"
+msgstr "Нещодавні дії"
+
+msgid "Client created."
+msgstr "Клієнта створено."
+
+msgid "Created client without Telegram."
+msgstr "Створено клієнта без Telegram."
+
+msgid "Add client without Telegram"
+msgstr "Додати клієнта без Telegram"
+
+msgid "Enter a name or a phone number."
+msgstr "Вкажіть ім'я або номер телефону."
+
+msgid "No recorded activity yet."
+msgstr "Дій ще не записано."
+
+msgid "Open the full activity log"
+msgstr "Відкрити повний журнал дій"
+
+msgid "Master Telegram contact changed"
+msgstr "Змінено Telegram-контакт майстра"
+
+msgid "Use this for a client who books by phone or in person. If the client later starts your bot with the same phone, the client card suggests merging the two profiles."
+msgstr "Для клієнта, який записується телефоном або особисто. Якщо згодом клієнт запустить вашого бота з тим самим телефоном, картка клієнта запропонує об'єднати профілі."
+
+msgid "Services total"
+msgstr "Сума послуг"
+
+msgid "Confirmation mode at booking"
+msgstr "Режим підтвердження під час запису"

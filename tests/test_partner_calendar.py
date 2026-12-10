@@ -966,10 +966,9 @@ def test_calendar_appointment_panel_reuses_tenant_safe_action_flows(client) -> N
     assert actions["complete_url"].endswith("?target=completed")
     assert actions["no_show_url"].endswith("?target=no_show")
     assert actions["cancel_url"].endswith("?target=cancelled_by_master")
-    assert actions["proposal_url"] == reverse(
-        "admin:appointments_appointment_propose_time",
-        args=[appointment.id],
-    )
+    # The appointment already started: the shared rule allows new times only for a
+    # request or a future confirmed booking, in every channel.
+    assert actions["proposal_url"] is None
     assert actions["message_url"] == reverse(
         "admin:messaging_conversationmessage_reply",
         args=[context["client"].id],
@@ -981,7 +980,7 @@ def test_calendar_appointment_panel_reuses_tenant_safe_action_flows(client) -> N
     assert "500.00 UAH" in content
     assert "Mark completed" in content
     assert "Mark no-show" in content
-    assert "Propose another time" in content
+    assert "Propose another time" not in content
     assert "Message client" in content
 
     preselected_status_response = client.get(actions["complete_url"])
