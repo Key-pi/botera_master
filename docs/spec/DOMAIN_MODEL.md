@@ -774,7 +774,7 @@ Delivery invariant:
 - Stale requested reminder base interval minimum is 10 minutes and maximum is 72 hours.
 - Default stale requested reminder base interval is 3 hours.
 - Failed reminder alerts to the partner should be created after automatic delivery retries are exhausted.
-- Failed reminder delivery uses 3 automatic attempts with backoff of 1 minute, 5 minutes, then 15 minutes.
+- Failed reminder delivery uses 3 delivery attempts in total, waiting 1 minute after the first failure and 5 minutes after the second.
 - Telegram "bot blocked by user" or equivalent unreachable-client signal is terminal for that delivery: no retry, mark the client unavailable for that specific partner bot, and retain profile/history.
 - Master-triggered resend creates a new attempt while preserving delivery history. The failed marker remains until a resend succeeds or the partner handles the failure.
 
@@ -938,6 +938,7 @@ Initial cleanup-eligible categories:
 
 - Detailed per-recipient broadcast delivery records.
 - Delivery attempt records.
+- Finished scheduled notification records (never while queued or sending).
 - Partner-visible technical logs.
 - Platform/system logs.
 - Other future high-volume technical records that are useful only for a limited window.

@@ -3,13 +3,13 @@
 Status: approved MVP platform-diagnostic taxonomy. Storage, components, severities, and the
 redacting writer are implemented; most event codes below are a target catalogue that the code
 does not emit yet (see Implementation Status).
-Last updated: 2026-11-14.
+Last updated: 2026-12-10.
 
 This document defines platform-only diagnostic categories and event codes for MVP. Partner-visible Activity Log remains business-friendly and partner-scoped. Platform diagnostics are for superuser/developer operations and must use masked/redacted payloads.
 
 ## Implementation Status
 
-Checked against the code on 2026-11-14.
+Checked against the code on 2026-11-14 and 2026-12-10.
 
 Implemented:
 - `audit.PlatformDiagnostic` with the component and severity values listed below, nullable
@@ -23,6 +23,9 @@ Implemented:
 
 Emitted codes today:
 - `cleanup.deleted_records` (info) from the daily cleanup job.
+- `bot_runner.token_validation_failed` (error) from the polling runner when Telegram rejects a
+  bot token at startup (`metadata.reason_code` is `telegram_unauthorized` or
+  `bot_token_invalid`). The same bot also moves to `BotInstance.status=error`.
 
 Not emitted yet: every other code in this document. Until those emitters exist, the real signals
 are:
@@ -31,7 +34,8 @@ are:
 | --- | --- |
 | Bot skipped at runner start (setup incomplete, no token, duplicate fingerprint, decrypt failure) | `run_partner_bots` stdout: `reason=partner_not_runtime_eligible`, `bot_token_missing`, `duplicate_token`, `token_decrypt_failed` |
 | Explicit connection check failed | `BotInstance.status=error`, `last_error_code` (`bot_config_invalid`, `telegram_connection_failed`), `last_error_message_masked` |
-| Polling fails after start | container logs of `bot-runner` only |
+| Token rejected when polling starts | `bot_runner.token_validation_failed` diagnostic and `BotInstance.status=error` with `last_error_code=telegram_unauthorized` |
+| Polling fails after start (network errors, a token revoked later) | container logs of `bot-runner` only; aiogram keeps retrying |
 | Telegram send failure | `DeliveryAttempt.failure_code`, `ScheduledNotification.last_failure_code`, `BroadcastRecipient.failure_code`, `ConversationMessage.failure_code` |
 | Client unreachable | `ClientProfile.bot_unreachable`, `last_delivery_failure_code` |
 | Worker/beat/runner stale | `WorkerHeartbeat` rows and the composed health dashboard |

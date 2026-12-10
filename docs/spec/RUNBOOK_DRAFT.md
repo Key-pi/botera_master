@@ -2,7 +2,7 @@
 
 Status: implemented operational baseline after the Pilot Acceptance And Release Hardening
 milestone. The file keeps its historical `_DRAFT` name.
-Last updated: 2026-11-14.
+Last updated: 2026-12-10.
 
 This runbook covers the implemented single-host Docker Compose pilot. Durable
 business state remains in PostgreSQL; Redis and Celery transport work but do not
@@ -60,9 +60,11 @@ the admin all exercise the same deployment shape.
 3. Run `./scripts/compose.sh dev up --build -d`.
 4. Inspect `./scripts/compose.sh dev logs init`. The idempotent init service validates
    bot-token security, runs checks/migrations, synchronizes the code-owned multilingual
-   system-template registry and owner permissions,
-   and ensures local demo users, catalog, booking settings, and seven upcoming
-   availability windows.
+   system-template registry and owner permissions, compiles the uk/ru admin
+   translations into the bind-mounted `locale/` folder, and ensures local demo users,
+   catalog, booking settings, and seven upcoming availability windows. If the
+   translations cannot be compiled (for example a read-only mount), init prints a
+   warning and the admin falls back to English; the stack still starts.
 5. Open `http://127.0.0.1:${WEB_PORT_ON_HOST:-8001}/admin/`. Add the real test
    token through **Bot instances**; never put it in `.env` or a CLI argument.
 
@@ -80,7 +82,10 @@ bot runner after changing their code. Bot token/status changes also require
 and does not implement hot reload.
 
 Before treating a pilot/release candidate as ready, run the complete suite in
-the web container as well as the fast host-side suite. The container run uses
+the web container as well as the fast host-side suite. The four
+`tests/test_admin_i18n.py` tests need compiled `locale/*/LC_MESSAGES/django.mo`
+files; on a host without them, run the Compose stack once (init compiles them) or
+run `python manage.py compilemessages` with GNU gettext installed. The container run uses
 an isolated PostgreSQL test database and covers backend-specific advisory-lock
 and row-lock behavior that SQLite cannot validate:
 
@@ -142,9 +147,10 @@ Before the first public deploy:
 Recommended production flow:
 1. Pull the reviewed revision.
 2. Validate the merged Compose configuration.
-3. Build/start the stack. The one-shot production `init` service runs deployment
-   checks, migrations, system-template synchronization, and owner permission
-   synchronization before long-running application processes are allowed to start.
+3. Build/start the stack. The image build compiles the uk/ru admin translations.
+   The one-shot production `init` service runs deployment checks, migrations,
+   system-template synchronization, and owner permission synchronization before
+   long-running application processes are allowed to start.
 4. Inspect service/init health, run the bot runtime dry-run, and run one
    configured partner readiness check.
 5. Inspect health records and recent masked platform diagnostics.
@@ -187,6 +193,7 @@ All commands run inside a container, for example
 | `seed_pilot_demo` | Idempotent local demo partner and users; run by `init` only outside production when `DEMO_SEED` is not `false` |
 | `cleanup_retained_records` | Delete expired rows from the cleanup allowlist |
 | `record_worker_heartbeat <component> [--queue <q>] [--worker <w>]` | Write one heartbeat by hand |
+| `compilemessages` | Compile `locale/*/LC_MESSAGES/django.po` into `.mo`; needs GNU gettext. Run by the image build and by local `init` |
 
 Dry-run skip reasons: `partner_not_runtime_eligible` (setup incomplete or partner not active),
 `bot_token_missing`, `duplicate_token`, and `token_decrypt_failed`.
@@ -480,15 +487,13 @@ process answered. It shows:
 - `notifications-worker`
 - `broadcast-worker`
 - `default-worker`
-- notifications queue lag
-- broadcasts queue lag
-- due reminder lag
+- due notifications: queued notifications of any type past their due time
 - active broadcast progress
 - PostgreSQL connectivity
 - Redis connectivity
 - unresolved platform diagnostics count by severity (today only the cleanup job
-  writes diagnostics, so this row is normally empty; see
-  `DIAGNOSTICS_TAXONOMY.md` > Implementation Status)
+  and a bot-token rejection at runner start write diagnostics, so this row is
+  normally empty; see `DIAGNOSTICS_TAXONOMY.md` > Implementation Status)
 
 The PostgreSQL row is healthy when the dashboard's composed queries complete.
 The Redis/broker row is intentionally inferred from scheduled Celery heartbeat
@@ -509,7 +514,7 @@ MVP thresholds:
 - `beat`: Warning after 3 minutes stale, Critical after 5 minutes stale.
 - `bot-runner` and `default-worker` heartbeats: Warning after 3 minutes, Critical after 5 minutes.
 - `notifications` ping: Warning after 3 minutes unprocessed, Critical after 5 minutes.
-- due reminder lag: Warning when due work is more than 2 minutes late, Critical when more than 5 minutes late.
+- due notification lag: Warning when due work is more than 2 minutes late, Critical when more than 5 minutes late.
 - `broadcasts` ping: Warning after 10 minutes unprocessed, Critical after 30 minutes.
 - active broadcast without progress: Warning after 15 minutes, Critical after 60 minutes.
 
@@ -521,7 +526,7 @@ Operational rule:
 
 Notifications queue:
 - verify `notifications-worker` is alive
-- verify due reminder lag
+- verify the due notifications row on the health dashboard
 - inspect failed **Scheduled notifications** (`status=failed`, `last_failure_code`)
 - inspect recent delivery attempts and failure codes
 - for an exhausted client reminder, use the marker's retry action and verify the
@@ -578,11 +583,16 @@ If partner enters an obviously invalid token:
 If token passes save-time validation but Telegram later rejects it:
 - target behavior: set bot status to `error`, show the partner a business-friendly
   admin message, and create a masked platform diagnostic for the superuser.
-- implemented today: only the explicit **Check Telegram connection** action (admin,
-  Bot workspace, or `check_bot_connection`) sets `status=error` with
-  `last_error_code` `bot_config_invalid` or `telegram_connection_failed`. A failure
-  inside the running poller is visible only in `bot-runner` logs, and the bot
-  stays `active` in the database.
+- implemented today:
+  - the explicit **Check Telegram connection** action (admin, Bot workspace, or
+    `check_bot_connection`) sets `status=error` with `last_error_code`
+    `bot_config_invalid` or `telegram_connection_failed`;
+  - when `bot-runner` starts and Telegram rejects a token, only that bot moves to
+    `error` (`last_error_code=telegram_unauthorized`), a
+    `bot_runner.token_validation_failed` diagnostic is written, and the other bots
+    keep polling;
+  - a token revoked while polling already runs is not detected: aiogram keeps
+    retrying and the failure is visible only in `bot-runner` logs.
 - operator flow: run **Check Telegram connection** for the affected partner so the
   error becomes visible in admin, let the partner replace the token, check again
   (a successful check moves an `error` bot to `paused`), launch, then restart
@@ -631,7 +641,7 @@ Checks:
 - host disk usage.
 - Docker log growth.
 - PostgreSQL volume usage.
-- old diagnostic/delivery/broadcast recipient cleanup execution.
+- old diagnostic/delivery/broadcast recipient/integration event/final notification cleanup execution.
 - manual cleanup command: `python manage.py cleanup_retained_records`.
 - heartbeat command for runbook checks: `python manage.py record_worker_heartbeat <component> --queue <queue> --worker <worker>`.
 - maintenance tasks: `audit.cleanup_expired_retained_records`, `audit.refresh_worker_health`, `audit.heartbeat`, and `appointments.expire_pending_proposals`.
@@ -643,7 +653,7 @@ Operational rule:
 ## Reminder Incident Flow
 
 If reminders are late:
-1. Check health dashboard due reminder lag.
+1. Check the health dashboard due notifications row.
 2. Check `celery-beat`.
 3. Check `notifications-worker`.
 4. Check Redis.

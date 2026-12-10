@@ -251,6 +251,9 @@ def cleanup_expired_retained_records(*, now=None) -> CleanupResult:
                 retain_until__isnull=False,
                 retain_until__lte=current_time,
             )
+            unfinished_work = _unfinished_work_filter(model)
+            if unfinished_work:
+                queryset = queryset.exclude(**unfinished_work)
             count = queryset.count()
             if not count:
                 continue
@@ -279,7 +282,20 @@ def _cleanup_eligible_models():
         apps.get_model("notifications", "DeliveryAttempt"),
         apps.get_model("broadcasts", "BroadcastRecipient"),
         apps.get_model("integrations", "IntegrationEvent"),
+        apps.get_model("notifications", "ScheduledNotification"),
     )
+
+
+def _unfinished_work_filter(model) -> dict[str, Any] | None:
+    """Return a lookup for rows that must survive cleanup until they finish.
+
+    Service notifications stay durable delivery state while queued or sending;
+    only final rows (sent, failed, skipped, cancelled, stale) may expire.
+    """
+
+    if model._meta.label == "notifications.ScheduledNotification":
+        return {"status__in": [model.Status.QUEUED, model.Status.SENDING]}
+    return None
 
 
 def _target_identity(

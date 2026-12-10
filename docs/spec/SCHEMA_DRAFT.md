@@ -3,7 +3,7 @@
 Status: approved data map, reconciled with the implemented Django models on
 2026-11-14. The file keeps its historical name; the models and migrations in
 `apps/*/models.py` are authoritative for exact field names and constraints.
-Last updated: 2026-11-14.
+Last updated: 2026-12-10.
 
 This document captures the data shape and the business rules attached to it. Field names below
 match the implemented models unless a section explicitly says otherwise. When code and this map
@@ -125,7 +125,9 @@ Rules:
   no `last_error_code`).
 - partner can switch active/paused.
 - superuser controls suspended.
-- invalid token blocks saving when possible; existing invalid runtime token moves bot to error.
+- invalid token blocks saving when possible. A failed connection check, or Telegram rejecting
+  the token when the polling runner starts, moves the bot to error; a token revoked while polling
+  already runs is not detected yet.
 
 ### Bot Settings (conceptual group, no single model)
 
@@ -721,14 +723,15 @@ Key fields:
 - `status`: queued, sending, sent, failed, skipped, cancelled, stale (`sending` is the short
   claimed-by-worker state)
 - `idempotency_key`: unique
-- `attempt_count`, `max_attempts` (default 3)
+- `attempt_count`, `max_attempts` (default 3: total sends, including the first one)
 - `stale_sequence`: position in the repeated stale-request series
 - `last_failure_code`
 - `last_failure_message_masked`
 - `failed_visible_to_partner`
 - `sent_at`
-- `retain_until`: set to 90 days, but `ScheduledNotification` is intentionally not in the
-  cleanup allowlist, so rows are currently kept
+- `retain_until`: the later of creation time and `due_at`, plus 90 days. Cleanup deletes a row
+  only after that time and only once it is final (sent, failed, skipped, cancelled, stale);
+  queued and sending rows are never deleted
 
 Implemented types:
 - client: `client_appointment_created`, `client_booking_request_confirmed`,
@@ -756,7 +759,10 @@ Rules:
   callback controls, while appointment state remains authoritative.
 - if appointment is moved/cancelled/completed/no_show, old pending reminders become cancelled/stale.
 - if quiet hours delay makes a reminder useless because appointment already passed, skip it.
-- failed reminder becomes visible to master only after configured retry exhaustion.
+- failed reminder becomes visible to master only after configured retry exhaustion: 3 sends in
+  total, waiting 1 minute after the first failure and 5 minutes after the second.
+- the final outcome of a client or master appointment reminder (`sent` or `failed`) is recorded
+  as a partner-visible `reminder.sent` / `reminder.failed` audit event in the same transaction.
 - each failed-reminder marker references exactly one still-failed source reminder; the source
   remains authoritative for retry state, failure code, appointment, and client context.
 - if the source reminder is sent, skipped, cancelled, or otherwise stops being partner-visible,
@@ -993,12 +999,13 @@ Cleanup-eligible operational records:
 - broadcast recipients: default 3 months
 - platform diagnostics/system logs: default 3 months
 - integration events: default 3 months after a terminal outcome
+- scheduled notifications: 3 months after the later of creation and due time, only once final
 - partner-visible audit events: 6 months
 
 Use `retain_until` on cleanup-eligible models so maintenance jobs can delete expired rows safely.
-The explicit allowlist lives in `apps/audit/services.py` (`_cleanup_eligible_models`). A
-`retain_until` value on a model outside that allowlist, such as `ScheduledNotification`, does not
-cause deletion.
+The explicit allowlist lives in `apps/audit/services.py` (`_cleanup_eligible_models`); queued or
+sending scheduled notifications are excluded even after `retain_until`. Deleting a scheduled
+notification also deletes its delivery attempts and any failed-delivery marker that points to it.
 
 ## Constraint and Index Summary
 

@@ -43,4 +43,6 @@ paths:
 - Новая задача Celery: явное `name=`, маршрут в `CELERY_TASK_ROUTES`, при необходимости запись в
   `CELERY_BEAT_SCHEDULE` (`core/settings/base.py`) и строка в таблице Scheduled Jobs в
   `docs/spec/RUNBOOK_DRAFT.md`.
-- Allowlist очистки — `_cleanup_eligible_models()` в `apps/audit/services.py`.
+- Allowlist очистки — `_cleanup_eligible_models()` в `apps/audit/services.py`; незавершённая
+  работа (например, `ScheduledNotification` в `queued`/`sending`) исключается через
+  `_unfinished_work_filter()`.

@@ -149,8 +149,8 @@ Superuser can:
 - System-level jobs may operate globally but must still preserve partner boundaries when touching partner data.
 - Reminder sending must be idempotent: a retry of the same job must not send the same reminder twice.
 - A reminder can be sent again only as an explicit failed-send retry or when the master presses a resend action.
-- Failed reminder delivery uses 3 automatic attempts before notifying the partner.
-- Automatic reminder retry backoff is 1 minute, then 5 minutes, then 15 minutes.
+- Failed reminder delivery uses 3 delivery attempts in total (the first send plus 2 automatic retries) before notifying the partner.
+- Automatic reminder retries wait 1 minute after the first failure and 5 minutes after the second.
 - If Telegram reports that the client blocked the partner bot, the failure is terminal: do not retry, mark the client unavailable for this partner bot, and keep their profile/history.
 - Client business event notifications are required for appointment created/confirmed, appointment change proposed, change accepted/declined/expired, appointment cancelled, appointment completed, no-show marked, and penalty created/paid/waived.
 - If a client business event notification cannot be delivered because the client blocked the bot, the event is logged, the client is marked unavailable for this partner bot, and the master sees a delivery failed marker/notification where action is useful.
@@ -806,7 +806,7 @@ Exact pacing/rate-limit strategy remains a technical design question. Broadcast 
 - Noisy technical records should not be stored forever.
 - Cleanup-eligible records should use a `retain_until` field to mark the date/time after which the system may delete them.
 - `retain_until` is preferred over `expires_at` for cleanup records because the record is not necessarily invalid after that time; it is just no longer worth keeping.
-- Cleanup-eligible records include detailed per-recipient broadcast delivery records, delivery attempt records, partner-visible technical logs, and platform/system logs.
+- Cleanup-eligible records include detailed per-recipient broadcast delivery records, delivery attempt records, finished scheduled notification records, partner-visible technical logs, and platform/system logs. Queued or sending notifications are never deleted.
 - Default retention for cleanup-eligible records is 90 days.
 - By default, `retain_until` should be set to `created_at + 90 days` unless a specific record type later receives a different approved policy.
 

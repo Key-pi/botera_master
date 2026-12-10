@@ -1,7 +1,7 @@
 # Open Questions
 
 Status: consistency pass on 2026-10-02 before implementation planning; reconciled with the
-implemented MVP on 2026-11-14.
+implemented MVP on 2026-11-14 and 2026-12-10.
 
 This file contains questions that remain open after discovery approval and technical-spec interviews. They are separated by whether they block implementation planning, are design details that can be resolved during implementation, or are explicitly post-MVP/future topics.
 
@@ -22,8 +22,12 @@ Raised by the documentation/code audit on 2026-11-14. Details are in
   in the calendar?
 - Which platform diagnostic emitters are required first? The bot runner (startup failure, skipped
   config, token decrypt) and Telegram delivery failures are the obvious candidates.
-- Should a runtime Telegram rejection move the bot to `error` automatically, and should the runner
-  isolate one failing bot from the others?
+- A token revoked while polling already runs is not detected (aiogram keeps retrying). Should the
+  runner check bot tokens periodically, or is a connection check after a partner report enough?
+- Should the next slice implement client-visible appointment change proposals (services, price,
+  duration, comment) in admin, in the master Telegram workspace, or in both?
+- For clients without Telegram, should the master edit time/services/price directly in admin with
+  an audit record, as `PRODUCT_REQUIREMENTS.md` describes, and is a reason required?
 - Which business facts should the integration outbox record first, given that no Partnership or
   Discovery consumer exists yet?
 - Should failed proposal and other non-reminder service notifications get a manual resend action?
@@ -38,8 +42,8 @@ Resolved by the implementation:
   check. Mouse/touch range selection is still open above.
 - Localized wording: seeded for `uk`, `ru`, and `en` in `apps/bot/content.py`.
 - Pagination controls and appointment history labels: implemented as localized system-only text.
-- Broadcast backoff: up to 3 attempts per recipient with 1/5/15-minute backoff, Telegram
-  `retry_after` honored when present. Worker health thresholds are in the runbook.
+- Broadcast backoff: up to 3 attempts per recipient in total, waiting 1 minute and then 5 minutes,
+  or Telegram's `retry_after` when present. Worker health thresholds are in the runbook.
 - Broadcast pacing: Beat dispatches one recipient per second for the whole platform. This is
   stricter than the approved minimum of 0.5 s per bot, but several simultaneous campaigns share
   the same budget. `MIN_BROADCAST_SEND_INTERVAL_SECONDS` is declared but unused.
@@ -49,6 +53,17 @@ Still open:
 - Global broadcast safety limits and alerting thresholds beyond the worker health dashboard.
 
 ## Resolved During Later Consistency Passes
+
+- 2026-12-10: A Telegram token rejection when the polling runner starts moves only that bot to
+  `error` and writes `bot_runner.token_validation_failed`; the runner keeps polling the other
+  bots. This was already required by `PRODUCT_REQUIREMENTS.md` > Partner And Bot Setup.
+- 2026-12-10: Failed reminders keep the implemented policy of 3 delivery attempts in total, waiting
+  1 minute after the first failure and 5 minutes after the second. Documents that described a
+  1 -> 5 -> 15 minute sequence were corrected.
+- 2026-12-10: Final `ScheduledNotification` rows are cleanup-eligible 90 days after the later of
+  creation and due time; queued and sending rows are never deleted.
+- 2026-12-10: Admin translations are compiled during the Docker image build and by the local
+  Compose `init` service; GNU gettext is approved as an image dependency.
 
 - Master-facing Telegram delivery uses an explicit partner-scoped owner/master Telegram contact binding created through a signed deep link in the partner's own bot. The bot token is not treated as proof of owner identity. MVP can start with one primary contact while keeping the model expandable.
 - Exact min/max values for slot step, booking horizon, reminders, quiet hours, cancellation deadline, near-fit tolerance, stale requested reminders, and morning digest are approved and belong in settings validation.

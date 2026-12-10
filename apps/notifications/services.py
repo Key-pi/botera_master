@@ -77,6 +77,14 @@ CLIENT_TARGET_NOTIFICATION_TYPES = frozenset(
 MASTER_FAILURE_MARKER_SOURCE_TYPES = frozenset(
     {ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER}
 )
+# Appointment reminders whose final send/failure outcome is part of the
+# partner-visible Activity Log (PRODUCT_REQUIREMENTS.md > Audit Logs).
+AUDITED_REMINDER_NOTIFICATION_TYPES = frozenset(
+    {
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER,
+        ScheduledNotification.Type.MASTER_APPOINTMENT_REMINDER,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1263,7 +1271,46 @@ def _record_delivery_result(
                 "updated_at",
             ]
         )
+        _record_reminder_outcome_audit(notification=locked)
         return locked.status
+
+
+def _record_reminder_outcome_audit(*, notification: ScheduledNotification) -> None:
+    """Record the final reminder outcome in the same transaction as its state."""
+
+    if notification.type not in AUDITED_REMINDER_NOTIFICATION_TYPES:
+        return
+    recipient = (
+        "Client"
+        if notification.type == ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER
+        else "Master"
+    )
+    if notification.status == ScheduledNotification.Status.SENT:
+        event_type = "reminder.sent"
+        message = f"{recipient} appointment reminder sent."
+    elif notification.status == ScheduledNotification.Status.FAILED:
+        event_type = "reminder.failed"
+        message = f"{recipient} appointment reminder was not delivered."
+    else:
+        return
+
+    appointment = notification.appointment
+    record_audit_event(
+        partner=notification.partner,
+        actor=None,
+        event_type=event_type,
+        target=appointment,
+        target_type="" if appointment is not None else "ScheduledNotification",
+        target_id="" if appointment is not None else str(notification.id),
+        message=message,
+        payload={
+            "status": notification.status,
+            "notification_type": notification.type,
+            "start_at": appointment.start_at.isoformat() if appointment is not None else None,
+            "attempt_count": notification.attempt_count,
+            "failure_code": notification.last_failure_code,
+        },
+    )
 
 
 def _apply_delivery_failure(
@@ -1392,7 +1439,9 @@ def _upsert_scheduled_notification(
             "max_attempts": DEFAULT_NOTIFICATION_MAX_ATTEMPTS,
             "stale_sequence": stale_sequence,
             "source_notification": source_notification,
-            "retain_until": now + timedelta(days=NOTIFICATION_RETAIN_DAYS),
+            # Count retention from the later of creation and due time so a far-future
+            # reminder is never eligible for cleanup before it can be delivered.
+            "retain_until": max(now, due_at) + timedelta(days=NOTIFICATION_RETAIN_DAYS),
         },
     )
     return notification

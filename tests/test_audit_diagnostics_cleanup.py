@@ -133,6 +133,41 @@ def test_cleanup_deletes_expired_retained_records_but_not_business_records(audit
 
 
 @pytest.mark.django_db
+def test_cleanup_deletes_only_finished_expired_scheduled_notifications(audit_context):
+    partner = audit_context["first"].partner
+    now = timezone.now()
+    expired = now - timedelta(days=1)
+
+    def notification(key: str, status: str, retain_until):
+        return ScheduledNotification.objects.create(
+            partner=partner,
+            type=ScheduledNotification.Type.MASTER_MORNING_DIGEST,
+            due_at=now - timedelta(days=100),
+            status=status,
+            idempotency_key=key,
+            retain_until=retain_until,
+        )
+
+    sent = notification("cleanup-sent", ScheduledNotification.Status.SENT, expired)
+    stale = notification("cleanup-stale", ScheduledNotification.Status.STALE, expired)
+    queued = notification("cleanup-queued", ScheduledNotification.Status.QUEUED, expired)
+    sending = notification("cleanup-sending", ScheduledNotification.Status.SENDING, expired)
+    recent = notification(
+        "cleanup-recent",
+        ScheduledNotification.Status.SENT,
+        now + timedelta(days=1),
+    )
+
+    result = cleanup_expired_retained_records(now=now)
+
+    remaining = set(ScheduledNotification.objects.values_list("id", flat=True))
+    assert result.deleted_by_model["notifications.schedulednotification"] == 2
+    assert sent.id not in remaining
+    assert stale.id not in remaining
+    assert {queued.id, sending.id, recent.id} <= remaining
+
+
+@pytest.mark.django_db
 def test_worker_health_thresholds_map_to_ok_warning_critical():
     now = timezone.now()
     ok = record_worker_heartbeat(
