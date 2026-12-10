@@ -55,7 +55,7 @@
   {{ block.super }}
 {% endblock %}
 
-{% block form_top %}
+{% block object-tools %}
   {{ block.super }}
   {% if change and appointment_actions %}
     {% if cancel_proposal_action_url %}
@@ -85,6 +85,8 @@
   {% endif %}
 {% endblock %}
 
+
+
 {% block extrastyle %}
   {{ block.super }}
   <style>
@@ -99,6 +101,18 @@
       padding: 10px 14px;
     }
     .appointment-card-notice p {
+      margin: 0;
+    }
+    /* Many card actions: let them wrap instead of covering the heading. */
+    .change-form #content-main .object-tools {
+      display: flex;
+      flex-wrap: wrap;
+      float: none;
+      gap: 6px;
+      justify-content: flex-end;
+      margin: 0 0 12px;
+    }
+    .change-form #content-main .object-tools li {
       margin: 0;
     }
   </style>

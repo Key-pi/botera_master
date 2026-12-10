@@ -291,6 +291,13 @@ def test_admin_withdraws_pending_proposal_and_settles_applied_penalties(parity, 
 
     card = client.get(change_url).content.decode()
     assert cancel_url in card and settle_url in card and message_url in card
+    # The POST buttons must sit outside the appointment change form: browsers
+    # ignore a nested <form>, so the button would submit the outer form.
+    main_form_at = card.index('id="appointment_form"')
+    assert card.index(cancel_url) < main_form_at
+    assert card.index(settle_url) < main_form_at
+    assert "430.00 UAH" in card  # 400.00 service + 30.00 applied penalty, in hryvnias
+    assert ">43000<" not in card
 
     assert client.post(cancel_url).status_code == 302
     proposal.refresh_from_db()

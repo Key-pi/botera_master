@@ -88,7 +88,7 @@ from apps.finance.services import (
     create_no_show_penalty_for_appointment,
     settle_active_penalty_applications_for_appointment,
 )
-from apps.schedule.models import BookingResource
+from apps.schedule.models import BookingResource, PartnerScheduleSettings
 from core.admin import PartnerScopedAdminMixin
 from core.money import Money
 from core.timezones import to_partner_time
@@ -259,15 +259,14 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
         "end_at",
         "status",
         "source",
-        "confirmation_mode_snapshot",
+        "confirmation_mode_display",
         "is_near_fit",
         "client_comment",
         "private_master_note",
         "client_visible_reason",
-        "service_total_amount",
-        "penalties_total_amount",
-        "total_amount",
-        "currency",
+        "service_total_display",
+        "penalties_total_display",
+        "total_display",
         "created_by",
         "requested_at",
         "confirmed_at",
@@ -280,6 +279,15 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
         "last_correction_by",
         "created_at",
         "updated_at",
+    ]
+    # Money is stored in minor units; the card shows it in hryvnias like every
+    # partner-facing screen, so the raw amount fields stay out of the form.
+    exclude = [
+        "service_total_amount",
+        "penalties_total_amount",
+        "total_amount",
+        "currency",
+        "confirmation_mode_snapshot",
     ]
     inlines = [AppointmentServiceItemInline]
     actions = ["confirm_requested", "mark_completed", "mark_no_show", "cancel_by_master"]
@@ -303,6 +311,21 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
     @admin.display(description=_("Total"), ordering="total_amount")
     def total_display(self, obj):
         amount = Money(amount=obj.total_amount, currency=obj.currency)
+        return f"{amount.to_major_decimal()} {amount.currency}"
+
+    @admin.display(description=_("Confirmation mode at booking"))
+    def confirmation_mode_display(self, obj):
+        labels = dict(PartnerScheduleSettings.ConfirmationMode.choices)
+        return labels.get(obj.confirmation_mode_snapshot, obj.confirmation_mode_snapshot or "-")
+
+    @admin.display(description=_("Services total"))
+    def service_total_display(self, obj):
+        amount = Money(amount=obj.service_total_amount, currency=obj.currency)
+        return f"{amount.to_major_decimal()} {amount.currency}"
+
+    @admin.display(description=_("Applied penalties"))
+    def penalties_total_display(self, obj):
+        amount = Money(amount=obj.penalties_total_amount, currency=obj.currency)
         return f"{amount.to_major_decimal()} {amount.currency}"
 
     def get_urls(self):

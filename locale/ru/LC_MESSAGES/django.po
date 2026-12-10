@@ -3411,7 +3411,7 @@ msgstr "Сообщение поставлено в очередь для дос�
 #: templates/admin/messaging/conversationmessage/reply_form.html:9
 #: templates/schedule/calendar.html:729
 msgid "Message client"
-msgstr "Клиент сообщений"
+msgstr "Написать клиенту"
 
 #: apps/messaging/forms.py:18
 msgid "Write a message to the client"
@@ -5666,3 +5666,9 @@ msgstr "Изменён Telegram-контакт мастера"
 
 msgid "Use this for a client who books by phone or in person. If the client later starts your bot with the same phone, the client card suggests merging the two profiles."
 msgstr "Для клиента, который записывается по телефону или лично. Если позже клиент запустит вашего бота с тем же телефоном, карточка клиента предложит объединить профили."
+
+msgid "Services total"
+msgstr "Сумма услуг"
+
+msgid "Confirmation mode at booking"
+msgstr "Режим подтверждения при записи"
