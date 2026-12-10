@@ -355,6 +355,9 @@ Rules:
 - overlapping or adjacent availability windows are allowed; slot generation/calendar display can merge them logically.
 - normal partner UI cannot create new windows in the past.
 - one availability window max length: 24 hours.
+- only `start_at`/`end_at` of a window that has not started can change (through
+  `update_availability_window`); a started window cannot be edited or deleted. `partner`,
+  `booking_resource`, and `source_template` never change after creation.
 
 Suggested constraints/indexes:
 - check `start_at < end_at`.
@@ -717,7 +720,7 @@ Key fields:
 - `penalty`: required only for client penalty lifecycle notifications
 - `reminder_rule`: set for reminder types
 - `source_notification`: set only for a `failed_delivery_to_master` marker and points to the
-  exhausted client reminder it represents
+  exhausted client reminder or client appointment proposal it represents
 - `type`: see the type list below
 - `due_at`
 - `status`: queued, sending, sent, failed, skipped, cancelled, stale (`sending` is the short

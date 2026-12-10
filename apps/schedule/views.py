@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -96,8 +96,9 @@ def calendar(request):
             request.POST if quick_create_submission else None,
             partner=selected_partner,
             initial={
-                "item_type": CalendarQuickCreateForm.AVAILABILITY,
+                "item_type": _selected_quick_create_type(request),
                 "day": _selected_quick_create_day(request=request, fallback=selected_date),
+                **_selected_quick_create_times(request),
             },
         )
         if quick_create_submission and quick_create_form.is_valid():
@@ -616,6 +617,31 @@ def _refuses_read_only_post(*, request, partner) -> bool:
         _("This partner is suspended. Changes are disabled until the platform restores it."),
     )
     return True
+
+
+def _selected_quick_create_type(request) -> str:
+    """Item type preselected by a calendar range selection (`?type=`)."""
+
+    requested = request.GET.get("type", "").strip()
+    allowed = {
+        CalendarQuickCreateForm.AVAILABILITY,
+        CalendarQuickCreateForm.BLOCKED,
+        CalendarQuickCreateForm.APPOINTMENT,
+    }
+    return requested if requested in allowed else CalendarQuickCreateForm.AVAILABILITY
+
+
+def _selected_quick_create_times(request) -> dict:
+    """Start/end prefilled from a mouse/touch range selection (`?start=HH:MM&end=HH:MM`)."""
+
+    initial = {}
+    for field, param in (("start_time", "start"), ("end_time", "end")):
+        raw = request.GET.get(param, "").strip()
+        try:
+            initial[field] = datetime.strptime(raw, "%H:%M").time()
+        except ValueError:
+            continue
+    return initial
 
 
 def _selected_quick_create_day(*, request, fallback: date) -> date:

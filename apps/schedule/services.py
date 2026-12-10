@@ -254,6 +254,76 @@ def create_availability_window(
     )
 
 
+def update_availability_window(
+    *,
+    actor: User,
+    window: AvailabilityWindow,
+    start_at: datetime,
+    end_at: datetime,
+) -> AvailabilityWindow:
+    """Move or resize a future window; confirmed appointments are never touched.
+
+    Appointments the change leaves outside availability appear in the regular
+    schedule-conflict list. Windows that already started are read-only.
+    """
+
+    ensure_partner_access(actor, window.partner)
+    with transaction.atomic():
+        locked = AvailabilityWindow.objects.select_for_update().get(id=window.id)
+        _validate_window_is_editable(locked)
+        validate_availability_window_input(
+            partner=locked.partner,
+            booking_resource=locked.booking_resource,
+            start_at=start_at,
+            end_at=end_at,
+        )
+        previous = {"start_at": locked.start_at.isoformat(), "end_at": locked.end_at.isoformat()}
+        locked.start_at = start_at
+        locked.end_at = end_at
+        locked.save(update_fields=["start_at", "end_at", "updated_at"])
+        record_audit_event(
+            partner=locked.partner,
+            actor=actor,
+            event_type="schedule.availability_window_updated",
+            target=locked,
+            message="Availability window changed.",
+            payload={
+                "previous": previous,
+                "start_at": start_at.isoformat(),
+                "end_at": end_at.isoformat(),
+            },
+        )
+    return locked
+
+
+def delete_availability_window(*, actor: User, window: AvailabilityWindow) -> None:
+    """Delete a future window; affected appointments stay and show as conflicts."""
+
+    ensure_partner_access(actor, window.partner)
+    with transaction.atomic():
+        locked = AvailabilityWindow.objects.select_for_update().get(id=window.id)
+        _validate_window_is_editable(locked)
+        record_audit_event(
+            partner=locked.partner,
+            actor=actor,
+            event_type="schedule.availability_window_deleted",
+            target=locked,
+            message="Availability window deleted.",
+            payload={
+                "start_at": locked.start_at.isoformat(),
+                "end_at": locked.end_at.isoformat(),
+            },
+        )
+        locked.delete()
+
+
+def _validate_window_is_editable(window: AvailabilityWindow) -> None:
+    if window.start_at <= timezone.now():
+        raise ValidationError(
+            {"start_at": "A window that has already started cannot be changed or deleted."}
+        )
+
+
 def validate_availability_window_input(
     *,
     partner: Partner,

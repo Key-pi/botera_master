@@ -1,0 +1,20 @@
+{% extends "admin/delete_confirmation.html" %}
+{% load i18n tz %}
+
+{% block content %}
+  {% if conflicting_appointments %}
+    <ul class="messagelist">
+      <li class="warning">
+        {% blocktranslate count counter=conflicting_appointments|length %}Deleting this window leaves {{ counter }} confirmed appointment outside availability. It stays as it is and appears in schedule conflicts.{% plural %}Deleting this window leaves {{ counter }} confirmed appointments outside availability. They stay as they are and appear in schedule conflicts.{% endblocktranslate %}
+      </li>
+    </ul>
+    {% timezone object.partner.timezone %}
+      <ul>
+        {% for appointment in conflicting_appointments %}
+          <li>{{ appointment.start_at|date:"d.m.Y H:i" }} · {{ appointment.client_profile.display_name }}</li>
+        {% endfor %}
+      </ul>
+    {% endtimezone %}
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

@@ -157,6 +157,7 @@ Superuser can:
 - If a client business event notification cannot be delivered because the client blocked the bot, the event is logged, the client is marked unavailable for this partner bot, and the master sees a delivery failed marker/notification where action is useful.
 - For manual clients without Telegram identity, Telegram notifications are not created; partner admin should clearly show that there is no Telegram connection for that client.
 - For failed appointment change proposal delivery, the master should have a manual "notify/resend" action.
+- Implemented resend paths: an exhausted client reminder or appointment proposal sends the master a Telegram alert with retry, write to client, and view client buttons (the proposal alert has its own editable text, `master.proposal_delivery_failed`). Any partner-visible failed notification also has a **Resend** button in the dashboard's failed-notification list and a bulk resend action in the notification admin. A resend queues the same notification again (audit event `notification.resend_requested`); it waits while the partner or bot is stopped, and obsolete notifications are skipped instead of sent late.
 - Client appointment reminders are scheduled only when an appointment becomes `confirmed`.
 - Pending reminders for an appointment become stale/invalid when the appointment is rescheduled, cancelled, completed, or marked `no_show`.
 - Broadcast sending should be queued and paced per partner bot.
@@ -224,6 +225,8 @@ Superuser can:
 - Partner can also create an availability window through quick manual input: date, start time, end time.
 - From the calendar, partner should also be able to create blocked/unavailable time and manual appointments through the same select/range workflow.
 - Calendar selection should let the partner choose what they are creating: availability window, blocked time, or manual appointment.
+- Implemented range selection: day and week views show a 30-minute time strip (06:00–23:00) under each day, colored by availability, blocked time, and appointments. Dragging across it with a mouse, finger, or pen (or tapping/pressing Enter on the first and the last cell) opens the quick-create form with that date and range filled in; the partner then chooses availability, blocked time, or a manual appointment. Past cells are disabled. The month view keeps the date/time form only.
+- A future availability window can be edited (start and end) or deleted by the partner owner in admin. If the change leaves confirmed appointments outside availability, the form lists them and asks for confirmation; after saving, those appointments stay as they are and appear in the schedule conflict list. A window that already started is read-only and cannot be deleted. Each edit and deletion is audited.
 - Availability windows, blocked time, appointments, conflicts, and near-fit/request markers should be visually distinguishable by type, such as color/treatment/label.
 - Clicking an existing appointment in the calendar should open a detail panel or modal with key actions: edit, propose reschedule, cancel, mark completed, mark no-show, and message client.
 - Calendar should support quick copy actions such as copy day and copy week in addition to saved availability templates.
@@ -620,8 +623,9 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   - `reminder.master_morning_digest` with `{date}`, `{appointments}`.
   - `reminder.stale_requested` with `{client_name}`, `{date}`, `{time}`, `{services}`, `{request_age}`.
   - `reminder.failed_delivery_to_master` with `{client_name}`, `{date}`, `{time}`, `{services}`, `{failure_reason}`.
+  - `master.proposal_delivery_failed` (added 2026-12-10) with the same placeholders, for an exhausted appointment proposal.
 - Repeated stale requested reminders reuse `reminder.stale_requested`; no separate repeated template is needed in MVP.
-- `reminder.manual_retry_sent` and `reminder.manual_retry_failed` remain system-only localized in MVP.
+- `reminder.manual_retry_sent` and `reminder.manual_retry_failed` remain system-only localized in MVP; since 2026-12-10 their wording says "message" because they also answer proposal retries.
 - `{failure_reason}` shown to partners must be business-friendly and must not expose raw technical payloads.
 - Initial editable `client profile` keys:
   - `profile.main` with `{client_name}`, `{phone}`, `{language}`, `{visit_count}`, `{extra_text}`.

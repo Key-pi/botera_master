@@ -13,7 +13,11 @@ from apps.clients.selectors import client_operational_summary
 from apps.messaging.services import create_master_reply_to_client
 from apps.notifications.models import ScheduledNotification
 from apps.notifications.selectors import notification_for_partner_by_id
-from apps.notifications.services import DeliveryResult, retry_failed_notification
+from apps.notifications.services import (
+    MASTER_FAILURE_MARKER_SOURCE_TYPES,
+    DeliveryResult,
+    retry_failed_notification,
+)
 from apps.partners.models import Partner
 
 from .content import common_label
@@ -315,7 +319,7 @@ def _failed_client_reminder_for_master(
     )
     if (
         source is None
-        or source.type != ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER
+        or source.type not in MASTER_FAILURE_MARKER_SOURCE_TYPES
         or source.status != ScheduledNotification.Status.FAILED
         or not source.failed_visible_to_partner
         or source.appointment_id is None

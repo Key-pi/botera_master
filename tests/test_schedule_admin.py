@@ -210,3 +210,146 @@ def _split_datetime_fields(prefix: str, value) -> dict[str, str]:
         f"{prefix}_0": value.date().isoformat(),
         f"{prefix}_1": value.time().isoformat(),
     }
+
+
+def _window_with_appointment(created, resource, *, start_at, end_at):
+    from apps.appointments.services import (
+        AppointmentServiceItemInput,
+        create_confirmed_appointment,
+    )
+    from apps.clients.services import create_manual_client_profile
+    from apps.schedule.services import create_availability_window
+
+    window = create_availability_window(
+        actor=created.owner,
+        partner=created.partner,
+        booking_resource=resource,
+        start_at=start_at,
+        end_at=end_at,
+    )
+    client_profile = create_manual_client_profile(
+        actor=created.owner,
+        partner=created.partner,
+        name="Window Client",
+    )
+    appointment = create_confirmed_appointment(
+        actor=created.owner,
+        partner=created.partner,
+        booking_resource=resource,
+        client_profile=client_profile,
+        start_at=start_at + timedelta(hours=2),
+        service_items=[
+            AppointmentServiceItemInput(service_name="Visit", price_amount=0, duration_minutes=60)
+        ],
+    )
+    return window, appointment
+
+
+@pytest.mark.django_db
+def test_owner_edits_window_and_must_confirm_when_appointments_lose_availability(
+    schedule_admin_context,
+) -> None:
+    from apps.audit.models import AuditEvent
+    from apps.schedule.selectors import upcoming_schedule_conflicts_for_partner
+
+    client, created, resource = schedule_admin_context
+    start_at = _future_local_hour(days=3)
+    window, appointment = _window_with_appointment(
+        created,
+        resource,
+        start_at=start_at,
+        end_at=start_at + timedelta(hours=6),
+    )
+    change_url = reverse("admin:schedule_availabilitywindow_change", args=[window.id])
+    harmless = {
+        "booking_resource": str(resource.id),
+        **_split_datetime_fields("start_at", start_at - timedelta(hours=1)),
+        **_split_datetime_fields("end_at", start_at + timedelta(hours=6)),
+        "_save": "Save",
+    }
+    shrinking = {
+        "booking_resource": str(resource.id),
+        **_split_datetime_fields("start_at", start_at - timedelta(hours=1)),
+        **_split_datetime_fields("end_at", start_at + timedelta(hours=1)),
+        "_save": "Save",
+    }
+
+    assert client.post(change_url, harmless).status_code == 302
+    warned = client.post(change_url, shrinking)
+    window.refresh_from_db()
+
+    assert warned.status_code == 200
+    assert "confirm_conflicts" in warned.context["adminform"].form.errors
+    assert "Window Client" in warned.content.decode()
+    assert window.end_at == start_at + timedelta(hours=6)
+
+    confirmed = client.post(change_url, {**shrinking, "confirm_conflicts": "on"})
+    window.refresh_from_db()
+    appointment.refresh_from_db()
+
+    assert confirmed.status_code == 302
+    assert window.end_at == start_at + timedelta(hours=1)
+    assert appointment.status == "confirmed"
+    conflicts = upcoming_schedule_conflicts_for_partner(partner=created.partner)
+    assert [conflict.appointment.id for conflict in conflicts] == [appointment.id]
+    assert AuditEvent.objects.filter(
+        partner=created.partner,
+        event_type="schedule.availability_window_updated",
+    ).count() == 2
+
+
+@pytest.mark.django_db
+def test_owner_deletes_window_after_seeing_affected_appointments(schedule_admin_context) -> None:
+    from apps.audit.models import AuditEvent
+
+    client, created, resource = schedule_admin_context
+    start_at = _future_local_hour(days=3)
+    window, _appointment = _window_with_appointment(
+        created,
+        resource,
+        start_at=start_at,
+        end_at=start_at + timedelta(hours=6),
+    )
+    delete_url = reverse("admin:schedule_availabilitywindow_delete", args=[window.id])
+
+    confirmation = client.get(delete_url)
+    deleted = client.post(delete_url, {"post": "yes"})
+
+    assert confirmation.status_code == 200
+    assert "Window Client" in confirmation.content.decode()
+    assert deleted.status_code == 302
+    assert not AvailabilityWindow.objects.filter(id=window.id).exists()
+    assert AuditEvent.objects.filter(
+        partner=created.partner,
+        event_type="schedule.availability_window_deleted",
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_started_window_is_read_only(schedule_admin_context) -> None:
+    from django.core.exceptions import ValidationError
+
+    from apps.schedule.services import delete_availability_window, update_availability_window
+
+    client, created, resource = schedule_admin_context
+    window = AvailabilityWindow.objects.create(
+        partner=created.partner,
+        booking_resource=resource,
+        start_at=timezone.now() - timedelta(hours=1),
+        end_at=timezone.now() + timedelta(hours=2),
+    )
+
+    change_page = client.get(reverse("admin:schedule_availabilitywindow_change", args=[window.id]))
+    delete_page = client.get(reverse("admin:schedule_availabilitywindow_delete", args=[window.id]))
+
+    assert "start_at" not in change_page.context["adminform"].form.fields
+    assert delete_page.status_code == 403
+    with pytest.raises(ValidationError):
+        update_availability_window(
+            actor=created.owner,
+            window=window,
+            start_at=window.start_at,
+            end_at=window.end_at + timedelta(hours=1),
+        )
+    with pytest.raises(ValidationError):
+        delete_availability_window(actor=created.owner, window=window)

@@ -108,6 +108,14 @@ EVENT_PRESENTATIONS = {
         _("Conflict reschedules requested"),
         "calendar",
     ),
+    "schedule.availability_window_updated": ActivityPresentation(
+        _("Availability window changed"),
+        "calendar",
+    ),
+    "schedule.availability_window_deleted": ActivityPresentation(
+        _("Availability window deleted"),
+        "calendar",
+    ),
     "schedule.settings_updated": ActivityPresentation(
         _("Booking settings updated"),
         "calendar",
@@ -151,6 +159,10 @@ EVENT_PRESENTATIONS = {
         "messages",
     ),
     "notification.sent": ActivityPresentation(_("Notification sent"), "notifications"),
+    "notification.resend_requested": ActivityPresentation(
+        _("Notification queued for resend"),
+        "notifications",
+    ),
     "notification.failed": ActivityPresentation(_("Notification delivery failed"), "notifications"),
     "notification.settings_updated": ActivityPresentation(
         _("Notification settings updated"),

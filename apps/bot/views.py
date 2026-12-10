@@ -172,6 +172,7 @@ CONTENT_TEMPLATE_LABELS = {
     "master.client_accepted_reschedule": _("Client accepted reschedule"),
     "master.client_declined_reschedule": _("Client declined reschedule"),
     "master.appointment_proposal_expired": _("Appointment proposal expired"),
+    "master.proposal_delivery_failed": _("Proposal not delivered to client"),
     "reminder.client_before_appointment": _("Client appointment reminder"),
     "reminder.master_before_appointment": _("Master appointment reminder"),
     "reminder.master_morning_digest_empty": _("Empty morning digest"),

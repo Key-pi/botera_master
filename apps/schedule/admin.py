@@ -26,6 +26,7 @@ from apps.schedule.models import (
     BookingResource,
     PartnerScheduleSettings,
 )
+from apps.schedule.selectors import availability_window_change_conflicts
 from apps.schedule.services import (
     apply_availability_template,
     create_availability_template,
@@ -34,9 +35,11 @@ from apps.schedule.services import (
     create_blocked_time,
     delete_availability_template,
     delete_availability_template_window,
+    delete_availability_window,
     delete_blocked_time,
     update_availability_template,
     update_availability_template_window,
+    update_availability_window,
     update_blocked_time,
     update_schedule_settings,
 )
@@ -103,9 +106,51 @@ class AvailabilityWindowAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
             )
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
+    def get_readonly_fields(self, request, obj=None):
+        readonly_fields = list(super().get_readonly_fields(request, obj))
+        if obj is not None:
+            readonly_fields.extend(["partner", "booking_resource", "source_template"])
+            if obj.start_at <= timezone.now():
+                # A window that already started is history; keep it as it was.
+                readonly_fields.extend(["start_at", "end_at"])
+        return readonly_fields
+
+    def get_fields(self, request, obj=None):
+        fields = list(super().get_fields(request, obj))
+        if obj is None:
+            # A new window has no appointments to warn about yet.
+            fields = [field for field in fields if field != "confirm_conflicts"]
+        return fields
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and obj.start_at <= timezone.now():
+            return False
+        return super().has_delete_permission(request, obj)
+
+    def render_delete_form(self, request, context):
+        window = context.get("object")
+        if window is not None:
+            context["conflicting_appointments"] = availability_window_change_conflicts(
+                window=window,
+            )
+        return super().render_delete_form(request, context)
+
+    def delete_model(self, request, obj):
+        delete_availability_window(actor=request.user, window=obj)
+
+    def delete_queryset(self, request, queryset):
+        for window in queryset.select_related("partner"):
+            delete_availability_window(actor=request.user, window=window)
+
     def save_model(self, request, obj, form, change):
         if change:
-            super().save_model(request, obj, form, change)
+            stored = update_availability_window(
+                actor=request.user,
+                window=form.instance_before_edit,
+                start_at=form.cleaned_data["start_at"],
+                end_at=form.cleaned_data["end_at"],
+            )
+            _copy_model_state(target=obj, source=stored)
             return
 
         stored = create_availability_window(

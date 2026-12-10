@@ -14,24 +14,19 @@ No blocking open questions remain. All approved MVP milestones are implemented.
 Raised by the documentation/code audit on 2026-11-14. Details are in
 `docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps After Pilot Acceptance.
 
-- Should owners be able to edit or delete a concrete availability window, and if so, how should
-  the change surface conflicts with confirmed appointments?
 - Is manual client to Telegram profile linking (phone-match suggestion plus master confirmation)
   needed for the first pilot, or can it move after the pilot?
-- Is the date/time quick-create form an acceptable MVP replacement for mouse/touch range selection
-  in the calendar?
 - Should the next slice implement client-visible appointment change proposals (services, price,
   duration, comment) in admin, in the master Telegram workspace, or in both?
 - For clients without Telegram, should the master edit time/services/price directly in admin with
   an audit record, as `PRODUCT_REQUIREMENTS.md` describes, and is a reason required?
-- Should failed proposal and other non-reminder service notifications get a manual resend action?
 
 ## Implementation Design Details
 
 Resolved by the implementation:
 - Calendar treatment: week view by default with day/month views, quick-create form, copy
   day/week, appointment detail panel, conflict list with bulk actions, and a 390 px mobile smoke
-  check. Mouse/touch range selection is still open above.
+  check, and mouse/touch range selection on a 30-minute time strip.
 - Localized wording: seeded for `uk`, `ru`, and `en` in `apps/bot/content.py`.
 - Pagination controls and appointment history labels: implemented as localized system-only text.
 - Broadcast backoff: up to 3 attempts per recipient in total, waiting 1 minute and then 5 minutes,
@@ -46,6 +41,12 @@ Still open:
 
 ## Resolved During Later Consistency Passes
 
+- 2026-12-10: Owners can edit or delete a future availability window; appointments left outside
+  availability are listed, need confirmation, and then appear in the conflict list.
+- 2026-12-10: The calendar has mouse/touch range selection in day and week views; the date/time
+  quick-create form stays as the second way.
+- 2026-12-10: Every partner-visible failed notification can be resent from admin; failed
+  appointment proposals also get the master's Telegram failure alert with a retry button.
 - 2026-12-10: Platform diagnostics are emitted for every runtime situation the application can
   observe (runner, Telegram delivery, Celery task failures, notification retries, broadcasts,
   health, stranded work, token decryption, content fallbacks, cleanup); see

@@ -420,7 +420,11 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         }
         template = render_content_template(
             partner=notification.partner,
-            key="reminder.failed_delivery_to_master",
+            key=(
+                "master.proposal_delivery_failed"
+                if source.type == ScheduledNotification.Type.CLIENT_APPOINTMENT_PROPOSAL
+                else "reminder.failed_delivery_to_master"
+            ),
             language=notification.partner.default_language,
             context=context,
         )

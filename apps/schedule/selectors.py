@@ -66,12 +66,23 @@ class CalendarEntry:
 
 
 @dataclass(frozen=True, slots=True)
+class CalendarSlot:
+    """One 30-minute cell of the selectable day timeline (partner-local time)."""
+
+    start: str
+    end: str
+    kind: str  # "free", "availability", "blocked", or "appointment"
+    is_past: bool
+
+
+@dataclass(frozen=True, slots=True)
 class CalendarDay:
     """One partner-local day with already sorted operational records."""
 
     day: date
     is_today: bool
     entries: tuple[CalendarEntry, ...]
+    slots: tuple[CalendarSlot, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,6 +235,76 @@ def schedule_conflicts_for_partner_period(
             appointment_ids=(appointment.id for appointment in appointment_records),
         ),
         include_acknowledged=include_acknowledged,
+    )
+
+
+def availability_window_change_conflicts(
+    *,
+    window: AvailabilityWindow,
+    start_at: datetime | None = None,
+    end_at: datetime | None = None,
+    now: datetime | None = None,
+) -> tuple[Appointment, ...]:
+    """Return future confirmed appointments that a window change would leave uncovered.
+
+    Pass the new `start_at`/`end_at` for an edit, or neither for a deletion. Only
+    appointments that fit the current availability and would stop fitting are
+    returned; the change never moves or cancels them.
+    """
+
+    current_time = now or timezone.now()
+    candidates = tuple(
+        Appointment.objects.filter(
+            partner_id=window.partner_id,
+            booking_resource_id=window.booking_resource_id,
+            status=Appointment.Status.CONFIRMED,
+            start_at__gt=current_time,
+            start_at__lt=window.end_at,
+            end_at__gt=window.start_at,
+        )
+        .select_related("client_profile", "booking_resource")
+        .prefetch_related("service_items")
+        .order_by("start_at", "id")
+    )
+    if not candidates:
+        return ()
+    lookaround_start = min(appointment.start_at for appointment in candidates) - timedelta(days=1)
+    lookaround_end = max(appointment.end_at for appointment in candidates) + timedelta(days=1)
+    other_windows = list(
+        AvailabilityWindow.objects.filter(
+            partner_id=window.partner_id,
+            booking_resource_id=window.booking_resource_id,
+            start_at__lt=lookaround_end,
+            end_at__gt=lookaround_start,
+        ).exclude(id=window.id)
+    )
+    settings = schedule_settings_for_partner(window.partner)
+    tolerance = timedelta(minutes=settings.near_fit_tolerance_minutes if settings else 0)
+    before = _merge_availability_windows([*other_windows, window])
+    after_windows = list(other_windows)
+    if start_at is not None and end_at is not None:
+        after_windows.append(
+            AvailabilityWindow(
+                partner_id=window.partner_id,
+                booking_resource_id=window.booking_resource_id,
+                start_at=start_at,
+                end_at=end_at,
+            )
+        )
+    after = _merge_availability_windows(after_windows)
+    return tuple(
+        appointment
+        for appointment in candidates
+        if _appointment_fits_availability(
+            appointment=appointment,
+            merged_windows=before,
+            near_fit_tolerance=tolerance,
+        )
+        and not _appointment_fits_availability(
+            appointment=appointment,
+            merged_windows=after,
+            near_fit_tolerance=tolerance,
+        )
     )
 
 
@@ -506,7 +587,51 @@ def _calendar_day(
             entry.display_end_at,
         )
     )
-    return CalendarDay(day=day, is_today=day == today, entries=tuple(entries))
+    return CalendarDay(
+        day=day,
+        is_today=day == today,
+        entries=tuple(entries),
+        slots=_calendar_slots(day=day, zone=zone, entries=entries),
+    )
+
+
+# The selectable timeline covers the usual working day; earlier or later items
+# are still created through the quick-create form.
+CALENDAR_TIMELINE_START_HOUR = 6
+CALENDAR_TIMELINE_END_HOUR = 23
+CALENDAR_TIMELINE_STEP = timedelta(minutes=30)
+# When cells overlap several records, the most restrictive kind is shown.
+CALENDAR_SLOT_PRIORITY = {"appointment": 3, "blocked": 2, "availability": 1}
+
+
+def _calendar_slots(*, day: date, zone, entries) -> tuple[CalendarSlot, ...]:
+    now = timezone.now()
+    cursor = datetime.combine(day, time(CALENDAR_TIMELINE_START_HOUR), tzinfo=zone)
+    end = datetime.combine(day, time(CALENDAR_TIMELINE_END_HOUR), tzinfo=zone)
+    slots: list[CalendarSlot] = []
+    while cursor < end:
+        slot_end = cursor + CALENDAR_TIMELINE_STEP
+        kind = "free"
+        for entry in entries:
+            if entry.display_start_at < slot_end and entry.display_end_at > cursor:
+                entry_kind = entry.kind
+                if entry_kind == "appointment" and entry.record.status not in {
+                    Appointment.Status.CONFIRMED,
+                    Appointment.Status.REQUESTED,
+                }:
+                    continue
+                if CALENDAR_SLOT_PRIORITY[entry_kind] > CALENDAR_SLOT_PRIORITY.get(kind, 0):
+                    kind = entry_kind
+        slots.append(
+            CalendarSlot(
+                start=cursor.strftime("%H:%M"),
+                end=slot_end.strftime("%H:%M"),
+                kind=kind,
+                is_past=slot_end <= now,
+            )
+        )
+        cursor = slot_end
+    return tuple(slots)
 
 
 def _calendar_entry(*, kind: str, record, day_start: datetime, day_end: datetime):

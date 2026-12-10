@@ -418,6 +418,41 @@
       color: #9f3636;
       font-weight: 700;
     }
+    .calendar-timeline {
+      border-top: 1px solid var(--hairline-color);
+      display: grid;
+      gap: 1px;
+      margin-top: 8px;
+      padding-top: 8px;
+      user-select: none;
+    }
+    .calendar-slot {
+      background: var(--body-bg);
+      border: 1px solid var(--hairline-color);
+      border-radius: 3px;
+      color: var(--body-quiet-color);
+      cursor: crosshair;
+      font-size: 0.6875rem;
+      line-height: 1;
+      min-height: 18px;
+      padding: 2px 4px;
+      text-align: left;
+    }
+    .calendar-slot--availability { background: #e7f6ec; }
+    .calendar-slot--blocked { background: #eceff1; }
+    .calendar-slot--appointment { background: #e3edfb; }
+    .calendar-slot[disabled] { cursor: default; opacity: 0.45; }
+    .calendar-slot.is-selected {
+      background: var(--selected-row, #ffc);
+      border-color: var(--primary);
+      color: var(--body-fg);
+    }
+    .calendar-slot-label { pointer-events: none; }
+    .calendar-timeline-hint {
+      color: var(--body-quiet-color);
+      font-size: 0.75rem;
+      margin: 8px 0 0;
+    }
     .calendar-day-empty {
       color: var(--body-quiet-color);
       font-size: 0.78rem;
@@ -929,10 +964,84 @@
                 {% else %}
                   <p class="calendar-day-empty">{% translate "No calendar entries." %}</p>
                 {% endif %}
+                {% if snapshot.view != "month" and calendar_day.slots %}
+                  <div class="calendar-timeline" data-day="{{ calendar_day.day|date:'Y-m-d' }}" data-create-url="?partner={{ selected_partner.pk }}&amp;resource={{ selected_resource.pk }}&amp;view={{ snapshot.view }}&amp;date={{ calendar_day.day|date:'Y-m-d' }}&amp;create=1" role="group" aria-label="{% translate 'Select a time range to create an item' %}">
+                    {% for slot in calendar_day.slots %}
+                      <button type="button" class="calendar-slot calendar-slot--{{ slot.kind }}" data-start="{{ slot.start }}" data-end="{{ slot.end }}" data-kind="{{ slot.kind }}"{% if slot.is_past %} disabled{% endif %} title="{{ slot.start }}–{{ slot.end }}"><span class="calendar-slot-label">{{ slot.start }}</span></button>
+                    {% endfor %}
+                  </div>
+                {% endif %}
               </article>
             {% endfor %}
           </section>
           </div>
+          {% if snapshot.view != "month" %}
+            <p class="calendar-timeline-hint">{% translate "Drag across the time cells of a day (or tap the first and the last cell) to create availability, blocked time, or an appointment for that range." %}</p>
+            <script>
+              (() => {
+                const timelines = document.querySelectorAll(".calendar-timeline");
+                let active = null;
+
+                const slotsOf = (timeline) => Array.from(timeline.querySelectorAll(".calendar-slot"));
+                const clear = () => document.querySelectorAll(".calendar-slot.is-selected")
+                  .forEach((slot) => slot.classList.remove("is-selected"));
+                const paint = (timeline, from, to) => {
+                  const slots = slotsOf(timeline);
+                  const [low, high] = [Math.min(from, to), Math.max(from, to)];
+                  clear();
+                  slots.slice(low, high + 1).forEach((slot) => {
+                    if (!slot.disabled) slot.classList.add("is-selected");
+                  });
+                };
+                const finish = (timeline, from, to) => {
+                  const slots = slotsOf(timeline);
+                  const [low, high] = [Math.min(from, to), Math.max(from, to)];
+                  const first = slots[low];
+                  const last = slots[high];
+                  const type = first.dataset.kind === "free" ? "availability" : "appointment";
+                  const params = new URLSearchParams({start: first.dataset.start, end: last.dataset.end, type});
+                  window.location.href = `${timeline.dataset.createUrl}&${params.toString()}#quick-create`;
+                };
+
+                timelines.forEach((timeline) => {
+                  timeline.addEventListener("pointerdown", (event) => {
+                    const slot = event.target.closest(".calendar-slot");
+                    if (!slot || slot.disabled || event.pointerType === "touch") return;
+                    event.preventDefault();
+                    const index = slotsOf(timeline).indexOf(slot);
+                    active = {timeline, from: index, to: index, dragging: true};
+                    paint(timeline, index, index);
+                  });
+                  timeline.addEventListener("pointermove", (event) => {
+                    if (!active || !active.dragging || active.timeline !== timeline) return;
+                    const target = document.elementFromPoint(event.clientX, event.clientY);
+                    const slot = target && target.closest(".calendar-slot");
+                    if (!slot || !timeline.contains(slot)) return;
+                    active.to = slotsOf(timeline).indexOf(slot);
+                    paint(timeline, active.from, active.to);
+                  });
+                  // Touch and keyboard: first tap/Enter marks the start, the second the end.
+                  timeline.addEventListener("click", (event) => {
+                    const slot = event.target.closest(".calendar-slot");
+                    if (!slot || slot.disabled || (active && active.dragging)) return;
+                    const index = slotsOf(timeline).indexOf(slot);
+                    if (active && active.timeline === timeline && !active.dragging) {
+                      finish(timeline, active.from, index);
+                      return;
+                    }
+                    active = {timeline, from: index, to: index, dragging: false};
+                    paint(timeline, index, index);
+                  });
+                });
+                document.addEventListener("pointerup", () => {
+                  if (!active || !active.dragging) return;
+                  const {timeline, from, to} = active;
+                  active = null;
+                  finish(timeline, from, to);
+                });
+              })();
+            </script>
+          {% endif %}
         {% endtimezone %}
       {% else %}
         <section class="calendar-warning">

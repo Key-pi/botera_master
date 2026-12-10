@@ -92,7 +92,10 @@ REVIVABLE_REMINDER_STATUSES = (
     ScheduledNotification.Status.CANCELLED,
 )
 MASTER_FAILURE_MARKER_SOURCE_TYPES = frozenset(
-    {ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER}
+    {
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER,
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_PROPOSAL,
+    }
 )
 # Appointment reminders whose final send/failure outcome is part of the
 # partner-visible Activity Log (PRODUCT_REQUIREMENTS.md > Audit Logs).
@@ -1279,6 +1282,34 @@ def dispatch_notification(
                 anchor_at=current_time,
             )
     return final_status
+
+
+def resend_failed_notification(
+    *,
+    actor: User,
+    notification: ScheduledNotification,
+) -> ScheduledNotification:
+    """Queue a partner-visible failed notification again from admin.
+
+    The worker sends it on its next pass (or later, while the partner bot is not
+    active). The existing delivery history is kept, and obsolete notifications are
+    skipped by the normal checks instead of being sent late.
+    """
+
+    ensure_partner_access(actor, notification.partner)
+    if not notification.failed_visible_to_partner:
+        raise ValidationError({"notification": "Only failed notifications can be resent."})
+    with transaction.atomic():
+        queued = retry_failed_notification(notification=notification)
+        record_audit_event(
+            partner=notification.partner,
+            actor=actor,
+            event_type="notification.resend_requested",
+            target=queued,
+            message="Failed notification queued again.",
+            payload={"notification_type": queued.type},
+        )
+    return queued
 
 
 def retry_failed_notification(

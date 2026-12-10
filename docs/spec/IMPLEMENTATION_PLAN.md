@@ -641,17 +641,6 @@ Partner admin:
   and `link_client_profile_to_telegram_identity` exist, but no partner screen
   suggests a phone match or lets the master confirm the link (Product
   Requirements > Appointment Management).
-- Availability windows can only be created (admin, calendar quick create, copy,
-  template application). Owners cannot edit or delete a concrete window; there
-  is no service for it. A superuser can still edit a window in admin; that goes
-  through form validation but bypasses the service and writes no audit event.
-- The calendar creates availability, blocked time, and manual appointments
-  through a date/time quick-create form. Selecting a range with mouse/touch
-  (Product Requirements > Schedule And Availability) is not implemented.
-- Manual "notify/resend" exists only for exhausted client reminders, through the
-  master's Telegram failure alert. Failed proposal and other service
-  notifications have no resend action in admin or Telegram.
-
 
 ## Approval Checklist Review
 

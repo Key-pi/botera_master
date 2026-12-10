@@ -5404,3 +5404,56 @@ msgstr[0] "Возвращено в работу диагностик: %(count)s.
 msgstr[1] "Возвращено в работу диагностик: %(count)s."
 msgstr[2] "Возвращено в работу диагностик: %(count)s."
 msgstr[3] "Возвращено в работу диагностик: %(count)s."
+
+msgid "Availability window changed"
+msgstr "Окно доступности изменено"
+
+msgid "Availability window deleted"
+msgstr "Окно доступности удалено"
+
+msgid "Notification not found."
+msgstr "Уведомление не найдено."
+
+msgid "Notification queued for resend"
+msgstr "Уведомление поставлено на повторную отправку"
+
+msgid "Proposal not delivered to client"
+msgstr "Предложение не доставлено клиенту"
+
+msgid "Resend selected failed notifications"
+msgstr "Повторно отправить выбранные неудачные уведомления"
+
+msgid "Save anyway; the listed appointments will appear in schedule conflicts"
+msgstr "Всё равно сохранить; эти записи появятся в конфликтах расписания"
+
+msgid "The notification is queued for sending again."
+msgstr "Уведомление поставлено в очередь на повторную отправку."
+
+msgid "This notification is not waiting for a resend."
+msgstr "Это уведомление не ожидает повторной отправки."
+
+msgid "Resend"
+msgstr "Отправить ещё раз"
+
+msgid "Select a time range to create an item"
+msgstr "Выберите промежуток времени, чтобы создать запись"
+
+msgid "Drag across the time cells of a day (or tap the first and the last cell) to create availability, blocked time, or an appointment for that range."
+msgstr "Протяните по ячейкам времени в дне (или нажмите первую и последнюю ячейку), чтобы создать доступность, блокировку или запись на этот промежуток."
+
+msgid "This change leaves %(count)s confirmed appointment(s) outside availability: %(appointments)s. Confirm to save; the appointments stay as they are and appear in schedule conflicts."
+msgstr "После этого изменения подтверждённые записи (%(count)s) окажутся вне доступности: %(appointments)s. Подтвердите сохранение; записи останутся без изменений и появятся в конфликтах расписания."
+
+msgid "Deleting this window leaves %(counter)s confirmed appointment outside availability. It stays as it is and appears in schedule conflicts."
+msgid_plural "Deleting this window leaves %(counter)s confirmed appointments outside availability. They stay as they are and appear in schedule conflicts."
+msgstr[0] "После удаления этого окна подтверждённые записи (%(counter)s) окажутся вне доступности. Они останутся без изменений и появятся в конфликтах расписания."
+msgstr[1] "После удаления этого окна подтверждённые записи (%(counter)s) окажутся вне доступности. Они останутся без изменений и появятся в конфликтах расписания."
+msgstr[2] "После удаления этого окна подтверждённые записи (%(counter)s) окажутся вне доступности. Они останутся без изменений и появятся в конфликтах расписания."
+msgstr[3] "После удаления этого окна подтверждённые записи (%(counter)s) окажутся вне доступности. Они останутся без изменений и появятся в конфликтах расписания."
+
+msgid "%(count)s notification queued for sending again."
+msgid_plural "%(count)s notifications queued for sending again."
+msgstr[0] "Поставлено на повторную отправку уведомлений: %(count)s."
+msgstr[1] "Поставлено на повторную отправку уведомлений: %(count)s."
+msgstr[2] "Поставлено на повторную отправку уведомлений: %(count)s."
+msgstr[3] "Поставлено на повторную отправку уведомлений: %(count)s."

@@ -222,12 +222,14 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 
 | URL | Purpose |
 | --- | --- |
-| `/partner/dashboard/` | Operational dashboard and main navigation (default landing page `/`) |
+| `/partner/dashboard/` | Operational dashboard and main navigation (default landing page `/`); the failed-notification list has a **Resend** button per row |
 | `/partner/setup/` | Setup guide shared with readiness checks |
-| `/partner/calendar/` | Day/week/month calendar, quick create, copy day/week, appointment panel (including **Edit private note**) |
+| `/partner/calendar/` | Day/week/month calendar, range selection on the day/week time strip (prefills quick create through `?create=1&date=&start=&end=&type=`), quick create, copy day/week, appointment panel (including **Edit private note**) |
 | `/partner/calendar/conflicts/` | Active and kept schedule conflicts with bulk keep/reopen/reschedule-request actions |
 | `/partner/finance/` | Day/week/month revenue, expected revenue, expenses |
 | `/partner/bot/` | Bot workspace: Instance, Settings, Content, Notifications, Booking, Penalties tabs; each tab lists its recent changes, and a "Settings need attention" block appears when stored values fail current validation |
+| `/admin/notifications/schedulednotification/<id>/resend/` | POST only: queue one partner-visible failed notification again (used by the dashboard button; the changelist also has a bulk **Resend selected failed notifications** action) |
+| `/admin/schedule/availabilitywindow/<id>/change/` and `.../delete/` | Owners edit or delete a future availability window; appointments left outside availability are listed and need confirmation |
 | `/health/` | Process liveness probe used by Compose; not a business health check |
 
 ## PostgreSQL Backup And Restore Safety

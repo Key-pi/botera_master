@@ -420,6 +420,7 @@
                       <th>{% translate "Notification" %}</th>
                       <th>{% translate "Target" %}</th>
                       <th>{% translate "Failure" %}</th>
+                      <th>{% translate "Action" %}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -445,6 +446,15 @@
                             {{ notification.last_failure_code }}
                           {% else %}
                             {% translate "Delivery failed" %}
+                          {% endif %}
+                        </td>
+                        <td data-label="{% translate 'Action' %}">
+                          {% if not partner_read_only %}
+                            <form method="post" action="{% url 'admin:notifications_schedulednotification_resend' notification.pk %}">
+                              {% csrf_token %}
+                              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                              <button type="submit" class="button">{% translate "Resend" %}</button>
+                            </form>
                           {% endif %}
                         </td>
                       </tr>

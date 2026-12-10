@@ -17,6 +17,7 @@ from apps.schedule.models import (
     BookingResource,
     PartnerScheduleSettings,
 )
+from apps.schedule.selectors import availability_window_change_conflicts
 from apps.schedule.services import (
     validate_availability_template_application,
     validate_availability_template_input,
@@ -25,7 +26,7 @@ from apps.schedule.services import (
     validate_blocked_time_input,
     validate_schedule_settings_input,
 )
-from core.timezones import get_zone
+from core.timezones import get_zone, to_partner_time
 
 
 class CalendarQuickCreateForm(forms.Form):
@@ -171,20 +172,37 @@ class ScheduleConflictActionForm(forms.Form):
 
 
 class AvailabilityWindowAdminForm(forms.ModelForm):
-    """Validate admin-created windows with the schedule domain rules."""
+    """Validate admin-created and edited windows with the schedule domain rules.
+
+    An edit that would leave confirmed appointments outside availability is
+    shown back with the affected appointments and saved only after explicit
+    confirmation; the appointments themselves are never changed.
+    """
+
+    confirm_conflicts = forms.BooleanField(
+        label=_("Save anyway; the listed appointments will appear in schedule conflicts"),
+        required=False,
+    )
 
     class Meta:
         model = AvailabilityWindow
         fields = ("partner", "booking_resource", "start_at", "end_at", "source_template")
 
+    conflicting_appointments: tuple = ()
+
     def clean(self):
         cleaned_data = super().clean()
         partner = cleaned_data.get("partner")
-        if partner is None and self.instance.pk:
-            partner = self.instance.partner
+        booking_resource = cleaned_data.get("booking_resource")
+        source_template = cleaned_data.get("source_template")
+        if self.instance_before_edit is not None:
+            # Partner, resource, and template are read-only once a window exists.
+            partner = partner or self.instance_before_edit.partner
+            booking_resource = booking_resource or self.instance_before_edit.booking_resource
+            source_template = self.instance_before_edit.source_template
         required_values = (
             partner,
-            cleaned_data.get("booking_resource"),
+            booking_resource,
             cleaned_data.get("start_at"),
             cleaned_data.get("end_at"),
         )
@@ -193,14 +211,53 @@ class AvailabilityWindowAdminForm(forms.ModelForm):
         try:
             validate_availability_window_input(
                 partner=partner,
-                booking_resource=cleaned_data["booking_resource"],
+                booking_resource=booking_resource,
                 start_at=cleaned_data["start_at"],
                 end_at=cleaned_data["end_at"],
-                source_template=cleaned_data.get("source_template"),
+                source_template=source_template,
             )
         except DjangoValidationError as exc:
             _add_domain_errors(self, exc)
+            return cleaned_data
+        if self.instance_before_edit is not None:
+            self.conflicting_appointments = availability_window_change_conflicts(
+                window=self.instance_before_edit,
+                start_at=cleaned_data["start_at"],
+                end_at=cleaned_data["end_at"],
+            )
+            if self.conflicting_appointments and not cleaned_data.get("confirm_conflicts"):
+                self.add_error(
+                    "confirm_conflicts",
+                    _(
+                        "This change leaves %(count)s confirmed appointment(s) outside "
+                        "availability: %(appointments)s. Confirm to save; the appointments "
+                        "stay as they are and appear in schedule conflicts."
+                    )
+                    % {
+                        "count": len(self.conflicting_appointments),
+                        "appointments": "; ".join(
+                            _conflict_label(appointment)
+                            for appointment in self.conflicting_appointments
+                        ),
+                    },
+                )
         return cleaned_data
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        # Keep the stored interval: ModelForm cleaning writes new values onto the instance.
+        # UUID primary keys are set before the first save, so check the adding state.
+        editing = not self.instance._state.adding
+        self.instance_before_edit = (
+            AvailabilityWindow.objects.get(pk=self.instance.pk) if editing else None
+        )
+        if not editing:
+            self.fields.pop("confirm_conflicts")
+
+
+def _conflict_label(appointment) -> str:
+    local_start = to_partner_time(appointment.start_at, appointment.partner.timezone)
+    return f"{local_start:%d.%m.%Y %H:%M} {appointment.client_profile.display_name}"
 
 
 class PartnerScheduleSettingsAdminForm(forms.ModelForm):

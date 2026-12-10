@@ -1307,3 +1307,47 @@ def _copy_schedule_url(*, context, week_start, source_date, scope: str) -> str:
         f"&week={week_start.isoformat()}"
         f"&copy={scope}&source={source_date.isoformat()}"
     )
+
+
+@pytest.mark.django_db
+def test_calendar_range_selection_prefills_quick_create_and_timeline_marks_kinds(client) -> None:
+    superuser = User.objects.create_superuser(username="range-root", password="secret")
+    context = _create_calendar_context(
+        superuser=superuser,
+        partner_name="Range Studio",
+        username="range-owner",
+        client_name="Range Client",
+        service_name="Range Service",
+    )
+    zone = get_zone(context["created"].partner.timezone)
+    target_day = _future_week_start(context["created"].partner.timezone) + timedelta(days=1)
+    AvailabilityWindow.objects.create(
+        partner=context["created"].partner,
+        booking_resource=context["resource"],
+        start_at=datetime.combine(target_day, time(10), tzinfo=zone),
+        end_at=datetime.combine(target_day, time(12), tzinfo=zone),
+    )
+    client.force_login(context["created"].owner)
+    base = (
+        f"{reverse('schedule:calendar')}?partner={context['created'].partner.id}"
+        f"&resource={context['resource'].id}&view=day&date={target_day.isoformat()}"
+    )
+
+    calendar_page = client.get(base)
+    prefilled = client.get(f"{base}&create=1&start=10:30&end=11:30&type=blocked")
+    ignored = client.get(f"{base}&create=1&start=bad&type=unknown")
+
+    day = calendar_page.context["snapshot"].days[0]
+    kinds = {slot.start: slot.kind for slot in day.slots}
+    assert kinds["09:30"] == "free"
+    assert kinds["10:00"] == "availability"
+    assert kinds["11:30"] == "availability"
+    assert kinds["12:00"] == "free"
+    assert 'class="calendar-timeline"' in calendar_page.content.decode()
+    form = prefilled.context["quick_create_form"]
+    assert form.initial["item_type"] == "blocked"
+    assert form.initial["start_time"] == time(10, 30)
+    assert form.initial["end_time"] == time(11, 30)
+    ignored_form = ignored.context["quick_create_form"]
+    assert ignored_form.initial["item_type"] == "availability"
+    assert "start_time" not in ignored_form.initial
