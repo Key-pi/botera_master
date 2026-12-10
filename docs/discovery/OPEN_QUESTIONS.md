@@ -24,8 +24,6 @@ Raised by the documentation/code audit on 2026-11-14. Details are in
   duration, comment) in admin, in the master Telegram workspace, or in both?
 - For clients without Telegram, should the master edit time/services/price directly in admin with
   an audit record, as `PRODUCT_REQUIREMENTS.md` describes, and is a reason required?
-- Which business facts should the integration outbox record first, given that no Partnership or
-  Discovery consumer exists yet?
 - Should failed proposal and other non-reminder service notifications get a manual resend action?
 
 ## Implementation Design Details
@@ -52,6 +50,8 @@ Still open:
   observe (runner, Telegram delivery, Celery task failures, notification retries, broadcasts,
   health, stranded work, token decryption, content fallbacks, cleanup); see
   `DIAGNOSTICS_TAXONOMY.md` > Implementation Status. Superusers can mark diagnostics resolved.
+- 2026-12-10: The integration outbox records the appointment lifecycle and new partner clients;
+  delivery stays disabled until a consumer product exists.
 - 2026-12-10: The polling runner checks every running bot's token with `getMe` every 5 minutes and
   stops only the bot whose token Telegram revoked.
 - 2026-12-10: Compiled translations stay out of git; the test session compiles stale `.po`

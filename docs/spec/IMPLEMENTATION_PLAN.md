@@ -626,11 +626,6 @@ approved requirement or documented direction that the code does not fully meet
 yet. None of them is scheduled; fixing any of them needs its own approved scope
 under the project rules.
 
-Operations and runtime:
-- The integration outbox is a contract only: no domain service calls
-  `record_integration_event`, and delivery is disabled
-  (`INTEGRATION_EVENT_DELIVERY_ENABLED=false`) with no target adapter.
-
 Partner admin:
 - Client-visible appointment changes: a master cannot propose changes to the
   services, price, duration, or client-visible comment of a future confirmed

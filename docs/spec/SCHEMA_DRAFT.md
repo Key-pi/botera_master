@@ -995,8 +995,15 @@ Rules:
 - domain services may record an event in the same transaction as the business change; delivery
   happens later in the `integrations.deliver_pending_events` task.
 - the outbox never evaluates Partnership rules or owns partner-program state.
-- current state: no domain service records events yet, and delivery is disabled by default
-  (`INTEGRATION_EVENT_DELIVERY_ENABLED=false`). When enabled without an adapter, events fail
+- recorded facts (through `record_integration_fact`, which derives `event_id` from the fact so a
+  repeat never duplicates it): `appointment.created`, `appointment.confirmed`,
+  `appointment.rescheduled`, `appointment.cancelled` (with `cancelled_by`), `appointment.completed`,
+  `appointment.no_show` (status events carry `previous_status` and `correction`), and
+  `client.created` (with `source` manual/telegram). `source_business_id` is the partner id.
+  Payloads hold ids, times, statuses, sources, and money snapshots only; client names, phones,
+  comments, and notes are never included.
+- delivery is disabled by default (`INTEGRATION_EVENT_DELIVERY_ENABLED=false`) because no consumer
+  product exists yet, so events stay `pending`. When enabled without an adapter, events fail
   closed with `integration_target_not_configured`.
 
 ## Retention Defaults

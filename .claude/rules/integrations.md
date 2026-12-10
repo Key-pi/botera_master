@@ -21,7 +21,9 @@ paths:
 
 ## Текущее состояние
 
-- Ни один доменный сервис пока не вызывает `record_integration_event`; доставка выключена
-  (`INTEGRATION_EVENT_DELIVERY_ENABLED=false`), адаптера нет. Если доставку включить, события
-  завершаются с ошибкой `integration_target_not_configured` (fail closed).
+- Доменные сервисы пишут факты через `record_integration_fact` (идемпотентно по факту):
+  жизненный цикл записи (`apps/appointments/integration_events.py`) и `client.created`
+  (`apps/clients/services.py`). Доставка выключена (`INTEGRATION_EVENT_DELIVERY_ENABLED=false`),
+  адаптера нет; если её включить, события завершаются с ошибкой
+  `integration_target_not_configured` (fail closed).
 - Payload события — только безопасные для интеграции данные, без сырых чувствительных значений.

@@ -12,6 +12,10 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.services import ensure_partner_access
+from apps.appointments.integration_events import (
+    record_appointment_rescheduled,
+    record_appointment_status_changed,
+)
 from apps.appointments.models import Appointment, AppointmentProposal
 from apps.appointments.proposals import (
     AppointmentProposalOptionInput,
@@ -798,6 +802,13 @@ def select_client_requested_alternative_time(
             },
         )
         if should_confirm:
+            record_appointment_status_changed(
+                appointment,
+                old_status=Appointment.Status.REQUESTED,
+            )
+        if appointment.start_at != previous_start_at:
+            record_appointment_rescheduled(appointment, previous_start_at=previous_start_at)
+        if should_confirm:
             refresh_confirmed_notifications_after_commit(appointment.id)
             transaction.on_commit(
                 lambda: _schedule_master_client_reschedule_notification(appointment.id)
@@ -1250,6 +1261,7 @@ def _auto_confirm_client_reschedule(
                 "new_start_at": appointment.start_at.isoformat(),
             },
         )
+        record_appointment_rescheduled(appointment, previous_start_at=previous_start_at)
         refresh_confirmed_notifications_after_commit(appointment.id)
         transaction.on_commit(
             lambda: _schedule_master_client_reschedule_notification(appointment.id)

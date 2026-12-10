@@ -10,6 +10,7 @@ from django.utils import timezone
 from apps.accounts.services import ensure_partner_access
 from apps.clients.models import ClientProfile, TelegramIdentity
 from apps.clients.phone import normalize_phone
+from apps.integrations.services import record_integration_fact
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -83,6 +84,8 @@ def resolve_client_profile_for_telegram_identity(
                 "language": default_language,
             },
         )
+        if created:
+            _record_client_created_fact(profile, source="telegram")
         update_fields: list[str] = []
         if not created:
             if not profile.name and default_name:
@@ -130,13 +133,32 @@ def create_manual_client_profile(
         private_master_note=private_master_note,
         extra_client_text=extra_client_text,
     )
-    return ClientProfile.objects.create(
-        partner=partner,
-        name=details.name,
-        phone=details.phone,
-        language=details.language,
-        private_master_note=details.private_master_note,
-        extra_client_text=details.extra_client_text,
+    with transaction.atomic():
+        profile = ClientProfile.objects.create(
+            partner=partner,
+            name=details.name,
+            phone=details.phone,
+            language=details.language,
+            private_master_note=details.private_master_note,
+            extra_client_text=details.extra_client_text,
+        )
+        _record_client_created_fact(profile, source="manual")
+    return profile
+
+
+def _record_client_created_fact(profile: ClientProfile, *, source: str) -> None:
+    """Record the integration-safe "new partner client" fact (no name or phone)."""
+
+    record_integration_fact(
+        event_type="client.created",
+        fact_key=str(profile.id),
+        payload={
+            "client_profile_id": str(profile.id),
+            "partner_id": str(profile.partner_id),
+            "source": source,
+            "has_telegram": bool(profile.telegram_identity_id),
+        },
+        source_business_id=profile.partner_id,
     )
 
 

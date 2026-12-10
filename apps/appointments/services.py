@@ -10,6 +10,10 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from apps.accounts.services import ensure_partner_access
+from apps.appointments.integration_events import (
+    record_appointment_created,
+    record_appointment_status_changed,
+)
 from apps.appointments.models import (
     FINAL_APPOINTMENT_STATUSES,
     Appointment,
@@ -1117,6 +1121,7 @@ def _record_status_audit(
         payload={"old_status": old_status, "new_status": new_status},
         reason=reason,
     )
+    record_appointment_status_changed(appointment, old_status=old_status, correction=correction)
 
 
 def _record_appointment_created_audit(
@@ -1145,6 +1150,7 @@ def _record_appointment_created_audit(
             "is_near_fit": appointment.is_near_fit,
         },
     )
+    record_appointment_created(appointment)
 
 
 def _apply_status_timestamp(

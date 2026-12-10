@@ -10,6 +10,10 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.services import ensure_partner_access
+from apps.appointments.integration_events import (
+    record_appointment_rescheduled,
+    record_appointment_status_changed,
+)
 from apps.appointments.models import (
     Appointment,
     AppointmentProposal,
@@ -371,6 +375,8 @@ def _accept_appointment_proposal_option(
         _validate_acceptance_status(appointment=appointment, proposal=proposal)
 
         start_at, end_at = _candidate_interval(appointment=appointment, option=option)
+        previous_start_at = appointment.start_at
+        previous_status = appointment.status
         acquire_booking_resource_advisory_lock_if_supported(appointment.booking_resource)
         _raise_if_accepted_option_overlaps(
             appointment=appointment,
@@ -403,6 +409,10 @@ def _accept_appointment_proposal_option(
                 "selected_option_id": str(option.id),
             },
         )
+        if appointment.status != previous_status:
+            record_appointment_status_changed(appointment, old_status=previous_status)
+        if appointment.start_at != previous_start_at:
+            record_appointment_rescheduled(appointment, previous_start_at=previous_start_at)
         refresh_confirmed_notifications_after_commit(appointment.id)
         _on_commit_schedule_proposal_response_notification(proposal.id)
     return appointment
