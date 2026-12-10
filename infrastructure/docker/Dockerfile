@@ -19,7 +19,6 @@ RUN pip install --upgrade pip
 
 COPY pyproject.toml README.md /app/
 COPY apps /app/apps
-COPY bot /app/bot
 COPY core /app/core
 RUN if [ "$INSTALL_DEV" = "true" ]; then \
         pip install ".[dev]"; \

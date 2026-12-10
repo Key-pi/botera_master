@@ -1,6 +1,7 @@
 # BoteraMaster Architecture Decisions
 
-Status: finalized architecture-decision backlog, last updated on 2026-09-09; not final implementation architecture.
+Status: finalized architecture-decision backlog, last updated on 2026-09-09; the decisions below
+are implemented. The deferred list was reconciled with the implementation on 2026-11-14.
 
 This document records approved architecture-preparation decisions and deferred technical decisions for BoteraMaster MVP. It does not approve final code structure, framework boundaries, database schema, migrations, dependencies, AGENTS.md, project skills, or application code.
 
@@ -386,14 +387,17 @@ This document records approved architecture-preparation decisions and deferred t
 
 ## Deferred Technical Decisions Before Implementation
 
-- Exact Django field names and migration constraints from the approved `docs/spec/SCHEMA_DRAFT.md` data map.
-- Exact default localized wording for the approved multilingual content registry.
-- Exact broadcast backoff intervals, global concurrency thresholds, and alert thresholds.
-- Exact command names/URLs for the approved `docs/spec/RUNBOOK_DRAFT.md` once Docker Compose and Django commands exist.
-- Future hot reload path for bot runner.
-- Exact enum/class names, metadata schemas, aggregation/deduplication behavior, and dashboard filters for the approved `docs/spec/DIAGNOSTICS_TAXONOMY.md`.
-- Exact localized copy and formatting for paginated lists, appointment detail cards, completed/no-show/penalty events, and failed notifications.
-- Exact calendar visual treatment, component behavior, and polished mobile interactions.
+Status on 2026-11-14: most of these were settled by the implementation. The remaining items are
+marked open.
+
+- Resolved: Django field names and migration constraints (models/migrations; summarized in `SCHEMA_DRAFT.md`).
+- Resolved: default localized wording (`apps/bot/content.py`).
+- Partly resolved: per-recipient broadcast backoff is implemented; global concurrency and alert thresholds remain open.
+- Resolved: command names/URLs (`RUNBOOK_DRAFT.md` > Command Reference, Partner Web Surfaces).
+- Open: future hot reload path for bot runner.
+- Partly resolved: diagnostic enum/class names and dashboard exist; metadata schemas, deduplication, and most emitters remain open (`DIAGNOSTICS_TAXONOMY.md` > Implementation Status).
+- Resolved: localized copy and formatting for paginated lists, appointment detail cards, completed/no-show/penalty events, and failed notifications.
+- Partly resolved: calendar day/week/month views, quick create, copy, and appointment panel exist; mouse/touch range selection remains open.
 
 ## Explicitly Deferred Product Areas
 

@@ -1,8 +1,10 @@
 # BoteraMaster Implementation Plan
 
 Status: approved implementation plan after `IMPLEMENTATION_PLAN_APPROVED` on
-2026-10-08; all explicitly approved MVP milestones are implemented.
-Last updated: 2026-11-01.
+2026-10-08; all explicitly approved MVP milestones, including Pilot Acceptance
+And Release Hardening, are implemented. Requirements that the code does not yet
+meet are listed under **Known Gaps After Pilot Acceptance**.
+Last updated: 2026-11-14.
 
 This document translates the approved MVP specification into an implementation sequence. It does not create or approve future application code, migrations, dependencies, AGENTS.md changes, or project skills by itself.
 
@@ -43,7 +45,7 @@ Frontend/admin:
 
 Deployment:
 - Docker Compose MVP.
-- Services: `web`, `bot-runner`, `celery-beat`, `notifications-worker`, `broadcast-worker`, `default-worker`, `postgres`, `redis`.
+- Services: one-shot `init`, `web`, `bot-runner`, `celery-beat`, `notifications-worker`, `broadcast-worker`, `default-worker` (also consumes `maintenance`), `postgres`, `redis`; production adds `caddy` as the only public ingress.
 
 ## Project Layout Direction
 
@@ -137,6 +139,8 @@ Rationale:
 
 ## Foundation Milestone
 
+Status: implemented on 2026-10-12.
+
 Goal:
 - Create the project skeleton and core conventions without implementing large business workflows yet.
 
@@ -171,6 +175,8 @@ Exit criteria:
 
 ## Tenant And Admin Milestone
 
+Status: implemented on 2026-10-12.
+
 Goal:
 - Establish partner setup, admin identity, and tenant isolation before bot and booking logic.
 
@@ -193,6 +199,9 @@ Exit criteria:
 - Incomplete partner cannot be treated as bot-runtime eligible.
 
 ## Bot Runtime Milestone
+
+Status: implemented on 2026-10-12. Runtime health fields and runtime error
+diagnostics are still open; see Known Gaps.
 
 Goal:
 - Connect partner bot instances safely before building full booking flows.
@@ -609,6 +618,70 @@ Exit criteria:
 - Backup verification and isolated restore rehearsal succeed.
 - Remaining limitations are documented and do not block the first pilot.
 
+## Known Gaps After Pilot Acceptance
+
+Found by the documentation/code consistency audit on 2026-11-14. Each item is
+an approved requirement or documented direction that the code does not fully
+meet yet. None of them is scheduled; fixing any of them needs its own approved
+scope under the project rules.
+
+Operations and runtime:
+- Platform diagnostics are almost empty. `record_platform_diagnostic` and the
+  storage exist, but only `cleanup.deleted_records` is emitted. Bot runner,
+  Telegram, job, health, security, broadcast, notification, content, and
+  scheduler codes from `DIAGNOSTICS_TAXONOMY.md` have no emitters, and there is
+  no admin action to mark a diagnostic resolved.
+- A Telegram rejection during polling does not set `BotInstance.status=error`
+  or record a diagnostic; only the explicit connection check does. The runner
+  also never writes `BotInstance.last_started_at` / `last_activity_at`, so the
+  partner sees no per-bot activity timestamp (Product Requirements > Partner And
+  Bot Setup).
+- All bots run in one `asyncio.gather` without per-bot error isolation. A bot
+  whose polling fails at startup is expected to stop the whole runner process
+  and cause a restart loop for every partner. Not reproduced yet; needs a test.
+- Broadcast pacing is one recipient per second for the whole platform (Beat
+  tick, batch size 1), not per bot. It is safe for Telegram limits, but
+  concurrent campaigns of different partners slow each other down.
+  `MIN_BROADCAST_SEND_INTERVAL_SECONDS` is declared and unused.
+- Interface translations are not compiled anywhere. Only `locale/*/django.po`
+  is tracked (`*.mo` is gitignored), and neither the Dockerfile nor `init.sh`
+  runs `compilemessages`, so a fresh clone or production image shows the
+  English admin. Verified on 2026-11-14: on a fresh clone the four
+  `tests/test_admin_i18n.py` tests fail because the `uk` page renders English
+  strings.
+- Default `-created_at` ordering has no tiebreaker (for example on `Penalty`
+  and `PenaltyApplication`). Rows created within one clock tick come back in
+  arbitrary order. On Windows with Python 3.12 (15.6 ms clock resolution)
+  `test_profile_penalties_show_outstanding_debt_with_pagination` and
+  `test_settle_all_active_penalties_for_appointment_is_atomic_and_idempotent`
+  fail intermittently for this reason; Linux containers are not affected in
+  practice.
+- The integration outbox is a contract only: no domain service calls
+  `record_integration_event`, and delivery is disabled
+  (`INTEGRATION_EVENT_DELIVERY_ENABLED=false`) with no target adapter.
+
+Partner admin:
+- Manual client to Telegram profile linking: `manual_client_link_candidates`
+  and `link_client_profile_to_telegram_identity` exist, but no partner screen
+  suggests a phone match or lets the master confirm the link (Product
+  Requirements > Appointment Management).
+- Availability windows can only be created (admin, calendar quick create, copy,
+  template application). Owners cannot edit or delete a concrete window; there
+  is no service for it.
+- The calendar creates availability, blocked time, and manual appointments
+  through a date/time quick-create form. Selecting a range with mouse/touch
+  (Product Requirements > Schedule And Availability) is not implemented.
+- Manual "notify/resend" exists only for exhausted client reminders, through the
+  master's Telegram failure alert. Failed proposal and other service
+  notifications have no resend action in admin or Telegram.
+
+Content:
+- System-only navigation and button labels are code-owned uk/ru/en strings in
+  the bot adapters, not the `common.*` / `error.*` registry keys listed in the
+  2026-10-02 decision-log entries. Only two `error.*` keys exist in the
+  registry. Behavior matches the rule (system-only, localized); the storage
+  location differs from the decision.
+
 ## Approval Checklist Review
 
 Recommended approval state:
@@ -619,10 +692,13 @@ Recommended approval state:
 - Keep the approved stack direction: Django, PostgreSQL, Redis, Celery/beat, aiogram 3.x, Docker Compose.
 - Do not create AGENTS.md, project skills, app code, models, migrations, or dependencies until explicit implementation approval.
 
-Recommended next step after approval:
+Recommended next step after approval (done: `AGENTS.md` was approved with
+`PROJECT_RULES_APPROVED` on 2026-10-11):
 - Draft `AGENTS.md` and project rules that encode the architectural guardrails before writing application code.
 
 ## Pre-Code Approval Checklist
+
+Historical: this checklist was completed before the Foundation milestone.
 
 Before writing code, explicitly approve:
 - final Django project/package structure

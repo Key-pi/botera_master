@@ -1,25 +1,52 @@
 # Open Questions
 
-Status: consistency pass on 2026-10-02 before implementation planning.
+Status: consistency pass on 2026-10-02 before implementation planning; reconciled with the
+implemented MVP on 2026-11-14.
 
 This file contains questions that remain open after discovery approval and technical-spec interviews. They are separated by whether they block implementation planning, are design details that can be resolved during implementation, or are explicitly post-MVP/future topics.
 
 ## Blocks Implementation Planning
 
-These do not reopen the product direction, but they should be settled before creating code, models, migrations, or final architecture instructions.
+No blocking open questions remain. All approved MVP milestones are implemented.
 
-No blocking open questions remain at the product/specification level before implementation planning. Exact code-level names, migration details, command names, and UI polish still need to be handled during implementation planning/build.
+## Decisions Needed After Pilot Acceptance
+
+Raised by the documentation/code audit on 2026-11-14. Details are in
+`docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps After Pilot Acceptance.
+
+- Should owners be able to edit or delete a concrete availability window, and if so, how should
+  the change surface conflicts with confirmed appointments?
+- Is manual client to Telegram profile linking (phone-match suggestion plus master confirmation)
+  needed for the first pilot, or can it move after the pilot?
+- Is the date/time quick-create form an acceptable MVP replacement for mouse/touch range selection
+  in the calendar?
+- Which platform diagnostic emitters are required first? The bot runner (startup failure, skipped
+  config, token decrypt) and Telegram delivery failures are the obvious candidates.
+- Should a runtime Telegram rejection move the bot to `error` automatically, and should the runner
+  isolate one failing bot from the others?
+- Which business facts should the integration outbox record first, given that no Partnership or
+  Discovery consumer exists yet?
+- Should failed proposal and other non-reminder service notifications get a manual resend action?
+- Should the `common.*` / `error.*` registry keys from the 2026-10-02 decisions be created, or should
+  the decision be updated to accept code-owned system-only labels in the bot adapters?
 
 ## Implementation Design Details
 
-These are important for quality, but they should not block the high-level final MVP specification if we consciously leave them for detailed implementation design.
+Resolved by the implementation:
+- Calendar treatment: week view by default with day/month views, quick-create form, copy
+  day/week, appointment detail panel, conflict list with bulk actions, and a 390 px mobile smoke
+  check. Mouse/touch range selection is still open above.
+- Localized wording: seeded for `uk`, `ru`, and `en` in `apps/bot/content.py`.
+- Pagination controls and appointment history labels: implemented as localized system-only text.
+- Broadcast backoff: up to 3 attempts per recipient with 1/5/15-minute backoff, Telegram
+  `retry_after` honored when present. Worker health thresholds are in the runbook.
+- Broadcast pacing: Beat dispatches one recipient per second for the whole platform. This is
+  stricter than the approved minimum of 0.5 s per bot, but several simultaneous campaigns share
+  the same budget. `MIN_BROADCAST_SEND_INTERVAL_SECONDS` is declared but unused.
+- Minimum pilot path: `IMPLEMENTATION_PLAN.md` > First Pilot Cut; the full MVP was implemented.
 
-- What exact calendar visual treatment, component behavior, conflict UI, proposal UI, and mobile interactions should be used?
-- What exact localized labels and visual/detail treatment should appointment history use for cancelled, rescheduled, completed, no-show, penalty, and failed-notification events?
-- What exact localized copy should Telegram pagination controls use for each supported language?
-- What exact default localized wording should be seeded for the approved multilingual content registry in `uk`, `ru`, and `en`?
-- What exact broadcast backoff intervals, global broadcast safety limits, worker thresholds, and alert thresholds should be used beyond the approved 0.5 seconds per bot minimum pacing?
-- What confirmed MVP features can be delayed if implementation gets too large, and what is the minimum pilot path for the first real partner?
+Still open:
+- Global broadcast safety limits and alerting thresholds beyond the worker health dashboard.
 
 ## Resolved During Later Consistency Passes
 

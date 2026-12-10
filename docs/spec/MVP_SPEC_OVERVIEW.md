@@ -244,6 +244,9 @@ MVP is ready when:
 
 ## Next Specification Work
 
+Historical (completed): the steps below led to `IMPLEMENTATION_PLAN.md`, approved on 2026-10-08,
+and to the implemented MVP. Current open questions are in `docs/discovery/OPEN_QUESTIONS.md`.
+
 - Review and refine `docs/spec/TECHNICAL_SPEC_DRAFT.md`.
 - Prepare the final technical specification / implementation blueprint from `PRODUCT_REQUIREMENTS.md`, `DOMAIN_MODEL.md`, `ARCHITECTURE_DECISIONS.md`, and `TECHNICAL_SPEC_DRAFT.md`.
 - Resolve or consciously defer the remaining questions in `docs/discovery/OPEN_QUESTIONS.md`.

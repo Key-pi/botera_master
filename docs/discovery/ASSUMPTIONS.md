@@ -1,6 +1,8 @@
 # Assumptions
 
-Status: discovery approved on 2026-08-07; assumptions still require validation during specification/build.
+Status: historical discovery record, approved on 2026-08-07. Product assumptions still need
+validation during the pilot; technical assumptions were settled by the implemented MVP (see
+`docs/spec/IMPLEMENTATION_PLAN.md`).
 
 ## ASSUMPTION
 

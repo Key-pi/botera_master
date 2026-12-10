@@ -1,28 +1,51 @@
 # BoteraMaster
 
-BoteraMaster is a planned Django modular monolith for Telegram-first scheduling,
-CRM, reminders, messaging, broadcasts, and lightweight finance for solo masters.
+BoteraMaster is a Django modular monolith for Telegram-first scheduling, CRM,
+reminders, messaging, broadcasts, and lightweight finance for solo masters.
 
-The explicitly approved MVP milestones, including Pilot Wiring and the Docker
-production ingress baseline, are implemented. See `AGENTS.md` and
-`docs/spec/IMPLEMENTATION_PLAN.md` before changing code.
+All approved MVP milestones are implemented, including Pilot Wiring, the Docker
+production ingress baseline, and Pilot Acceptance And Release Hardening
+(2026-11-11). Read `AGENTS.md` and `docs/spec/README.md` before changing code.
+Requirements that are not met yet are listed in
+`docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps After Pilot Acceptance.
+
+Runtime: Python 3.12 in Docker (`pyproject.toml` allows 3.10+), Django 5,
+aiogram 3, Celery + Redis, PostgreSQL 16. The interface languages are Ukrainian
+(default), Russian, and English.
 
 ## Local checks
 
+Create the ignored virtualenv once (on Windows use `.venv/Scripts/python`):
+
 ```bash
-python manage.py check
-python manage.py makemigrations --check --dry-run
-pytest
-ruff check .
+python -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
 ```
+
+```bash
+DJANGO_SETTINGS_MODULE=core.settings.test .venv/bin/python manage.py check
+DJANGO_SETTINGS_MODULE=core.settings.test .venv/bin/python manage.py makemigrations --check --dry-run
+.venv/bin/python -m pytest -q
+.venv/bin/python -m ruff check .
+```
+
+The host suite uses in-memory SQLite (`core.settings.test`). On a Windows host,
+the tests that execute the shell scripts in `scripts/` cannot run and fail with
+`WinError 193`; run them in Docker or on Linux/macOS.
 
 Before a pilot/release candidate, also run the suite against the Compose
 PostgreSQL backend. The default fast suite uses SQLite and cannot exercise
 PostgreSQL advisory locks or every `SELECT ... FOR UPDATE` rule:
 
 ```bash
-./scripts/compose.sh dev exec web pytest -q
+./scripts/compose.sh dev exec web env \
+  DJANGO_SETTINGS_MODULE=core.settings.postgres_test pytest -q
 ```
+
+Always pass the settings module inside the container: the container exports
+`DJANGO_SETTINGS_MODULE=core.settings.local`, and pytest-django gives that
+variable priority over `pyproject.toml`, so a bare `pytest` would run with the
+interactive local settings.
 
 ## Bot runtime smoke check
 

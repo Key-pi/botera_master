@@ -6,6 +6,10 @@ Status: discovery approved on 2026-08-07.
 
 - 2026-11-09: Pilot Acceptance And Release Hardening started after explicit approval with `PILOT_ACCEPTANCE_APPROVED`. The milestone validates the existing MVP through traceable automated/manual acceptance evidence, clean Compose bootstrap, PostgreSQL behavior, restart/resume safety, production configuration, and backup/restore rehearsal; it does not implicitly approve new product features.
 - 2026-11-11: Pilot Acceptance And Release Hardening completed. Host and PostgreSQL suites, isolated clean bootstrap, restart/resume health, production configuration, backup/restore rehearsal, owner desktop/mobile UI smoke, and focused live Telegram notification/penalty/broadcast delivery all passed. Remaining local-pilot limitations are recorded in `PILOT_ACCEPTANCE.md` and do not block the first pilot.
+- 2026-11-14: A documentation/code consistency audit reconciled `docs/` with the implemented MVP. Requirements the code does not meet yet are tracked in `docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps After Pilot Acceptance, and the decisions they need are in `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance.
+- 2026-11-14: With explicit user approval, the area-specific sections of `AGENTS.md` (bot runtime, Docker workflow, scheduling and appointments, background jobs and delivery, integration outbox details) moved to path-scoped `.claude/rules/*.md` files with unchanged authority. `AGENTS.md` keeps the cross-cutting rules and an Area rules table; the TableOS reuse lists are referenced from `IMPLEMENTATION_PLAN.md` > TableOS Reuse Policy.
+- 2026-11-14: The repository carries a Claude Code project configuration: `CLAUDE.md` (imports `AGENTS.md`), `.claude/rules/`, skills `verify` and `docs-sync`, read-only subagents `tenant-security-reviewer` and `docs-auditor`, a PreToolUse hook that blocks raw Telegram bot tokens, and a PostToolUse ruff hook that uses the local `.venv`.
+- 2026-11-14: `brag-output/` (generated launch-video media and its `node_modules`) is no longer tracked and is gitignored; the files remain only in earlier history. The empty top-level `bot/` package was removed, together with its entries in `pyproject.toml` and the Dockerfile; bot code lives in `apps/bot`.
 - 2026-11-09: Application images reinstall and validate the operating-system timezone database explicitly. Partner writes normalize the legacy input alias `Europe/Kiev` to canonical IANA `Europe/Kyiv`, and a data migration updates existing partner rows for modern Debian images where the legacy alias is no longer shipped.
 - 2026-11-06: The master Telegram appointment detail shows the combined applied-penalty amount and offers a separate confirmed action that atomically marks every still-active application on that appointment paid. Completing an appointment never implies payment; duplicate payment callbacks are idempotent, and existing per-penalty audit and client notification behavior remains authoritative.
 - 2026-11-05: The client Telegram profile exposes partner-scoped marketing preferences. Unsubscribing changes only `ClientProfile.marketing_opt_out`; appointment notifications and manual master messages remain enabled, and the client can subscribe again from the same screen.
@@ -497,8 +501,8 @@ Status: discovery approved on 2026-08-07.
 - 2026-09-21: Admin content UI should show language tabs, system defaults, allowed placeholders, preview/render test, and reset-to-default action per key/language.
 - 2026-09-21: Initial editable content groups are start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.
 - 2026-09-21: Common navigation buttons and system error/service texts are system-only localized in MVP.
-- 2026-10-02: Initial system-only common/navigation keys are `common.back`, `common.next`, `common.cancel`, `common.confirm`, `common.done`, `common.clear`, `common.yes`, `common.no`, `common.open_profile`, `common.book`, `common.my_appointments`, and `common.contact_master`.
-- 2026-10-02: Initial system-only error/service keys are `error.generic`, `error.invalid_action`, `error.expired_action`, `error.slot_taken`, `error.no_slots`, `error.required_field_missing`, `error.bot_temporarily_unavailable`, `error.too_many_items_paginated`, and `error.delivery_failed`.
+- 2026-10-02: Initial system-only common/navigation keys are `common.back`, `common.next`, `common.cancel`, `common.confirm`, `common.done`, `common.clear`, `common.yes`, `common.no`, `common.open_profile`, `common.book`, `common.my_appointments`, and `common.contact_master`. (Implementation note, 2026-11-14 audit: these labels are code-owned uk/ru/en strings in the bot adapters, not registry keys; see `docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps.)
+- 2026-10-02: Initial system-only error/service keys are `error.generic`, `error.invalid_action`, `error.expired_action`, `error.slot_taken`, `error.no_slots`, `error.required_field_missing`, `error.bot_temporarily_unavailable`, `error.too_many_items_paginated`, and `error.delivery_failed`. (Implementation note, 2026-11-14 audit: only `error.invalid_action` and `error.required_field_missing` exist in the registry; slot/no-slot texts live under `booking.*`.)
 - 2026-10-02: Broadcast marketing CTA labels remain a separate editable group even though common navigation keys are system-only.
 - 2026-10-02: Initial MVP multilingual content registry is approved at the key, editable/system-only, placeholder allowlist, and sample validation context level.
 - 2026-10-02: Every runtime content key must have system defaults for `uk`, `ru`, and `en`; Ukrainian is the emergency fallback language.
@@ -696,7 +700,7 @@ Status: discovery approved on 2026-08-07.
 - 2026-08-12: Near-fit tolerance does not allow overlap with blocked time or another `confirmed` appointment in MVP.
 - 2026-08-12: Near-fit slots are shown to the client with a marker that they require master confirmation.
 - 2026-08-12: Near-fit bookings always start as `requested`, even if the partner uses auto-confirmation.
-- 2026-09-08: Top-level application boundaries are confirmed for the technical spec draft: `core`, `partners`, `accounts`, `bot`, `clients`, `catalog`, `schedule`, `appointments`, `notifications`, `broadcasts`, `messaging`, `finance`, and `audit`.
+- 2026-09-08: Top-level application boundaries are confirmed for the technical spec draft: `core`, `partners`, `accounts`, `bot`, `clients`, `catalog`, `schedule`, `appointments`, `notifications`, `broadcasts`, `messaging`, `finance`, and `audit`. (`integrations` was added by the 2026-10-08 outbox decision.)
 - 2026-09-08: `accounts` and `clients` are confirmed as separate modules; there will be no generic `users` app in MVP. `accounts` owns platform/admin users, while `clients` owns Telegram identities, partner-scoped client profiles, manual clients, and partner-bot communication flags.
 
 ## ASSUMPTION
@@ -711,28 +715,32 @@ Status: discovery approved on 2026-08-07.
 - 2026-09-17: Do not copy TableOS hospitality handlers/business logic, menu/cart/orders/tables/billing flows, `AdminAccessProfile` / section-permission complexity, single large content settings structure, global `is_blocked`, or per-partner file logging as MVP defaults.
 - 2026-08-06: Multilingual partner-edited content still needs exact storage/editing/validation design.
 - 2026-08-06: Partner schedule editing likely needs a convenient calendar-like admin UI for weekly/monthly planning and available hours.
-- 2026-08-22: Technical spec draft recommends a modular monolith; final approval is still required before implementation.
+- 2026-08-22: Technical spec draft recommends a modular monolith; final approval is still required before implementation. (Superseded: the modular monolith was approved through `IMPLEMENTATION_PLAN_APPROVED` on 2026-10-08; `TECH_SPEC_APPROVED` was never used.)
 - 2026-09-08: PostgreSQL is confirmed as the real MVP production database target; SQLite may be used only for early local experiments if useful.
 - 2026-09-08: The `selectors.py` / `services.py` convention is confirmed as the intended project rule: non-trivial tenant-sensitive reads go through selectors, and business mutations go through services.
 
 ## OPEN QUESTION
+
+Entries marked "Resolved by implementation" were closed by the implemented MVP and checked in
+the documentation/code audit on 2026-11-14. New questions from that audit are in
+`docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance.
 
 - Future studio support may require extending the partner concept, but this is outside MVP.
 - Exact dependency/version choices, model/migration details, project skill, and implementation work remain gated by explicit milestone approval.
 - Product problem validation remains open because the current product origin is TableOS analogy and Botera ecosystem strategy, not a concrete observed "before BoteraMaster" scenario from a master.
 - Exact post-MVP advanced no-show consequence rules are not approved.
 - Exact future bot-mediated messaging moderation/abuse/reporting controls are not approved.
-- Sensitive-data implementation strategy is approved; exact code names and tests are finalized during implementation.
-- Platform diagnostics taxonomy is approved in `docs/spec/DIAGNOSTICS_TAXONOMY.md`; exact enum/class names, metadata schemas, aggregation/deduplication behavior, and dashboard filters are finalized during implementation.
+- Resolved by implementation: sensitive-data helpers live in `core.security` (`crypto`, `fingerprints`, `masking`) with focused tests.
+- Partly resolved by implementation: diagnostic enum/class names are `PlatformDiagnostic.Component` / `Severity` and the dashboard is **Audit > Worker heartbeats**. Metadata schemas, aggregation/deduplication, and emitters for most codes are still open.
 - Exact post-MVP manual prepayment lifecycle is not approved.
-- Exact broadcast backoff intervals, global concurrency thresholds, and alert thresholds are not approved.
-- MVP operational runbook direction is approved in `docs/spec/RUNBOOK_DRAFT.md`; exact command names/URLs are finalized during implementation.
+- Partly resolved by implementation: per-recipient retry backoff is 1/5/15 minutes with Telegram `retry_after` honored. Global concurrency and alert thresholds are not approved.
+- Resolved by implementation: exact command names/URLs are in `docs/spec/RUNBOOK_DRAFT.md` > Command Reference and Partner Web Surfaces.
 - Future Botera ecosystem architecture and cross-product partner-program design are not approved.
-- Exact calendar visual treatment, component behavior, and polished mobile interactions are not approved.
+- Partly resolved by implementation: day/week/month calendar, quick create, copy day/week, appointment panel, and a mobile smoke check exist. Mouse/touch range selection is still open.
 - Future expansion of near-fit tolerance to blocked-time or confirmed-appointment overlaps is not approved.
-- Exact localized labels/details for appointment history statuses are not approved.
-- Exact localized copy for Telegram pagination controls is not approved.
-- `docs/spec/SCHEMA_DRAFT.md` captures the approved schema direction at data-map level. Exact Django model/field names and migration constraints are finalized during implementation; booking-resource advisory-lock helper is approved separately above.
+- Resolved by implementation: localized appointment history labels exist for `uk`, `ru`, and `en`.
+- Resolved by implementation: localized Telegram pagination controls exist for `uk`, `ru`, and `en`.
+- Resolved by implementation: `docs/spec/SCHEMA_DRAFT.md` was reconciled with the implemented model and field names on 2026-11-14; the models and migrations are authoritative.
 - `docs/spec/ECOSYSTEM_GUARDRAILS_DRAFT.md` captures draft ecosystem guardrails from advisory discussion; exact Partnership/Discovery architecture, first event payloads, and future partner-program panel UX are still open.
 
 ## REJECTED

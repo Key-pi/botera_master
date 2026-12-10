@@ -1,9 +1,14 @@
 # BoteraMaster Schema Draft
 
-Status: draft data map, not Django models or migrations.
-Last updated: 2026-10-02.
+Status: approved data map, reconciled with the implemented Django models on
+2026-11-14. The file keeps its historical name; the models and migrations in
+`apps/*/models.py` are authoritative for exact field names and constraints.
+Last updated: 2026-11-14.
 
-This document captures the intended data shape for implementation planning. It is allowed to change during development, but changes should preserve the product decisions already approved in discovery/spec docs.
+This document captures the data shape and the business rules attached to it. Field names below
+match the implemented models unless a section explicitly says otherwise. When code and this map
+disagree, treat it as a defect in one of them and resolve it explicitly instead of silently
+following either side.
 
 ## General Rules
 
@@ -36,12 +41,28 @@ Notes:
 
 ### Account
 
-Admin/auth user account for platform and partner admin.
+Admin/auth user account for platform and partner admin. Implemented as `accounts.User`
+(`AbstractUser`, no extra fields) plus `accounts.PartnerMembership`.
 
 Key fields:
 - auth identity fields
-- `is_superuser` or platform role
+- `is_superuser` for platform operators
 - partner membership relation for owner access
+
+### PartnerMembership
+
+Links one admin account to one partner area.
+
+Key fields:
+- `user`
+- `partner`
+- `role`: `owner` (the only MVP role)
+- `is_active`
+
+Rules:
+- unique `user + partner`.
+- owner admin permissions come from one reviewed Django group
+  (`apps/accounts/permissions.py`), synchronized by `sync_partner_owner_access`.
 
 MVP partner role:
 - one partner role: owner/master.
@@ -80,57 +101,54 @@ Notes:
 Telegram bot owned by a partner.
 
 Key fields:
-- `partner`
-- `token_encrypted`
-- `token_encryption_key_id`
+- `partner`: one-to-one, so MVP has exactly one bot per partner
+- `status`: active, paused, suspended, error
+- `delivery_mode`: `polling` (the only MVP mode)
+- `encrypted_token`
+- `token_key_id`
 - `token_fingerprint`
 - `token_masked`
 - `telegram_bot_id`
 - `telegram_username`
-- `status`: active, paused, suspended, error
 - `last_error_code`
 - `last_error_message_masked`
-- `last_validated_at`
-- `last_polling_seen_at`
+- `last_checked_at`: last explicit Telegram `getMe` connection check
+- `last_started_at`, `last_activity_at`: reserved runtime health fields; the MVP runner does
+  not write them yet (see the known gaps in `IMPLEMENTATION_PLAN.md`)
 
 Rules:
 - raw token is visible only at input/replacement time and runtime decrypt.
 - after save, UI shows status and masked token only.
 - `token_fingerprint` is a keyed non-reversible HMAC/fingerprint for duplicate-token detection.
-- `token_encryption_key_id` identifies which configured encryption key encrypted the token, so future key rotation is possible.
+- `token_key_id` identifies which configured encryption key encrypted the token, so future key rotation is possible.
+- launch requires a successful connection check (`last_checked_at`, bot id, and username set,
+  no `last_error_code`).
 - partner can switch active/paused.
 - superuser controls suspended.
 - invalid token blocks saving when possible; existing invalid runtime token moves bot to error.
 
-### BotSettings
+### Bot Settings (conceptual group, no single model)
 
-Partner-scoped behavior settings for the partner bot.
+"Bot settings" is a product concept, not a table. The partner edits all of it in the
+tenant-scoped **Bot** workspace (`/partner/bot/`, tabs Instance, Settings, Content,
+Notifications, Booking, Penalties), but persistence and validation belong to the owning modules:
 
-Key fields:
-- `partner`
-- `confirmation_mode`: auto/manual
-- `slot_step_minutes`: allowed 5, 10, 15, 20, 30, 60; default 15
-- `booking_horizon_days`: min 1, max 365; default 30
-- `near_fit_tolerance_minutes`: min 0, max 30; default 10
-- `cancellation_deadline_hours`: min 0, max 168; default 6
-- `require_phone_for_booking`: default false
-- `quiet_hours_enabled`
-- `quiet_hours_start_local`: default 22:00
-- `quiet_hours_end_local`: default 08:00
-- `morning_digest_enabled`
-- `morning_digest_time_local`: default 08:00
-- `master_reminder_enabled`
-- `master_reminder_offset_minutes`: min 5 minutes, max 7 days; default 45
-- `stale_requested_base_interval_minutes`: min 10 minutes, max 72 hours; default 180
-- `penalties_enabled`: default false
-- `late_cancel_penalty_amount`: default 5000 UAH
-- `no_show_penalty_amount`: default 5000 UAH
-- `late_arrival_threshold_minutes`: default 15
-- `late_arrival_penalty_amount`: default 2000 UAH
+| Setting group | Model | Owning module |
+| --- | --- | --- |
+| default language, timezone | `Partner` | `partners` |
+| confirmation mode, slot step, horizon, near-fit, cancellation deadline, required phone | `PartnerScheduleSettings` | `schedule` |
+| quiet hours, morning digest, stale-request interval | `PartnerNotificationSettings` | `notifications` |
+| client and master reminder offsets | `ReminderRule` | `notifications` |
+| penalty enablement, amounts, late-arrival threshold | `PartnerPenaltySettings` | `finance` |
+| bot texts and button labels | `PartnerTemplateOverride` | `bot` |
+
+There is no `master_reminder_enabled` / `master_reminder_offset_minutes` field. The master
+reminder is a `ReminderRule` with `target=master` (default 45 minutes, min 5 minutes, max 7 days);
+disabling it means deactivating that rule.
 
 Notes:
-- schedule-specific settings are implemented in `PartnerScheduleSettings` under the `schedule` module. A future Bot settings admin UI may expose these fields, but the schedule domain owns their persistence and validation.
-- client reminder offsets should be separate rules, with default 24h and 2h before appointment.
+- client reminder offsets are separate rules, default 24h and 2h before appointment, min 15
+  minutes, max 30 days.
 - max 5 client reminder rules per partner.
 - invalid saved settings use safe defaults plus warnings when possible.
 
@@ -142,7 +160,7 @@ Key fields:
 - `partner`
 - `telegram_identity`
 - `user`: optional linked admin account
-- `role`: owner/master/admin recipient, initially owner/master
+- `role`: `owner_master` (default) or `admin_recipient`
 - `is_primary`
 - `is_active`
 - `linked_at`
@@ -155,6 +173,18 @@ Rules:
 - a normal client `/start` or arbitrary callback payload must not create or grant a master contact binding.
 - MVP UI may expose one primary owner/master contact, but the schema should not prevent extra recipients later.
 - master-facing notifications, stale requested reminders, morning digest, failed-delivery notices, and client-master messages target this contact.
+- unique `partner + telegram_identity`; at most one active primary contact per partner.
+
+### PartnerTelegramContactLink
+
+Single-use signed deep-link nonce that binds a Telegram account to `PartnerTelegramContact`.
+
+Key fields:
+- `partner`
+- `user`: the admin account that requested the link
+- `nonce_fingerprint`: keyed fingerprint of the nonce, unique; the raw nonce is never stored
+- `expires_at`: 24 hours after creation
+- `consumed_at`
 
 ### SystemTemplate
 
@@ -164,14 +194,20 @@ Key fields:
 - `key`
 - `language`: uk, ru, en
 - `body`
+- `content_type`: `message` or `button`
 - `editable`: whether partner override is allowed
+- `is_required`
 - `placeholder_allowlist`
 - `sample_context`
 
 Rules:
 - every runtime key must have system defaults for uk, ru, en.
 - Ukrainian is emergency fallback.
-- common navigation and system/service errors are system-only localized.
+- the code registry `apps/bot/content.py` is the source of truth; `sync_system_templates`
+  copies it into this table at every Compose start.
+- common navigation and system/service errors are system-only localized. In the implementation
+  most navigation/button labels are code-owned uk/ru/en strings inside the bot adapters rather
+  than `SystemTemplate` rows; only a few system-only error keys live in the registry.
 
 ### PartnerTemplateOverride
 
@@ -183,8 +219,10 @@ Key fields:
 - `language`
 - `body`
 - `is_active`
+- `last_validated_at`
 
 Rules:
+- unique `partner + key + language`.
 - empty/missing override falls back to system default for that language.
 - changing uk does not affect ru/en.
 - validation blocks unknown placeholders and render errors.
@@ -403,18 +441,20 @@ Key fields:
 - `start_at`
 - `end_at`
 - `status`: requested, confirmed, cancelled_by_client, cancelled_by_master, completed, no_show
-- `source`: client_bot, partner_admin/manual, proposal
+- `source`: `client_bot`, `partner_admin`, `proposal`
 - `confirmation_mode_snapshot`
 - `is_near_fit`
 - `client_comment`
-- `private_master_note`
+- `private_master_note`: max 2,000 characters through the owner service
 - `client_visible_reason`
 - `service_total_amount`
 - `penalties_total_amount`
 - `total_amount`
 - `currency`: MVP UAH
 - `created_by`
-- status timestamps as needed
+- status timestamps: `requested_at`, `confirmed_at`, `cancelled_at`, `completed_at`,
+  `no_show_at`, `status_changed_at`
+- correction trail: `last_correction_reason`, `last_correction_at`, `last_correction_by`
 
 Rules:
 - requested records do not block a booking resource.
@@ -501,6 +541,7 @@ Key fields:
 - `proposal`
 - `start_at`
 - `end_at`
+- `total_duration_minutes`
 - `service_total_amount`
 - `penalties_total_amount`
 - `total_amount`
@@ -534,6 +575,23 @@ Key fields:
 - `sort_order`
 
 ## Penalties and Finance
+
+### PartnerPenaltySettings
+
+Partner-owned penalty configuration, one row per partner.
+
+Key fields:
+- `partner`: one-to-one
+- `penalties_enabled`: default false
+- `late_cancel_penalty_amount`: default `5000` minor units (50.00 UAH)
+- `no_show_penalty_amount`: default `5000` minor units (50.00 UAH)
+- `late_arrival_threshold_minutes`: default 15
+- `late_arrival_penalty_amount`: default `2000` minor units (20.00 UAH)
+- `currency`: MVP UAH
+
+Rules:
+- created by partner onboarding; edited through the Bot > Penalties workspace or the
+  service-backed admin form, which accept and show major units.
 
 ### Penalty
 
@@ -612,6 +670,24 @@ Rules:
 
 ## Notifications and Delivery
 
+### PartnerNotificationSettings
+
+Partner-owned notification behavior, one row per partner.
+
+Key fields:
+- `partner`: one-to-one
+- `quiet_hours_enabled`: default true
+- `quiet_hours_start_local`: default 22:00
+- `quiet_hours_end_local`: default 08:00
+- `morning_digest_enabled`: default true
+- `morning_digest_time_local`: default 08:00
+- `stale_requested_base_interval_minutes`: min 10 minutes, max 72 hours; default 180
+
+Rules:
+- repeated stale-request reminders halve the interval down to a 5-minute floor.
+- partner owners change it only through the Bot > Notifications workspace; the Django admin
+  surface is read-only for them.
+
 ### ReminderRule
 
 Partner-configured reminder offset.
@@ -637,16 +713,36 @@ Key fields:
 - `appointment_proposal`
 - `client_profile`
 - `penalty`: required only for client penalty lifecycle notifications
+- `reminder_rule`: set for reminder types
 - `source_notification`: set only for a `failed_delivery_to_master` marker and points to the
   exhausted client reminder it represents
-- `type`
+- `type`: see the type list below
 - `due_at`
-- `status`: queued, sent, failed, skipped, cancelled, stale
-- `idempotency_key`
-- `attempt_count`
+- `status`: queued, sending, sent, failed, skipped, cancelled, stale (`sending` is the short
+  claimed-by-worker state)
+- `idempotency_key`: unique
+- `attempt_count`, `max_attempts` (default 3)
+- `stale_sequence`: position in the repeated stale-request series
 - `last_failure_code`
 - `last_failure_message_masked`
-- `retain_until`
+- `failed_visible_to_partner`
+- `sent_at`
+- `retain_until`: set to 90 days, but `ScheduledNotification` is intentionally not in the
+  cleanup allowlist, so rows are currently kept
+
+Implemented types:
+- client: `client_appointment_created`, `client_booking_request_confirmed`,
+  `client_booking_request_declined`, `client_appointment_cancelled_by_master`,
+  `client_appointment_completed`, `client_appointment_no_show`, `client_penalty_created`,
+  `client_penalty_paid`, `client_penalty_waived`, `client_appointment_reminder`,
+  `client_schedule_conflict_reschedule_request`, `client_appointment_proposal`,
+  `client_appointment_proposal_accepted`, `client_appointment_proposal_declined`,
+  `client_appointment_proposal_expired`
+- master: `master_booking_request`, `master_client_booked_appointment`,
+  `master_appointment_reminder`, `master_client_cancelled_appointment`,
+  `master_client_requested_reschedule`, `master_client_accepted_proposal`,
+  `master_client_declined_proposal`, `master_appointment_proposal_expired`,
+  `master_morning_digest`, `stale_requested`, `failed_delivery_to_master`
 
 Rules:
 - booking-request lifecycle uses explicit durable types for the initial master request and the
@@ -675,13 +771,14 @@ Key fields:
 - `partner`
 - `notification`
 - `broadcast_recipient`
-- `message`
+- `conversation_message`
 - `channel`: telegram
 - `status`: sent, failed, skipped
 - `failure_code`
 - `failure_message_masked`
+- `message_preview_masked`
 - `attempted_at`
-- `retain_until`
+- `retain_until`: 90 days
 
 Rules:
 - raw Telegram payload must not be stored without filtering/masking.
@@ -718,14 +815,16 @@ Rules:
 Per-client delivery state for one broadcast.
 
 Key fields:
+- `partner`
 - `campaign`
-- `client_profile`
-- `status`: queued, sent, failed, skipped
+- `client_profile`: unique per campaign
+- `status`: queued, sending, sent, failed, skipped (`sending` is the short claimed-by-worker state)
+- `attempt_count`, `max_attempts` (default 3)
 - `next_attempt_at`
 - `sent_at`
 - `failure_code`
 - `failure_message_masked`
-- `retain_until`
+- `retain_until`: 90 days
 
 Rules:
 - if client opts out or blocks bot after campaign creation but before delivery, mark skipped.
@@ -758,9 +857,11 @@ Key fields:
 - `partner`
 - `client_profile`
 - `direction`: client_to_master, master_to_client
-- `text`
-- `delivery_status`
+- `text`: max 3,500 characters through the messaging service
+- `delivery_status`: queued, sending, sent, failed, skipped
 - `failure_code`
+- `failure_message_masked`
+- `created_by`: admin account for admin-originated master messages
 - `created_at`
 - `delivered_at`
 
@@ -777,8 +878,8 @@ Rules:
 Business-friendly activity event.
 
 Key fields:
-- `partner`, nullable for platform-wide/system event
-- `actor`
+- `partner`: required; platform-wide/system events go to `PlatformDiagnostic` instead
+- `actor`: nullable for system-originated events
 - `event_type`
 - `target_type`
 - `target_id`
@@ -809,16 +910,21 @@ Events to cover in MVP:
 Technical/system diagnostic event for superuser/developer.
 
 Key fields:
-- `component`
-- `severity`
+- `partner`: nullable
+- `component`: see `DIAGNOSTICS_TAXONOMY.md`
+- `severity`: info, warning, error, critical
 - `code`
-- `message_masked`
-- `metadata_masked`
-- `retain_until`
+- `message`: masked by `record_platform_diagnostic` before persistence
+- `metadata`: redacted by `record_platform_diagnostic` before persistence
+- `queue`, `worker`
+- `target_type`, `target_id`
+- `resolved_at`
+- `retain_until`: 90 days
 - `created_at`
 
 Rules:
-- includes bot runner/background job errors.
+- intended to include bot runner/background job errors. In the current implementation only the
+  cleanup job writes diagnostics; see `DIAGNOSTICS_TAXONOMY.md` > Implementation Status.
 - raw token, phone, private notes, message text, raw Telegram payloads must not be stored unmasked.
 - default retention: 3 months.
 
@@ -829,16 +935,45 @@ Current health state for operational components.
 Key fields:
 - `component`
 - `queue`
+- `worker`
 - `status`: ok, warning, critical
 - `last_seen_at`
 - `last_success_at`
 - `last_error_at`
 - `last_error_code`
-- `metadata_masked`
+- `metadata`
 
 Rules:
+- one row per `component + queue + worker`.
 - this is current state, not a high-volume log.
 - historical noisy records should go to diagnostics with retention.
+
+## Integrations
+
+### IntegrationEvent
+
+Local outbox record for facts that other Botera products may consume later.
+
+Key fields:
+- `event_id`: UUID, unique idempotency key for consumers
+- `event_type`
+- `source_product`
+- `source_business_id`: UUID, nullable
+- `payload`: integration-safe, no raw sensitive values
+- `status`: pending, sending, sent, retry, failed
+- `attempts`: max 5
+- `last_error_code`, `last_error_message_masked`
+- `next_retry_at`: backoff 1 minute, 5 minutes, 15 minutes, then 1 hour
+- `processed_at`
+- `retain_until`: 90 days after a terminal outcome
+
+Rules:
+- domain services may record an event in the same transaction as the business change; delivery
+  happens later in the `integrations.deliver_pending_events` task.
+- the outbox never evaluates Partnership rules or owns partner-program state.
+- current state: no domain service records events yet, and delivery is disabled by default
+  (`INTEGRATION_EVENT_DELIVERY_ENABLED=false`). When enabled without an adapter, events fail
+  closed with `integration_target_not_configured`.
 
 ## Retention Defaults
 
@@ -857,9 +992,13 @@ Cleanup-eligible operational records:
 - delivery attempts: default 3 months
 - broadcast recipients: default 3 months
 - platform diagnostics/system logs: default 3 months
+- integration events: default 3 months after a terminal outcome
 - partner-visible audit events: 6 months
 
 Use `retain_until` on cleanup-eligible models so maintenance jobs can delete expired rows safely.
+The explicit allowlist lives in `apps/audit/services.py` (`_cleanup_eligible_models`). A
+`retain_until` value on a model outside that allowlist, such as `ScheduledNotification`, does not
+cause deletion.
 
 ## Constraint and Index Summary
 
@@ -887,10 +1026,14 @@ Confirmed overlap protection:
 - recommended helper uses PostgreSQL two-key advisory locks: a fixed application namespace plus immutable `BookingResource.advisory_lock_key`.
 - do not perform network I/O inside the transaction.
 
-## Still To Finalize During Implementation Planning
+## Where Exact Details Live
 
-- Exact Django model/field names.
-- Exact migration-level checks and partial unique constraints.
-- Exact enum/class names and metadata schemas for delivery failures and diagnostics.
-- Exact command names/URLs for the approved operational runbook.
-- Exact localized default copy for uk/ru/en.
+The items this section used to leave open are now implemented:
+- exact model/field names, checks, and partial unique constraints: `apps/*/models.py` and
+  migrations.
+- enum values: the `TextChoices` classes inside each model.
+- operational command names/URLs: `RUNBOOK_DRAFT.md`.
+- localized default copy for uk/ru/en: `apps/bot/content.py`.
+
+Still open: per-code metadata schemas for platform diagnostics, because most diagnostic codes
+are not emitted yet.

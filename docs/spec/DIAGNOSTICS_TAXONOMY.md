@@ -1,9 +1,45 @@
 # BoteraMaster Diagnostics Taxonomy
 
-Status: approved MVP platform-diagnostic taxonomy pending exact enum/class names during implementation.
-Last updated: 2026-10-02.
+Status: approved MVP platform-diagnostic taxonomy. Storage, components, severities, and the
+redacting writer are implemented; most event codes below are a target catalogue that the code
+does not emit yet (see Implementation Status).
+Last updated: 2026-11-14.
 
 This document defines platform-only diagnostic categories and event codes for MVP. Partner-visible Activity Log remains business-friendly and partner-scoped. Platform diagnostics are for superuser/developer operations and must use masked/redacted payloads.
+
+## Implementation Status
+
+Checked against the code on 2026-11-14.
+
+Implemented:
+- `audit.PlatformDiagnostic` with the component and severity values listed below, nullable
+  `partner`, `queue`, `worker`, generic `target_type`/`target_id`, `resolved_at`, and 90-day
+  `retain_until`.
+- `apps.audit.services.record_platform_diagnostic`, which masks `message` and redacts `metadata`
+  before persistence, plus `mark_diagnostic_resolved` (no admin action calls it yet, so
+  diagnostics cannot be marked resolved from the UI).
+- The superuser health dashboard (**Audit > Worker heartbeats**) counts all unresolved
+  warning/error/critical diagnostics and lists the ten newest.
+
+Emitted codes today:
+- `cleanup.deleted_records` (info) from the daily cleanup job.
+
+Not emitted yet: every other code in this document. Until those emitters exist, the real signals
+are:
+
+| Situation | Where the signal is |
+| --- | --- |
+| Bot skipped at runner start (setup incomplete, no token, duplicate fingerprint, decrypt failure) | `run_partner_bots` stdout: `reason=partner_not_runtime_eligible`, `bot_token_missing`, `duplicate_token`, `token_decrypt_failed` |
+| Explicit connection check failed | `BotInstance.status=error`, `last_error_code` (`bot_config_invalid`, `telegram_connection_failed`), `last_error_message_masked` |
+| Polling fails after start | container logs of `bot-runner` only |
+| Telegram send failure | `DeliveryAttempt.failure_code`, `ScheduledNotification.last_failure_code`, `BroadcastRecipient.failure_code`, `ConversationMessage.failure_code` |
+| Client unreachable | `ClientProfile.bot_unreachable`, `last_delivery_failure_code` |
+| Worker/beat/runner stale | `WorkerHeartbeat` rows and the composed health dashboard |
+
+The common field list below is the original recommendation. The implementation uses generic
+`target_type`/`target_id` instead of dedicated `bot_instance`, `appointment`,
+`broadcast_campaign`, and `notification` foreign keys, and stores `message`/`metadata` already
+masked rather than in `*_masked` columns.
 
 ## Principles
 
@@ -314,8 +350,13 @@ Rule:
 
 ## Still Implementation-Specific
 
-To finalize during coding:
-- exact enum/class names
+Resolved by the implementation:
+- enum/class names: `PlatformDiagnostic.Component` and `PlatformDiagnostic.Severity`.
+- superuser dashboard layout: **Audit > Worker heartbeats** plus the **Platform diagnostics**
+  changelist.
+
+Still open:
+- emitters for the codes above (bot runner, Telegram, jobs, health, security, broadcast,
+  notification, content, scheduler, PostgreSQL/Redis)
 - exact metadata schema per code
 - exact aggregation/deduplication behavior for high-volume diagnostics
-- exact superuser filters and dashboard layout

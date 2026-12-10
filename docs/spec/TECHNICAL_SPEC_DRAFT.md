@@ -1,8 +1,11 @@
 # BoteraMaster Technical Spec Draft
 
-Status: draft technical specification on 2026-09-09, requires explicit approval before implementation.
+Status: historical. Draft technical specification of 2026-09-09. It was never approved with
+`TECH_SPEC_APPROVED`; its direction was carried into `IMPLEMENTATION_PLAN.md`, which was approved
+on 2026-10-08 and is now implemented. Do not use this file as a current reference: for data use
+`SCHEMA_DRAFT.md`, for operations `RUNBOOK_DRAFT.md`, for rules `AGENTS.md`.
 
-Last updated: 2026-09-09.
+Last updated: 2026-09-09 (status line updated on 2026-11-14).
 
 This document turns the approved product requirements, domain model, and architecture decisions into a technical blueprint. It intentionally does not create application code, Django apps, models, migrations, dependencies, AGENTS.md, project skills, or final implementation architecture.
 
