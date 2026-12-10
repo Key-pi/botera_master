@@ -531,7 +531,9 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   completion, and no-show require an explicit confirmation click and use the same appointment
   services, audit, reminder invalidation, and client-notification flow as the admin workspace.
 - Completion and no-show become available only after the appointment starts. Final-status
-  correction remains in the audited admin correction flow rather than a Telegram quick action.
+  correction is available in admin and, since 2026-12-10, in the workspace: the master chooses the
+  new status and must send a reason, which goes to the Activity Log (the same service and audit as
+  admin).
 - Appointment details show the combined amount of penalties already applied to that appointment.
   The master may explicitly mark all still-active applications as paid through a separate
   confirmation action; completing the appointment alone never marks them paid automatically.
@@ -554,6 +556,11 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   one option, and acceptance performs the existing fresh availability/overlap check.
 - Manual clients without a Telegram link and currently unreachable bot clients do not receive a
   Telegram reschedule-proposal action; those appointments remain manageable through admin.
+- Since 2026-12-10 the workspace also offers, when the shared rules allow them: accepting or
+  declining a client's reschedule request (also as buttons on the request notification);
+  withdrawing the master's pending proposal; changing services, price, duration, and comment
+  directly for a client the bot cannot reach (saved at once and audited; time changes stay in
+  admin); and adding all of the client's unpaid debts to the appointment after a confirmation.
 - Business configuration remains admin-only in MVP. The Telegram workspace is an operational
   surface, not a second settings panel.
 

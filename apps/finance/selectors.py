@@ -143,6 +143,32 @@ def penalty_exists_for_appointment_reason(
     ).exists()
 
 
+PENALTY_APPLICATION_BLOCKED_STATUSES = frozenset(
+    {
+        Appointment.Status.CANCELLED_BY_CLIENT,
+        Appointment.Status.CANCELLED_BY_MASTER,
+        Appointment.Status.NO_SHOW,
+    }
+)
+
+
+def debts_applicable_to_appointment(*, appointment: Appointment) -> QuerySet[Penalty]:
+    """Return the client's unpaid penalties that may be added to this appointment.
+
+    The same rule as ``apply_penalties_to_appointment``: unpaid, same currency, not
+    already applied elsewhere, and the appointment is not cancelled or a no-show.
+    """
+
+    if appointment.status in PENALTY_APPLICATION_BLOCKED_STATUSES:
+        return Penalty.objects.none()
+    return (
+        penalties_for_client(appointment.client_profile)
+        .filter(status=Penalty.Status.UNPAID, currency=appointment.currency)
+        .exclude(applications__status=PenaltyApplication.Status.ACTIVE)
+        .order_by("created_at", "id")
+    )
+
+
 LATE_CANCEL_PENALTY_STATUSES = frozenset(
     {Appointment.Status.CANCELLED_BY_CLIENT, Appointment.Status.CANCELLED_BY_MASTER}
 )

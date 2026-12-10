@@ -26,6 +26,7 @@ from apps.bot.master import (
     build_master_booking_request_reply,
     master_booking_request_markup,
 )
+from apps.bot.master_parity import client_request_markup
 from apps.bot.messaging import master_client_message_markup
 from apps.bot.notification_failures import (
     business_delivery_failure_reason,
@@ -479,6 +480,15 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
             notification=notification,
             key="master.client_requested_reschedule",
             context=context,
+            reply_markup=(
+                client_request_markup(
+                    appointment_id=notification.appointment.id,
+                    language=notification.partner.default_language,
+                )
+                if proposal is not None
+                and proposal.status == AppointmentProposal.Status.PENDING
+                else None
+            ),
         )
 
     if notification.type == ScheduledNotification.Type.CLIENT_APPOINTMENT_PROPOSAL:

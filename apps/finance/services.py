@@ -16,7 +16,10 @@ from apps.appointments.models import Appointment
 from apps.audit.services import record_audit_event
 from apps.catalog.models import DEFAULT_CURRENCY
 from apps.finance.models import Expense, PartnerPenaltySettings, Penalty, PenaltyApplication
-from apps.finance.selectors import appointment_penalty_status_allows
+from apps.finance.selectors import (
+    PENALTY_APPLICATION_BLOCKED_STATUSES,
+    appointment_penalty_status_allows,
+)
 
 if TYPE_CHECKING:
     from datetime import date
@@ -312,11 +315,7 @@ def apply_penalties_to_appointment(
     penalty_ids = [penalty.id for penalty in penalties]
     with transaction.atomic():
         appointment = Appointment.objects.select_for_update().get(id=appointment.id)
-        if appointment.status in {
-            Appointment.Status.CANCELLED_BY_CLIENT,
-            Appointment.Status.CANCELLED_BY_MASTER,
-            Appointment.Status.NO_SHOW,
-        }:
+        if appointment.status in PENALTY_APPLICATION_BLOCKED_STATUSES:
             raise ValidationError({"appointment": "Cannot apply penalties to this appointment."})
         locked_penalties = list(
             Penalty.objects.select_for_update().filter(id__in=penalty_ids).order_by("created_at")

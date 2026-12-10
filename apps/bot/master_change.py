@@ -18,6 +18,10 @@ from django.core.paginator import Paginator
 
 from apps.accounts.models import User
 from apps.accounts.services import ensure_partner_access
+from apps.appointments.direct_changes import (
+    appointment_allows_direct_change,
+    change_appointment_directly,
+)
 from apps.appointments.models import Appointment
 from apps.appointments.proposals import (
     appointment_allows_change_proposal,
@@ -200,7 +204,8 @@ def build_master_change_overview(
         appointment.client_comment if draft.client_comment is None else draft.client_comment
     )
     parts = [
-        _label("title", language) % {"client": appointment.client_profile.display_name},
+        _label("title_direct" if _saves_directly(appointment) else "title", language)
+        % {"client": appointment.client_profile.display_name},
         "",
         f"{_label('now', language)}:",
         *current_lines,
@@ -235,7 +240,12 @@ def build_master_change_overview(
         [InlineKeyboardButton(text=_label("edit_comment", language), callback_data=_callback("c"))]
     )
     rows.append(
-        [InlineKeyboardButton(text=_label("send", language), callback_data=_callback("g"))]
+        [
+            InlineKeyboardButton(
+                text=_label("save_directly" if _saves_directly(appointment) else "send", language),
+                callback_data=_callback("g"),
+            )
+        ]
     )
     rows.append([_appointment_back_button(appointment.id, language)])
     return BotMasterChangeReply(
@@ -512,8 +522,12 @@ def send_master_change_proposal(
         appointment_id=draft.appointment_id,
     )
     language = partner.default_language
+    save_directly = _saves_directly(appointment)
+    change_service = change_appointment_directly if save_directly else (
+        create_appointment_change_proposal
+    )
     try:
-        create_appointment_change_proposal(
+        change_service(
             actor=actor,
             appointment=appointment,
             start_at=appointment.start_at,
@@ -556,7 +570,8 @@ def send_master_change_proposal(
         )
     return MasterChangeResult(
         reply=BotMasterChangeReply(
-            text=_label("sent", language) % {"client": appointment.client_profile.display_name},
+            text=_label("saved_directly" if save_directly else "sent", language)
+            % {"client": appointment.client_profile.display_name},
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[[_appointment_back_button(appointment.id, language)]]
             ),
@@ -656,9 +671,18 @@ def build_master_change_action_failed_reply(*, partner: Partner) -> BotMasterCha
 def _changeable_appointment(*, partner: Partner, actor: User, appointment_id: UUID) -> Appointment:
     ensure_partner_access(actor, partner)
     appointment = appointment_for_partner_by_id(partner=partner, appointment_id=appointment_id)
-    if appointment is None or not appointment_allows_change_proposal(appointment):
-        raise ValidationError({"appointment": "Changes cannot be proposed for this appointment."})
+    if appointment is None or not (
+        appointment_allows_change_proposal(appointment)
+        or appointment_allows_direct_change(appointment)
+    ):
+        raise ValidationError({"appointment": "This appointment cannot be changed here."})
     return appointment
+
+
+def _saves_directly(appointment: Appointment) -> bool:
+    """A client the bot cannot reach gets the change at once, like in admin."""
+
+    return not appointment_allows_change_proposal(appointment)
 
 
 def _active_services(partner: Partner):
@@ -768,6 +792,24 @@ def _label(key: str, language: str) -> str:
             "принять или отклонить; до ответа запись не изменится.",
             "en": "Booking changes for %(client)s. The client gets them in Telegram and can "
             "accept or decline; the booking stays as it is until then.",
+        },
+        "title_direct": {
+            "uk": "Зміни запису для %(client)s. Бот не може зв'язатися з клієнтом, тому зміни "
+            "збережуться одразу, без підтвердження, і потраплять у журнал дій.",
+            "ru": "Изменения записи для %(client)s. Бот не может связаться с клиентом, поэтому "
+            "изменения сохранятся сразу, без подтверждения, и попадут в журнал действий.",
+            "en": "Booking changes for %(client)s. The bot cannot reach the client, so the "
+            "changes are saved at once without confirmation and go to the activity log.",
+        },
+        "save_directly": {
+            "uk": "Зберегти зміни",
+            "ru": "Сохранить изменения",
+            "en": "Save changes",
+        },
+        "saved_directly": {
+            "uk": "Запис %(client)s змінено. Клієнта не повідомлено.",
+            "ru": "Запись %(client)s изменена. Клиент не уведомлён.",
+            "en": "The booking of %(client)s is changed. The client was not notified.",
         },
         "now": {"uk": "Зараз", "ru": "Сейчас", "en": "Now"},
         "proposed": {"uk": "Пропозиція", "ru": "Предложение", "en": "Proposal"},

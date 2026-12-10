@@ -51,7 +51,7 @@
   `test_operations_scripts.py`, `test_production_ingress.py` (запускают `.sh`, WinError 193).
   `.mo` не коммитятся: тестовая сессия сама компилирует устаревшие каталоги
   (`tests/conftest.py`, `tests/po_compile.py`), gettext для тестов не нужен. Всё остальное
-  должно проходить; на Linux на 2026-12-10 проходят все 528 тестов, 3 пропуска — тесты, которым
+  должно проходить; на Linux на 2026-12-10 проходят все 534 теста, 3 пропуска — тесты, которым
   нужен Docker CLI.
 - Полный набор на PostgreSQL (advisory locks, `select_for_update`) — только в Docker, и всегда с
   явным модулем настроек: контейнер экспортирует `core.settings.local`, а pytest-django ставит

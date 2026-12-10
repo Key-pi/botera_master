@@ -442,16 +442,16 @@ Rules for every channel, the Mini App included:
 | Working lists: requests, today, tomorrow, upcoming | `appointments.selectors.partner_appointment_list` | yes | dashboard, changelist | planned |
 | Actions available for an appointment | `appointments.actions.appointment_actions` | yes | yes | planned |
 | Confirm or decline a request; complete; no-show; cancel | `appointments.services.transition_appointment_status` (confirming calls `confirm_requested_appointment`) | yes | yes | planned |
-| Correct a final status | `appointments.services.correct_final_appointment_status` | — | yes | planned |
+| Correct a final status | `appointments.services.correct_final_appointment_status` | yes (with reason) | yes | planned |
 | Propose new times (one rule: any future time without a confirmed overlap) | `proposals.propose_appointment_times` | yes | yes | planned |
 | Propose services, price, duration, comment changes | `proposals.create_appointment_change_proposal` | yes | yes | planned |
-| Change directly for a client the bot cannot reach | `direct_changes.change_appointment_directly` | — | yes | planned |
-| Withdraw a pending proposal | `proposals.cancel_appointment_proposal` | — | yes | planned |
-| Answer a client's reschedule request | `proposals.accept_appointment_proposal_option_as_partner`, `decline_appointment_proposal_as_partner` | — | yes | planned |
+| Change directly for a client the bot cannot reach | `direct_changes.change_appointment_directly` | services, price, comment | yes | planned |
+| Withdraw a pending proposal | `proposals.cancel_appointment_proposal` | yes | yes | planned |
+| Answer a client's reschedule request | `proposals.accept_appointment_proposal_option_as_partner`, `decline_appointment_proposal_as_partner`; `appointments.actions.pending_client_request` | yes | yes | planned |
 | Private note | `appointments.services.update_appointment_private_master_note` | yes | yes | planned |
 | Create a manual appointment (and a client) | `appointments.services.create_manual_appointment_with_client` | — | yes | planned |
 | No-show, late-arrival, late-cancellation penalty | `finance.services.create_no_show_penalty_for_appointment`, `create_late_arrival_penalty_for_appointment`, `create_late_cancel_penalty_for_appointment`; offers from `finance.selectors.penalty_offer_for_appointment` | yes | yes | planned |
-| Apply debts to an appointment | `finance.services.apply_penalties_to_appointment` | — | yes | planned |
+| Apply debts to an appointment | `finance.services.apply_penalties_to_appointment`; choices from `finance.selectors.debts_applicable_to_appointment` | all at once | yes | planned |
 | Mark applied penalties paid | `finance.services.settle_active_penalty_applications_for_appointment` | yes | yes | planned |
 | Mark a penalty paid or waive it | `finance.services.mark_penalty_paid`, `waive_penalty` | — | yes | planned |
 | Clients: create without Telegram, edit, merge | `clients.services.create_manual_client_profile`, `update_client_profile`, `merge_manual_client_into_telegram_client` | — | yes | planned |
