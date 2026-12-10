@@ -43,7 +43,7 @@ from apps.finance.models import Penalty
 from apps.finance.selectors import outstanding_penalties_for_client
 from apps.messaging.services import create_client_message_to_master
 from apps.partners.models import Partner
-from apps.schedule.models import PartnerScheduleSettings
+from apps.schedule.selectors import effective_schedule_settings
 from core.money import Money
 from core.timezones import to_partner_time
 
@@ -686,7 +686,7 @@ def build_reschedule_dates_reply(
         appointment_id=appointment_id,
     )
     current_time = now or timezone.now()
-    settings, _created = PartnerScheduleSettings.objects.get_or_create(partner=partner)
+    settings = effective_schedule_settings(partner)
     start_date = to_partner_time(current_time, partner.timezone).date()
     dates_page = available_client_reschedule_dates(
         partner=partner,
@@ -879,7 +879,7 @@ def build_reschedule_final_confirm_reply(
         ),
     )
     if slot.is_near_fit:
-        settings, _created = PartnerScheduleSettings.objects.get_or_create(partner=partner)
+        settings = effective_schedule_settings(partner)
         notice = _render(
             partner=partner,
             key="booking.near_fit_notice",
@@ -1190,7 +1190,7 @@ def build_requested_alternative_dates_reply(
         proposal_id=proposal_id,
         now=current_time,
     )
-    settings, _created = PartnerScheduleSettings.objects.get_or_create(partner=partner)
+    settings = effective_schedule_settings(partner)
     start_date = to_partner_time(current_time, partner.timezone).date()
     dates_page = available_client_requested_alternative_dates(
         partner=partner,
@@ -1412,7 +1412,7 @@ def build_requested_alternative_final_confirm_reply(
         ),
     )
     if slot.is_near_fit:
-        settings, _created = PartnerScheduleSettings.objects.get_or_create(partner=partner)
+        settings = effective_schedule_settings(partner)
         notice = _render(
             partner=partner,
             key="booking.near_fit_notice",

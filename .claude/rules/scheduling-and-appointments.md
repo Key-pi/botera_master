@@ -43,5 +43,10 @@ paths:
   согласия; для клиента без Telegram или с недоступным ботом — прямое изменение
   `change_appointment_directly` (`apps/appointments/direct_changes.py`) с аудитом. Неизменённые
   строки услуг сохраняют свой снимок (`reuse_unchanged_service_snapshots`).
+- Какие действия доступны для записи, решает только `apps/appointments/actions.py`
+  (`appointment_actions`); админка, календарь, бот мастера и мини-апп берут оттуда, а сервисы
+  проверяют те же правила. Предложение нового времени — только `propose_appointment_times`
+  (любое будущее время без пересечения с подтверждённой записью); штрафы за инцидент —
+  `penalty_offer_for_appointment` / `appointment_penalty_status_allows`.
 - Конфликты расписания вычисляются (`apps/schedule/selectors.py`); сохраняется только решение
   «оставить как есть» (`ScheduleConflictAcknowledgement` с отпечатком).

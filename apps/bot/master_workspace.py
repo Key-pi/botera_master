@@ -12,8 +12,9 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.accounts.services import ensure_partner_access
+from apps.appointments.actions import appointment_actions
+from apps.appointments.direct_changes import client_is_unreachable_by_bot
 from apps.appointments.models import Appointment
-from apps.appointments.proposals import appointment_allows_change_proposal
 from apps.appointments.selectors import (
     appointment_for_partner_by_id,
     appointments_for_partner,
@@ -29,10 +30,14 @@ from apps.appointments.services import (
 from apps.bot.master import master_booking_request_markup
 from apps.bot.master_change import master_change_start_callback
 from apps.bot.master_reschedule import master_reschedule_start_callback
-from apps.finance.models import PartnerPenaltySettings, Penalty
-from apps.finance.selectors import active_penalty_applications_for_appointment
+from apps.finance.models import Penalty
+from apps.finance.selectors import (
+    active_penalty_applications_for_appointment,
+    penalty_offer_for_appointment,
+)
 from apps.finance.services import (
     create_late_arrival_penalty_for_appointment,
+    create_late_cancel_penalty_for_appointment,
     create_no_show_penalty_for_appointment,
     settle_active_penalty_applications_for_appointment,
 )
@@ -247,6 +252,7 @@ def build_master_appointment_detail_reply(
 
     language = partner.default_language
     current_time = now or timezone.now()
+    actions = appointment_actions(appointment, now=current_time)
     local_start = to_partner_time(appointment.start_at, partner.timezone)
     local_end = to_partner_time(appointment.end_at, partner.timezone)
     comment = appointment.client_comment.strip()
@@ -322,11 +328,7 @@ def build_master_appointment_detail_reply(
                 now=current_time,
             )
         )
-        if (
-            appointment.status == Appointment.Status.CONFIRMED
-            and appointment.start_at > current_time
-            and _client_messaging_available(appointment)
-        ):
+        if appointment.status == Appointment.Status.CONFIRMED and actions.can_propose_time:
             rows.append(
                 [
                     InlineKeyboardButton(
@@ -335,7 +337,7 @@ def build_master_appointment_detail_reply(
                     )
                 ]
             )
-        if appointment_allows_change_proposal(appointment, now=current_time):
+        if actions.can_propose_changes:
             rows.append(
                 [
                     InlineKeyboardButton(
@@ -344,7 +346,7 @@ def build_master_appointment_detail_reply(
                     )
                 ]
             )
-    penalty_settings = _available_no_show_penalty_settings(appointment)
+    penalty_settings = actions.no_show_penalty
     if penalty_settings is not None:
         amount = Money(
             amount=penalty_settings.no_show_penalty_amount,
@@ -366,10 +368,29 @@ def build_master_appointment_detail_reply(
                 )
             ]
         )
-    late_arrival_settings = _available_late_arrival_penalty_settings(
-        appointment,
-        now=current_time,
-    )
+    late_cancel_settings = actions.late_cancel_penalty
+    if late_cancel_settings is not None:
+        amount = Money(
+            amount=late_cancel_settings.late_cancel_penalty_amount,
+            currency=late_cancel_settings.currency,
+        ).to_major_decimal()
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=(
+                        f"{_label('late_cancel_penalty', language)} · "
+                        f"{amount} {late_cancel_settings.currency}"
+                    ),
+                    callback_data=_appointment_callback(
+                        "lcpen",
+                        appointment=appointment,
+                        period=return_period,
+                        page=return_page,
+                    ),
+                )
+            ]
+        )
+    late_arrival_settings = actions.late_arrival_penalty
     if late_arrival_settings is not None:
         amount = Money(
             amount=late_arrival_settings.late_arrival_penalty_amount,
@@ -426,7 +447,7 @@ def build_master_appointment_detail_reply(
             )
         ]
     )
-    if _client_messaging_available(appointment):
+    if actions.can_message_client:
         rows.append(
             [
                 InlineKeyboardButton(
@@ -698,7 +719,10 @@ def build_master_no_show_penalty_confirmation_reply(
         partner=partner,
         appointment_id=appointment_id,
     )
-    settings = _available_no_show_penalty_settings(appointment)
+    settings = penalty_offer_for_appointment(
+        appointment=appointment,
+        reason=Penalty.Reason.NO_SHOW,
+    )
     if settings is None:
         raise ValidationError({"penalty": "No-show penalty action is unavailable."})
     amount = Money(
@@ -782,6 +806,104 @@ def create_master_no_show_penalty_reply(
             "penalty_amount": str(amount),
             "currency": penalty.currency,
         },
+    )
+    return BotMasterWorkspaceReply(
+        text=f"{confirmation}\n\n{details.text}",
+        reply_markup=details.reply_markup,
+    )
+
+
+def build_master_late_cancel_penalty_confirmation_reply(
+    *,
+    partner: Partner,
+    actor: User,
+    appointment_id: UUID,
+    return_period: str,
+    return_page: int = 1,
+) -> BotMasterWorkspaceReply:
+    """Confirm the optional late-cancellation penalty after a late cancellation."""
+
+    ensure_partner_access(actor, partner)
+    _validate_period(return_period)
+    appointment = _workspace_appointment(partner=partner, appointment_id=appointment_id)
+    settings = penalty_offer_for_appointment(
+        appointment=appointment,
+        reason=Penalty.Reason.LATE_CANCEL,
+    )
+    if settings is None:
+        raise ValidationError({"penalty": "Late-cancellation penalty action is unavailable."})
+    amount = Money(
+        amount=settings.late_cancel_penalty_amount,
+        currency=settings.currency,
+    ).to_major_decimal()
+    language = partner.default_language
+    return BotMasterWorkspaceReply(
+        text=_render(
+            partner=partner,
+            key="master.workspace_late_cancel_penalty_confirm",
+            language=language,
+            context={
+                "client_name": appointment.client_profile.display_name,
+                "penalty_amount": str(amount),
+                "currency": settings.currency,
+            },
+        ),
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text=_label("create_penalty", language),
+                        callback_data=_appointment_callback(
+                            "lcpengo",
+                            appointment=appointment,
+                            period=return_period,
+                            page=return_page,
+                        ),
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text=_label("back", language),
+                        callback_data=_view_callback(
+                            appointment_id=appointment.id,
+                            period=return_period,
+                            page=return_page,
+                        ),
+                    )
+                ],
+                [_main_button(language)],
+            ]
+        ),
+    )
+
+
+def create_master_late_cancel_penalty_reply(
+    *,
+    partner: Partner,
+    actor: User,
+    appointment_id: UUID,
+    return_period: str,
+    return_page: int = 1,
+) -> BotMasterWorkspaceReply:
+    """Create the late-cancellation penalty through the finance owner service."""
+
+    ensure_partner_access(actor, partner)
+    _validate_period(return_period)
+    appointment = _workspace_appointment(partner=partner, appointment_id=appointment_id)
+    penalty = create_late_cancel_penalty_for_appointment(actor=actor, appointment=appointment)
+    details = build_master_appointment_detail_reply(
+        partner=partner,
+        actor=actor,
+        appointment_id=appointment.id,
+        return_period=return_period,
+        return_page=return_page,
+    )
+    amount = Money(amount=penalty.amount, currency=penalty.currency).to_major_decimal()
+    confirmation = _render(
+        partner=partner,
+        key="master.workspace_late_cancel_penalty_created",
+        language=partner.default_language,
+        context={"penalty_amount": str(amount), "currency": penalty.currency},
     )
     return BotMasterWorkspaceReply(
         text=f"{confirmation}\n\n{details.text}",
@@ -1024,8 +1146,9 @@ def build_master_late_arrival_prompt_reply(
         partner=partner,
         appointment_id=appointment_id,
     )
-    settings = _available_late_arrival_penalty_settings(
-        appointment,
+    settings = penalty_offer_for_appointment(
+        appointment=appointment,
+        reason=Penalty.Reason.LATE_ARRIVAL,
         now=now or timezone.now(),
     )
     if settings is None:
@@ -1254,6 +1377,17 @@ def master_workspace_reply_from_callback_data(
         if parts[1] == "penalty":
             return build_master_no_show_penalty_confirmation_reply(**kwargs)
         return create_master_no_show_penalty_reply(**kwargs)
+    if len(parts) == 5 and parts[1] in {"lcpen", "lcpengo"}:
+        kwargs = {
+            "partner": partner,
+            "actor": actor,
+            "appointment_id": _parse_uuid(parts[2]),
+            "return_period": parts[3],
+            "return_page": _parse_page(parts[4]),
+        }
+        if parts[1] == "lcpen":
+            return build_master_late_cancel_penalty_confirmation_reply(**kwargs)
+        return create_master_late_cancel_penalty_reply(**kwargs)
     if len(parts) == 5 and parts[1] in {"pay", "paygo"}:
         kwargs = {
             "partner": partner,
@@ -1454,45 +1588,6 @@ def _status_action_rows(
     return rows
 
 
-def _available_no_show_penalty_settings(
-    appointment: Appointment,
-) -> PartnerPenaltySettings | None:
-    if appointment.status != Appointment.Status.NO_SHOW:
-        return None
-    settings = PartnerPenaltySettings.objects.filter(
-        partner=appointment.partner,
-        penalties_enabled=True,
-    ).first()
-    if settings is None:
-        return None
-    if appointment.source_penalties.filter(reason=Penalty.Reason.NO_SHOW).exists():
-        return None
-    return settings
-
-
-def _available_late_arrival_penalty_settings(
-    appointment: Appointment,
-    *,
-    now: datetime,
-) -> PartnerPenaltySettings | None:
-    if appointment.status not in {
-        Appointment.Status.CONFIRMED,
-        Appointment.Status.COMPLETED,
-    }:
-        return None
-    if appointment.start_at > now:
-        return None
-    settings = PartnerPenaltySettings.objects.filter(
-        partner=appointment.partner,
-        penalties_enabled=True,
-    ).first()
-    if settings is None:
-        return None
-    if appointment.source_penalties.filter(reason=Penalty.Reason.LATE_ARRIVAL).exists():
-        return None
-    return settings
-
-
 def _active_applied_penalty_summary(
     appointment: Appointment,
 ) -> MasterAppliedPenaltySummary | None:
@@ -1523,10 +1618,7 @@ def _parse_late_arrival_input(value: str) -> tuple[int, str]:
 
 
 def _client_messaging_available(appointment: Appointment) -> bool:
-    return bool(
-        appointment.client_profile.telegram_identity_id
-        and not appointment.client_profile.bot_unreachable
-    )
+    return not client_is_unreachable_by_bot(appointment)
 
 
 def _status_marker(status: str) -> str:
@@ -1755,6 +1847,11 @@ def _label(key: str, language: str) -> str:
             "uk": "Штраф за неявку",
             "ru": "Штраф за неявку",
             "en": "No-show penalty",
+        },
+        "late_cancel_penalty": {
+            "uk": "Штраф за пізнє скасування",
+            "ru": "Штраф за позднюю отмену",
+            "en": "Late-cancellation penalty",
         },
         "late_arrival_penalty": {
             "uk": "Зафіксувати запізнення",

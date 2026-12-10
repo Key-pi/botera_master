@@ -152,6 +152,12 @@ def schedule_settings_for_partner(partner: Partner) -> PartnerScheduleSettings |
     return PartnerScheduleSettings.objects.filter(partner=partner).first()
 
 
+def effective_schedule_settings(partner: Partner) -> PartnerScheduleSettings:
+    """Return stored schedule settings, or unsaved defaults, without writing in a read path."""
+
+    return schedule_settings_for_partner(partner) or PartnerScheduleSettings(partner=partner)
+
+
 def upcoming_schedule_conflicts_for_partner(
     *,
     partner: Partner,

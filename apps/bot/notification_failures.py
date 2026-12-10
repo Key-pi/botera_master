@@ -16,7 +16,7 @@ from apps.notifications.selectors import notification_for_partner_by_id
 from apps.notifications.services import (
     MASTER_FAILURE_MARKER_SOURCE_TYPES,
     DeliveryResult,
-    retry_failed_notification,
+    resend_failed_notification,
 )
 from apps.partners.models import Partner
 
@@ -80,7 +80,7 @@ def retry_failed_client_reminder_reply(
         actor=actor,
         source_notification_id=source_notification_id,
     )
-    retried = retry_failed_notification(notification=source, deliver=deliver)
+    retried = resend_failed_notification(actor=actor, notification=source, deliver=deliver)
     if retried.status == ScheduledNotification.Status.SENT:
         return BotFailedDeliveryReply(
             text=_render(partner=partner, key="reminder.manual_retry_sent")

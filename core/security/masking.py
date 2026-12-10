@@ -7,6 +7,11 @@ from typing import Any
 SENSITIVE_KEY_PARTS = ("token", "phone", "message", "note", "secret", "password")
 TELEGRAM_BOT_TOKEN_RE = re.compile(r"\b\d{5,20}:[A-Za-z0-9_-]{20,}\b")
 PHONE_LIKE_RE = re.compile(r"(?<!\w)\+?\d[\d\s().-]{7,}\d(?![\w:])")
+# Identifiers and timestamps look like digit runs but are never phones.
+PROTECTED_TOKEN_RE = re.compile(
+    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
+    r"|\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?"
+)
 
 
 def mask_token(value: str) -> str:
@@ -38,7 +43,18 @@ def mask_sensitive_text(value: str) -> str:
     """Mask known sensitive patterns inside otherwise useful diagnostic text."""
 
     masked = TELEGRAM_BOT_TOKEN_RE.sub(lambda match: mask_token(match.group(0)), value)
-    return PHONE_LIKE_RE.sub(lambda match: mask_phone(match.group(0)), masked)
+    parts: list[str] = []
+    position = 0
+    for protected in PROTECTED_TOKEN_RE.finditer(masked):
+        parts.append(_mask_phones(masked[position : protected.start()]))
+        parts.append(protected.group(0))
+        position = protected.end()
+    parts.append(_mask_phones(masked[position:]))
+    return "".join(parts)
+
+
+def _mask_phones(value: str) -> str:
+    return PHONE_LIKE_RE.sub(lambda match: mask_phone(match.group(0)), value)
 
 
 def redact_mapping(value: dict) -> dict:

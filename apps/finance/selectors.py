@@ -5,11 +5,14 @@ from datetime import date, datetime, time, timedelta
 from datetime import timezone as datetime_timezone
 from typing import TYPE_CHECKING
 
+from django.core.exceptions import ValidationError
 from django.db.models import QuerySet, Sum
+from django.utils import timezone
 
 from apps.appointments.models import Appointment
 from apps.catalog.models import DEFAULT_CURRENCY
 from apps.finance.models import Expense, PartnerPenaltySettings, Penalty, PenaltyApplication
+from apps.schedule.models import PartnerScheduleSettings
 from core.timezones import get_zone
 
 if TYPE_CHECKING:
@@ -111,6 +114,21 @@ def penalty_settings_for_partner(*, partner: Partner) -> PartnerPenaltySettings 
     return PartnerPenaltySettings.objects.filter(partner=partner).first()
 
 
+def is_late_cancellation(
+    *,
+    appointment: Appointment,
+    cancelled_at: datetime | None = None,
+) -> bool:
+    """Return whether cancellation is inside the partner-configured deadline."""
+
+    cancelled_at = cancelled_at or appointment.cancelled_at or timezone.now()
+    if timezone.is_naive(cancelled_at):
+        raise ValidationError({"cancelled_at": "Datetime must be timezone-aware."})
+    settings = PartnerScheduleSettings.objects.filter(partner=appointment.partner).first()
+    deadline_hours = settings.cancellation_deadline_hours if settings else 6
+    return cancelled_at > appointment.start_at - timedelta(hours=deadline_hours)
+
+
 def penalty_exists_for_appointment_reason(
     *,
     appointment: Appointment,
@@ -123,6 +141,56 @@ def penalty_exists_for_appointment_reason(
         source_appointment=appointment,
         reason=reason,
     ).exists()
+
+
+LATE_CANCEL_PENALTY_STATUSES = frozenset(
+    {Appointment.Status.CANCELLED_BY_CLIENT, Appointment.Status.CANCELLED_BY_MASTER}
+)
+
+
+def appointment_penalty_status_allows(
+    *,
+    appointment: Appointment,
+    reason: str,
+    now: datetime | None = None,
+) -> bool:
+    """Return whether the appointment's state fits this incident penalty.
+
+    Shared by the finance services (which refuse otherwise) and by every channel
+    that decides whether to offer the penalty.
+    """
+
+    current_time = now or timezone.now()
+    if reason == Penalty.Reason.NO_SHOW:
+        return appointment.status == Appointment.Status.NO_SHOW
+    if reason == Penalty.Reason.LATE_ARRIVAL:
+        return (
+            appointment.status in {Appointment.Status.CONFIRMED, Appointment.Status.COMPLETED}
+            and appointment.start_at <= current_time
+        )
+    if reason == Penalty.Reason.LATE_CANCEL:
+        return appointment.status in LATE_CANCEL_PENALTY_STATUSES and is_late_cancellation(
+            appointment=appointment
+        )
+    return False
+
+
+def penalty_offer_for_appointment(
+    *,
+    appointment: Appointment,
+    reason: str,
+    now: datetime | None = None,
+) -> PartnerPenaltySettings | None:
+    """Return the penalty settings when a channel may offer this penalty, else None."""
+
+    settings = penalty_settings_for_partner(partner=appointment.partner)
+    if settings is None or not settings.penalties_enabled:
+        return None
+    if not appointment_penalty_status_allows(appointment=appointment, reason=reason, now=now):
+        return None
+    if penalty_exists_for_appointment_reason(appointment=appointment, reason=reason):
+        return None
+    return settings
 
 
 def expenses_for_partner(

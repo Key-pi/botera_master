@@ -7,11 +7,11 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
-from django.utils import timezone
 from django.utils.translation import gettext, ngettext
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.selectors import partner_ids_for_user
+from apps.appointments.actions import appointment_actions, pending_master_proposal
 from apps.appointments.direct_changes import (
     appointment_allows_direct_change,
     change_appointment_directly,
@@ -39,9 +39,11 @@ from apps.appointments.models import (
 from apps.appointments.proposals import (
     accept_appointment_proposal_option_as_partner,
     appointment_allows_change_proposal,
+    appointment_allows_time_proposal,
+    cancel_appointment_proposal,
     create_appointment_change_proposal,
-    create_appointment_proposal,
     decline_appointment_proposal_as_partner,
+    propose_appointment_times,
 )
 from apps.appointments.selectors import (
     APPOINTMENT_PENALTY_ANY,
@@ -74,12 +76,15 @@ from apps.finance.models import Penalty
 from apps.finance.selectors import (
     penalty_applications_for_appointment,
     penalty_exists_for_appointment_reason,
+    penalty_offer_for_appointment,
     penalty_settings_for_partner,
 )
 from apps.finance.services import (
     apply_penalties_to_appointment,
     create_late_arrival_penalty_for_appointment,
+    create_late_cancel_penalty_for_appointment,
     create_no_show_penalty_for_appointment,
+    settle_active_penalty_applications_for_appointment,
 )
 from apps.schedule.models import BookingResource
 from core.admin import PartnerScopedAdminMixin
@@ -336,6 +341,21 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 name="appointments_appointment_direct_change",
             ),
             path(
+                "<path:object_id>/cancel-proposal/",
+                self.admin_site.admin_view(self.cancel_proposal_view),
+                name="appointments_appointment_cancel_proposal",
+            ),
+            path(
+                "<path:object_id>/penalties/settle/",
+                self.admin_site.admin_view(self.settle_penalties_view),
+                name="appointments_appointment_settle_penalties",
+            ),
+            path(
+                "<path:object_id>/penalties/late-cancel/",
+                self.admin_site.admin_view(self.late_cancel_penalty_view),
+                name="appointments_appointment_late_cancel_penalty",
+            ),
+            path(
                 "<path:object_id>/private-note/",
                 self.admin_site.admin_view(self.private_note_view),
                 name="appointments_appointment_private_note",
@@ -443,64 +463,69 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
 
     def change_view(self, request, object_id, form_url="", extra_context=None):
         appointment = self.get_object(request, object_id)
-        proposal_action_url = None
-        no_show_penalty_action_url = None
-        late_arrival_penalty_action_url = None
-        if (
-            appointment is not None
-            and appointment.client_profile.telegram_identity_id
-            and appointment.status
-            in {
-                Appointment.Status.REQUESTED,
-                Appointment.Status.CONFIRMED,
-            }
-        ):
-            proposal_action_url = reverse(
-                "admin:appointments_appointment_propose_time",
-                args=[object_id],
-            )
-        if appointment is not None:
-            if self._can_create_source_penalty(
-                appointment=appointment,
-                reason=Penalty.Reason.NO_SHOW,
-            ):
-                no_show_penalty_action_url = reverse(
-                    "admin:appointments_appointment_no_show_penalty",
-                    args=[object_id],
-                )
-            if self._can_create_source_penalty(
-                appointment=appointment,
-                reason=Penalty.Reason.LATE_ARRIVAL,
-            ):
-                late_arrival_penalty_action_url = reverse(
-                    "admin:appointments_appointment_late_arrival_penalty",
-                    args=[object_id],
-                )
+        actions = appointment_actions(appointment) if appointment is not None else None
+
+        def url_if(allowed: bool, name: str) -> str | None:
+            return reverse(name, args=[object_id]) if allowed else None
+
+        can_message = bool(
+            actions
+            and actions.can_message_client
+            and request.user.has_perm("messaging.add_conversationmessage")
+        )
         extra_context = {
             **(extra_context or {}),
+            "appointment_actions": actions,
             "status_action_url": reverse(
                 "admin:appointments_appointment_status",
                 args=[object_id],
             ),
-            "proposal_action_url": proposal_action_url,
+            "proposal_action_url": url_if(
+                bool(actions and actions.can_propose_time),
+                "admin:appointments_appointment_propose_time",
+            ),
+            "cancel_proposal_action_url": url_if(
+                bool(actions and actions.can_cancel_pending_proposal),
+                "admin:appointments_appointment_cancel_proposal",
+            ),
             "penalty_action_url": reverse(
                 "admin:appointments_appointment_penalties",
                 args=[object_id],
             ),
-            "no_show_penalty_action_url": no_show_penalty_action_url,
-            "late_arrival_penalty_action_url": late_arrival_penalty_action_url,
+            "settle_penalties_action_url": url_if(
+                bool(actions and actions.can_settle_penalties),
+                "admin:appointments_appointment_settle_penalties",
+            ),
+            "no_show_penalty_action_url": url_if(
+                bool(actions and actions.no_show_penalty),
+                "admin:appointments_appointment_no_show_penalty",
+            ),
+            "late_arrival_penalty_action_url": url_if(
+                bool(actions and actions.late_arrival_penalty),
+                "admin:appointments_appointment_late_arrival_penalty",
+            ),
+            "late_cancel_penalty_action_url": url_if(
+                bool(actions and actions.late_cancel_penalty),
+                "admin:appointments_appointment_late_cancel_penalty",
+            ),
             "private_note_action_url": reverse(
                 "admin:appointments_appointment_private_note",
                 args=[object_id],
             ),
-            "propose_change_action_url": (
-                reverse("admin:appointments_appointment_propose_change", args=[object_id])
-                if appointment is not None and appointment_allows_change_proposal(appointment)
-                else None
+            "propose_change_action_url": url_if(
+                bool(actions and actions.can_propose_changes),
+                "admin:appointments_appointment_propose_change",
             ),
-            "direct_change_action_url": (
-                reverse("admin:appointments_appointment_direct_change", args=[object_id])
-                if appointment is not None and appointment_allows_direct_change(appointment)
+            "direct_change_action_url": url_if(
+                bool(actions and actions.can_change_directly),
+                "admin:appointments_appointment_direct_change",
+            ),
+            "message_client_action_url": (
+                reverse(
+                    "admin:messaging_conversationmessage_reply",
+                    args=[appointment.client_profile_id],
+                )
+                if can_message
                 else None
             ),
         }
@@ -510,6 +535,73 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
             form_url=form_url,
             extra_context=extra_context,
         )
+
+    def cancel_proposal_view(self, request, object_id):
+        """Withdraw the master's pending proposal (POST only)."""
+
+        appointment = self._changeable_appointment(request, object_id)
+        change_url = reverse("admin:appointments_appointment_change", args=[appointment.id])
+        if request.method != "POST":
+            return HttpResponseRedirect(change_url)
+        proposal = pending_master_proposal(appointment)
+        if proposal is None:
+            self.message_user(
+                request,
+                _("There is no pending proposal to cancel."),
+                level=messages.WARNING,
+            )
+            return HttpResponseRedirect(change_url)
+        try:
+            cancel_appointment_proposal(actor=request.user, proposal=proposal)
+        except ValidationError as exc:
+            self.message_user(request, "; ".join(exc.messages), level=messages.ERROR)
+        else:
+            self.message_user(
+                request,
+                _("The proposal was withdrawn. The client can no longer accept it."),
+            )
+        return HttpResponseRedirect(change_url)
+
+    def settle_penalties_view(self, request, object_id):
+        """Mark every penalty applied to this appointment as paid (POST only)."""
+
+        appointment = self._changeable_appointment(request, object_id)
+        change_url = reverse("admin:appointments_appointment_change", args=[appointment.id])
+        if request.method != "POST":
+            return HttpResponseRedirect(change_url)
+        try:
+            settled = settle_active_penalty_applications_for_appointment(
+                actor=request.user,
+                appointment=appointment,
+            )
+        except ValidationError as exc:
+            self.message_user(request, "; ".join(exc.messages), level=messages.ERROR)
+        else:
+            if settled:
+                self.message_user(
+                    request,
+                    ngettext(
+                        "%(count)s applied penalty marked as paid.",
+                        "%(count)s applied penalties marked as paid.",
+                        len(settled),
+                    )
+                    % {"count": len(settled)},
+                )
+            else:
+                self.message_user(
+                    request,
+                    _("This appointment has no unpaid applied penalties."),
+                    level=messages.WARNING,
+                )
+        return HttpResponseRedirect(change_url)
+
+    def _changeable_appointment(self, request, object_id) -> Appointment:
+        appointment = self.get_object(request, object_id)
+        if appointment is None:
+            raise Http404(_("Appointment not found."))
+        if not self.has_change_permission(request, appointment):
+            raise PermissionDenied
+        return appointment
 
     def propose_change_view(self, request, object_id):
         """Send a client a proposal to change time, services, price, or comment."""
@@ -717,7 +809,7 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                     gettext("Appointment status changed to %(status)s.")
                     % {"status": stored.get_status_display()},
                 )
-                if self._can_create_source_penalty(
+                if penalty_offer_for_appointment(
                     appointment=stored,
                     reason=Penalty.Reason.NO_SHOW,
                 ):
@@ -731,6 +823,25 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                     return HttpResponseRedirect(
                         reverse(
                             "admin:appointments_appointment_no_show_penalty",
+                            args=[stored.id],
+                        )
+                    )
+                if stored.status == Appointment.Status.CANCELLED_BY_MASTER and (
+                    penalty_offer_for_appointment(
+                        appointment=stored,
+                        reason=Penalty.Reason.LATE_CANCEL,
+                    )
+                ):
+                    self.message_user(
+                        request,
+                        _(
+                            "The appointment was cancelled after the cancellation deadline. "
+                            "Review the optional late-cancellation penalty."
+                        ),
+                    )
+                    return HttpResponseRedirect(
+                        reverse(
+                            "admin:appointments_appointment_late_cancel_penalty",
                             args=[stored.id],
                         )
                     )
@@ -768,22 +879,13 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
             raise Http404(_("Appointment not found."))
         if not self.has_change_permission(request, appointment):
             raise PermissionDenied
-        if appointment.status not in {
-            Appointment.Status.REQUESTED,
-            Appointment.Status.CONFIRMED,
-        }:
+        if not appointment_allows_time_proposal(appointment):
             self.message_user(
                 request,
-                _("Only requested or confirmed appointments can receive a time proposal."),
-                level=messages.ERROR,
-            )
-            return HttpResponseRedirect(
-                reverse("admin:appointments_appointment_change", args=[appointment.id])
-            )
-        if not appointment.client_profile.telegram_identity_id:
-            self.message_user(
-                request,
-                _("This client has no Telegram connection and cannot respond to a proposal."),
+                _(
+                    "New times can be proposed only for a request or a future confirmed "
+                    "appointment of a client the bot can reach."
+                ),
                 level=messages.ERROR,
             )
             return HttpResponseRedirect(
@@ -797,17 +899,11 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
             form_kwargs={"appointment": appointment},
         )
         if request.method == "POST" and form.is_valid() and option_formset.is_valid():
-            proposal_type = (
-                AppointmentProposal.Type.REQUESTED_ALTERNATIVES
-                if appointment.status == Appointment.Status.REQUESTED
-                else AppointmentProposal.Type.RESCHEDULE_CONFIRMED
-            )
             try:
-                proposal = create_appointment_proposal(
+                proposal = propose_appointment_times(
                     actor=request.user,
                     appointment=appointment,
-                    proposal_type=proposal_type,
-                    options=option_formset.build_options(),
+                    start_ats=[option.start_at for option in option_formset.build_options()],
                     message=form.cleaned_data["message"],
                     reason=form.cleaned_data["reason"],
                 )
@@ -938,6 +1034,13 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
             reason=Penalty.Reason.LATE_ARRIVAL,
         )
 
+    def late_cancel_penalty_view(self, request, object_id):
+        return self._source_penalty_view(
+            request,
+            object_id,
+            reason=Penalty.Reason.LATE_CANCEL,
+        )
+
     def _source_penalty_view(self, request, object_id, *, reason: str):
         appointment = self.get_object(request, object_id)
         if appointment is None:
@@ -957,21 +1060,18 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 level=messages.ERROR,
             )
             return HttpResponseRedirect(change_url)
-        if not self._has_penalty_eligible_status(appointment=appointment, reason=reason):
-            self.message_user(
-                request,
-                _("The appointment status does not allow this penalty."),
-                level=messages.ERROR,
-            )
-            return HttpResponseRedirect(change_url)
-        if penalty_exists_for_appointment_reason(
-            appointment=appointment,
-            reason=reason,
-        ):
+        if penalty_exists_for_appointment_reason(appointment=appointment, reason=reason):
             self.message_user(
                 request,
                 _("This appointment already has a penalty for that incident."),
                 level=messages.WARNING,
+            )
+            return HttpResponseRedirect(change_url)
+        if penalty_offer_for_appointment(appointment=appointment, reason=reason) is None:
+            self.message_user(
+                request,
+                _("The appointment status does not allow this penalty."),
+                level=messages.ERROR,
             )
             return HttpResponseRedirect(change_url)
 
@@ -979,6 +1079,11 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
             form = NoShowPenaltyAdminForm(request.POST or None)
             title = _("Create no-show penalty")
             penalty_amount = settings.no_show_penalty_amount
+            threshold_minutes = None
+        elif reason == Penalty.Reason.LATE_CANCEL:
+            form = NoShowPenaltyAdminForm(request.POST or None)
+            title = _("Create late-cancellation penalty")
+            penalty_amount = settings.late_cancel_penalty_amount
             threshold_minutes = None
         else:
             form = LateArrivalPenaltyAdminForm(
@@ -993,6 +1098,12 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
             try:
                 if reason == Penalty.Reason.NO_SHOW:
                     penalty = create_no_show_penalty_for_appointment(
+                        actor=request.user,
+                        appointment=appointment,
+                        note=form.cleaned_data["note"],
+                    )
+                elif reason == Penalty.Reason.LATE_CANCEL:
+                    penalty = create_late_cancel_penalty_for_appointment(
                         actor=request.user,
                         appointment=appointment,
                         note=form.cleaned_data["note"],
@@ -1038,36 +1149,6 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
             "admin/appointments/appointment/create_penalty_form.html",
             context,
         )
-
-    def _can_create_source_penalty(self, *, appointment, reason: str) -> bool:
-        settings = penalty_settings_for_partner(partner=appointment.partner)
-        return bool(
-            settings
-            and settings.penalties_enabled
-            and self._has_penalty_eligible_status(
-                appointment=appointment,
-                reason=reason,
-            )
-            and not penalty_exists_for_appointment_reason(
-                appointment=appointment,
-                reason=reason,
-            )
-        )
-
-    @staticmethod
-    def _has_penalty_eligible_status(*, appointment, reason: str) -> bool:
-        if reason == Penalty.Reason.NO_SHOW:
-            return appointment.status == Appointment.Status.NO_SHOW
-        if reason == Penalty.Reason.LATE_ARRIVAL:
-            return (
-                appointment.status
-                in {
-                    Appointment.Status.CONFIRMED,
-                    Appointment.Status.COMPLETED,
-                }
-                and appointment.start_at <= timezone.now()
-            )
-        return False
 
     def _run_status_action(self, request, queryset, status: str) -> None:
         changed_count = 0

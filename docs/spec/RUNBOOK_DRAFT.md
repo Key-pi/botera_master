@@ -230,6 +230,9 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/partner/bot/` | Bot workspace: Instance, Settings, Content, Notifications, Booking, Penalties tabs; each tab lists its recent changes, and a "Settings need attention" block appears when stored values fail current validation |
 | `/admin/notifications/schedulednotification/<id>/resend/` | POST only: queue one partner-visible failed notification again (used by the dashboard button; the changelist also has a bulk **Resend selected failed notifications** action) |
 | `/admin/schedule/availabilitywindow/<id>/change/` and `.../delete/` | Owners edit or delete a future availability window; appointments left outside availability are listed and need confirmation |
+| `/admin/appointments/appointment/<id>/cancel-proposal/` | POST only: withdraw the master's pending proposal |
+| `/admin/appointments/appointment/<id>/penalties/settle/` | POST only: mark every penalty applied to the appointment as paid |
+| `/admin/appointments/appointment/<id>/penalties/late-cancel/` | Optional late-cancellation penalty for an appointment cancelled after the deadline |
 | `/admin/appointments/appointment/<id>/propose-change/` | Send a reachable client a proposal to change time, services, price, duration, or comment |
 | `/admin/appointments/appointment/<id>/change-directly/` | Direct time/service/price/comment change for a client the bot cannot reach (audited, optional reason) |
 | `/admin/clients/clientprofile/<id>/merge/<other_id>/` | Confirm and merge a phone-matched manual client into the Telegram client |

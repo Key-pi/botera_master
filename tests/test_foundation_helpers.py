@@ -127,3 +127,19 @@ def test_bot_security_configuration_requires_key_separation() -> None:
             current_key_id="main",
             fingerprint_key=shared_key,
         )
+
+
+def test_masking_keeps_identifiers_and_timestamps_but_hides_phones() -> None:
+    from core.security.masking import mask_sensitive_text, redact_diagnostic_value
+
+    numeric_uuid = "12345678-1234-4123-8123-123456789012"
+    timestamp = "2026-12-12T10:00:00.123456+02:00"
+
+    assert mask_sensitive_text(numeric_uuid) == numeric_uuid
+    assert mask_sensitive_text(timestamp) == timestamp
+    assert mask_sensitive_text(f"id {numeric_uuid} phone 0671234567") == (
+        f"id {numeric_uuid} phone ***4567"
+    )
+    assert redact_diagnostic_value({"merged_client_profile_id": numeric_uuid}) == {
+        "merged_client_profile_id": numeric_uuid
+    }

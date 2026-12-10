@@ -21,7 +21,7 @@ from apps.appointments.client_booking import (
 from apps.appointments.models import Appointment
 from apps.appointments.selectors import appointment_for_partner_by_id
 from apps.partners.models import Partner
-from apps.schedule.models import PartnerScheduleSettings
+from apps.schedule.selectors import effective_schedule_settings
 from core.timezones import to_partner_time
 
 from .content import common_label, system_text
@@ -71,7 +71,7 @@ def build_master_reschedule_dates_reply(
     )
     selected = _normalize_selected_start_ats(selected_start_ats)
     current_time = now or timezone.now()
-    settings, _created = PartnerScheduleSettings.objects.get_or_create(partner=partner)
+    settings = effective_schedule_settings(partner)
     start_date = to_partner_time(current_time, partner.timezone).date()
     dates_page = available_master_reschedule_dates(
         actor=actor,

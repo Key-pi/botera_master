@@ -1,5 +1,5 @@
 {% extends "admin/change_form.html" %}
-{% load i18n %}
+{% load i18n tz %}
 
 {% block object-tools-items %}
   {% if no_show_penalty_action_url and change %}
@@ -10,6 +10,11 @@
   {% if late_arrival_penalty_action_url and change %}
     <li>
       <a href="{{ late_arrival_penalty_action_url }}">{% translate "Record late arrival" %}</a>
+    </li>
+  {% endif %}
+  {% if late_cancel_penalty_action_url and change %}
+    <li>
+      <a href="{{ late_cancel_penalty_action_url }}">{% translate "Create late-cancellation penalty" %}</a>
     </li>
   {% endif %}
   {% if penalty_action_url and change %}
@@ -32,6 +37,11 @@
       <a href="{{ direct_change_action_url }}">{% translate "Change time or services" %}</a>
     </li>
   {% endif %}
+  {% if message_client_action_url and change %}
+    <li>
+      <a href="{{ message_client_action_url }}">{% translate "Message client" %}</a>
+    </li>
+  {% endif %}
   {% if private_note_action_url and change %}
     <li>
       <a href="{{ private_note_action_url }}">{% translate "Edit private note" %}</a>
@@ -43,4 +53,53 @@
     </li>
   {% endif %}
   {{ block.super }}
+{% endblock %}
+
+{% block form_top %}
+  {{ block.super }}
+  {% if change and appointment_actions %}
+    {% if cancel_proposal_action_url %}
+      {% timezone original.partner.timezone %}
+        <div class="appointment-card-notice">
+          <p>
+            {% blocktranslate with expires=appointment_actions.pending_master_proposal.expires_at|date:"SHORT_DATETIME_FORMAT" %}A proposal is waiting for the client's answer until {{ expires }}. The appointment stays as it is until the client accepts.{% endblocktranslate %}
+          </p>
+          <form method="post" action="{{ cancel_proposal_action_url }}">
+            {% csrf_token %}
+            <button type="submit" class="button">{% translate "Withdraw proposal" %}</button>
+          </form>
+        </div>
+      {% endtimezone %}
+    {% endif %}
+    {% if settle_penalties_action_url %}
+      <div class="appointment-card-notice">
+        <p>
+          {% blocktranslate count counter=appointment_actions.active_penalty_applications|length %}One unpaid penalty is included in this appointment.{% plural %}{{ counter }} unpaid penalties are included in this appointment.{% endblocktranslate %}
+        </p>
+        <form method="post" action="{{ settle_penalties_action_url }}">
+          {% csrf_token %}
+          <button type="submit" class="button">{% translate "Mark applied penalties paid" %}</button>
+        </form>
+      </div>
+    {% endif %}
+  {% endif %}
+{% endblock %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    .appointment-card-notice {
+      align-items: center;
+      background: var(--message-warning-bg, #ffc);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      justify-content: space-between;
+      margin: 0 0 12px;
+      padding: 10px 14px;
+    }
+    .appointment-card-notice p {
+      margin: 0;
+    }
+  </style>
 {% endblock %}

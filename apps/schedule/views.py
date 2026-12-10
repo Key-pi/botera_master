@@ -16,11 +16,9 @@ from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 
 from apps.accounts.selectors import partner_is_read_only_for_user
-from apps.appointments.direct_changes import appointment_allows_direct_change
+from apps.appointments.actions import appointment_actions
 from apps.appointments.models import Appointment
-from apps.appointments.proposals import appointment_allows_change_proposal
 from apps.appointments.selectors import appointment_for_booking_resource_by_id
-from apps.appointments.services import available_appointment_status_targets
 from apps.partners.selectors import visible_partners_for_user
 from apps.schedule.forms import (
     CalendarCopyScheduleForm,
@@ -508,15 +506,19 @@ def _selected_calendar_appointment(*, request, partner, booking_resource):
 
 
 def _calendar_appointment_actions(*, request, appointment):
+    """Map the shared appointment actions to calendar-panel links.
+
+    Which actions exist comes from ``appointment_actions``, the same rules the
+    admin card, the master bot, and the Mini App use; this adapter only checks the
+    owner's admin permissions and builds URLs.
+    """
+
     can_view_appointment = request.user.has_perm("appointments.view_appointment")
     can_change_appointment = request.user.has_perm("appointments.change_appointment")
     can_view_client = request.user.has_perm("clients.view_clientprofile")
     can_message_client = request.user.has_perm("messaging.add_conversationmessage")
-    status_targets = (
-        set(available_appointment_status_targets(appointment=appointment))
-        if can_change_appointment
-        else set()
-    )
+    actions = appointment_actions(appointment)
+    status_targets = set(actions.status_targets) if can_change_appointment else set()
     status_url = (
         reverse("admin:appointments_appointment_status", args=[appointment.id])
         if status_targets
@@ -528,16 +530,11 @@ def _calendar_appointment_actions(*, request, appointment):
             return None
         return f"{status_url}?{urlencode({'target': target})}"
 
-    has_telegram = appointment.client_profile.telegram_identity_id is not None
-    can_propose_time = (
-        can_change_appointment
-        and has_telegram
-        and appointment.status
-        in {
-            Appointment.Status.REQUESTED,
-            Appointment.Status.CONFIRMED,
-        }
-    )
+    def change_url_if(allowed: bool, name: str) -> str | None:
+        if not (can_change_appointment and allowed):
+            return None
+        return reverse(name, args=[appointment.id])
+
     return {
         "record_url": (
             reverse("admin:appointments_appointment_change", args=[appointment.id])
@@ -553,39 +550,32 @@ def _calendar_appointment_actions(*, request, appointment):
             else None
         ),
         "status_url": status_url,
-        "private_note_url": (
-            reverse("admin:appointments_appointment_private_note", args=[appointment.id])
-            if can_change_appointment
-            else None
+        "private_note_url": change_url_if(
+            actions.can_edit_private_note,
+            "admin:appointments_appointment_private_note",
         ),
-        "propose_change_url": (
-            reverse("admin:appointments_appointment_propose_change", args=[appointment.id])
-            if can_change_appointment and appointment_allows_change_proposal(appointment)
-            else None
+        "propose_change_url": change_url_if(
+            actions.can_propose_changes,
+            "admin:appointments_appointment_propose_change",
         ),
-        "direct_change_url": (
-            reverse("admin:appointments_appointment_direct_change", args=[appointment.id])
-            if can_change_appointment and appointment_allows_direct_change(appointment)
-            else None
+        "direct_change_url": change_url_if(
+            actions.can_change_directly,
+            "admin:appointments_appointment_direct_change",
         ),
         "confirm_url": status_target_url(Appointment.Status.CONFIRMED),
         "cancel_url": status_target_url(Appointment.Status.CANCELLED_BY_MASTER),
         "complete_url": status_target_url(Appointment.Status.COMPLETED),
         "no_show_url": status_target_url(Appointment.Status.NO_SHOW),
-        "proposal_url": (
-            reverse(
-                "admin:appointments_appointment_propose_time",
-                args=[appointment.id],
-            )
-            if can_propose_time
-            else None
+        "proposal_url": change_url_if(
+            actions.can_propose_time,
+            "admin:appointments_appointment_propose_time",
         ),
         "message_url": (
             reverse(
                 "admin:messaging_conversationmessage_reply",
                 args=[appointment.client_profile_id],
             )
-            if can_message_client and has_telegram
+            if can_message_client and actions.can_message_client
             else None
         ),
     }

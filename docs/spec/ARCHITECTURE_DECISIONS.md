@@ -287,6 +287,7 @@ This document records approved architecture-preparation decisions and deferred t
 - Client-master messages and master private notes are not app-field-encrypted in MVP; future stricter privacy/support requirements may revisit field-level encryption.
 - Sensitive values may appear in logs/errors only in masked/redacted form.
 - A shared masking/redaction helper should cover bot tokens, phone numbers, message text, private notes, raw external payloads, exception rendering, and recursive diagnostic metadata before they reach platform diagnostics/errors.
+- Implemented detail (2026-12-10): `core.security.masking.mask_sensitive_text` leaves UUIDs and ISO-8601 timestamps intact; before that, an all-digit UUID group or microseconds were masked as phone numbers in audit payloads.
 - Raw Telegram payloads should not be stored without filtering/masking.
 - Superuser can technically access sensitive partner data for support/incident handling, but it is not a casual/default working screen.
 - MVP does not require audit events for every superuser conversation view.

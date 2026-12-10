@@ -28,6 +28,7 @@ from apps.catalog.selectors import active_services_for_booking
 from apps.clients.models import ClientProfile
 from apps.partners.models import Partner
 from apps.schedule.models import PartnerScheduleSettings
+from apps.schedule.selectors import effective_schedule_settings
 from core.money import Money
 from core.timezones import to_partner_time
 
@@ -1084,7 +1085,7 @@ def _active_service_for_partner(*, partner: Partner, service_id: UUID) -> Servic
 
 
 def _schedule_settings(partner: Partner) -> PartnerScheduleSettings:
-    settings, _created = PartnerScheduleSettings.objects.get_or_create(partner=partner)
+    settings = effective_schedule_settings(partner)
     return settings
 
 

@@ -5589,3 +5589,44 @@ msgstr "Изменения отправлены клиенту. До его со
 
 msgid "Send to the client"
 msgstr "Отправить клиенту"
+
+msgid "There is no pending proposal to cancel."
+msgstr "Нет предложения, ожидающего ответа."
+
+msgid "The proposal was withdrawn. The client can no longer accept it."
+msgstr "Предложение отозвано. Клиент больше не сможет его принять."
+
+msgid "This appointment has no unpaid applied penalties."
+msgstr "В этой записи нет неоплаченных применённых штрафов."
+
+msgid "Create late-cancellation penalty"
+msgstr "Создать штраф за позднюю отмену"
+
+msgid "Withdraw proposal"
+msgstr "Отозвать предложение"
+
+msgid "Mark applied penalties paid"
+msgstr "Отметить применённые штрафы оплаченными"
+
+msgid "The appointment was cancelled after the cancellation deadline. Review the optional late-cancellation penalty."
+msgstr "Запись отменена после дедлайна отмены. Проверьте возможный штраф за позднюю отмену."
+
+msgid "New times can be proposed only for a request or a future confirmed appointment of a client the bot can reach."
+msgstr "Новое время можно предложить только для запроса или будущей подтверждённой записи клиента, с которым бот может связаться."
+
+msgid "A proposal is waiting for the client's answer until %(expires)s. The appointment stays as it is until the client accepts."
+msgstr "Предложение ждёт ответа клиента до %(expires)s. До согласия клиента запись остаётся без изменений."
+
+msgid "%(count)s applied penalty marked as paid."
+msgid_plural "%(count)s applied penalties marked as paid."
+msgstr[0] "Оплаченными отмечено применённых штрафов: %(count)s."
+msgstr[1] "Оплаченными отмечено применённых штрафов: %(count)s."
+msgstr[2] "Оплаченными отмечено применённых штрафов: %(count)s."
+msgstr[3] "Оплаченными отмечено применённых штрафов: %(count)s."
+
+msgid "One unpaid penalty is included in this appointment."
+msgid_plural "%(counter)s unpaid penalties are included in this appointment."
+msgstr[0] "В эту запись включено неоплаченных штрафов: %(counter)s."
+msgstr[1] "В эту запись включено неоплаченных штрафов: %(counter)s."
+msgstr[2] "В эту запись включено неоплаченных штрафов: %(counter)s."
+msgstr[3] "В эту запись включено неоплаченных штрафов: %(counter)s."

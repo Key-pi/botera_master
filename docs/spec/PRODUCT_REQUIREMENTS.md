@@ -249,6 +249,7 @@ Superuser can:
 - Conflict list shows client, service, current/old appointment time, conflict reason/problem, and available actions.
 - Available conflict actions: leave as is, propose reschedule, cancel, or message client.
 - Partner can send concrete alternative slots to clients.
+- Implemented rule for master time proposals, the same in admin, the Telegram master workspace, and the Mini App (2026-12-10): a request (even one whose time passed) or a future confirmed appointment of a client the bot can reach may get new times; every proposed time must be in the future, differ from the current time, and not overlap another confirmed appointment. It may lie outside availability. A time that lands on a near-fit slot is marked near-fit. The Telegram flow still lists free slots as a convenience.
 - If proposed slots do not fit, client can choose another available slot or cancel.
 - Bulk actions for schedule conflicts are part of MVP.
 - From active conflicts, the partner can ask selected Telegram-linked clients to choose another
@@ -751,6 +752,7 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - If client tries to cancel after the deadline and penalties are disabled, the bot does not allow self-service cancellation and suggests contacting the master.
 - Master can cancel an appointment after the client deadline.
 - Master can cancel without penalty or manually create/apply a penalty where appropriate.
+- Implemented (2026-12-10): after an appointment is cancelled later than the cancellation deadline (by the master or by the client) and penalties are enabled, the admin appointment card and the master's Telegram appointment card offer the configured late-cancellation penalty. Cancelling late from admin opens the penalty form right away; it stays optional. One late-cancellation penalty per appointment.
 - MVP currency is UAH.
 - Money amounts must be stored as integer minor units. Example: `500.00 UAH` is stored as `50000`.
 - MVP appointment total is `selected_service_price_snapshots_sum + penalties_applied_to_this_appointment`.
@@ -772,6 +774,7 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - The master chooses which unpaid penalties to apply to the current appointment.
 - Master separately marks whether a penalty is paid.
 - Penalty payment/waiver is managed from the client penalty/debt context, while appointments show applied penalties that affected their total.
+- Implemented (2026-12-10): the admin appointment card can also mark all penalties applied to that appointment as paid in one step, like the master's Telegram card; it can withdraw the master's pending proposal and link to messaging the client.
 - Master can manually waive/remove a penalty.
 - Client does not need penalty-specific messaging in MVP; the general "contact master" action is enough.
 - Client-facing price display should be detailed: service price, penalties, and final total.
