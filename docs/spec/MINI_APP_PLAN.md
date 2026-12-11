@@ -1,7 +1,9 @@
 # Telegram Mini App Plan
 
-Status: approved direction, 2026-12-10. Phase 2 (API foundation) was built on 2026-12-11;
-the screens and the remaining endpoints are not built yet. The user chose the stack on
+Status: approved direction, 2026-12-10. Phase 2 (API foundation) and phase 3 (client API and
+client screens) were built on 2026-12-11. Not built yet: the master API and screens (phase 4),
+the bot's `web_app` buttons, Caddy serving `/app/`, and the Docker build of the frontend
+(phase 5). The user chose the stack on
 2026-12-10 (React + TypeScript + Vite with Capacitor later, Django Ninja, signed session tokens,
 a `frontend/` folder in this repository; see `DECISION_LOG.md`). Choices still open are listed in
 `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance.
@@ -287,7 +289,33 @@ Phase 2, 2026-12-11 (`apps/app_api`, `tests/test_app_api.py`):
   (`allows_write_to_pm`): a Mini App can be opened without a chat with the bot.
 - Interactive docs at `/api/app/v1/docs` and the schema at `/api/app/v1/openapi.json` exist
   only with `DEBUG`; `python manage.py export_app_api_schema` prints the schema anywhere.
-- Rate limiting of the login endpoint is still to do before the release phase.
+- The login endpoint allows 30 attempts a minute per client IP (Ninja throttling on the shared
+  cache; `NINJA_NUM_PROXIES = 1` takes the address Caddy appends to `X-Forwarded-For`).
+
+Phase 3, client API, 2026-12-11 (`apps/app_api/client.py`, `tests/test_app_api_client.py`). All
+under `/api/app/v1/client/`, signed in as a client:
+
+| Endpoint | Calls |
+| --- | --- |
+| `GET catalog` | active categories with their services |
+| `POST booking/summary` `{service_ids}` | `build_booking_summary`, `missing_booking_profile_fields` |
+| `GET booking/dates?services=<id,id>` | every date with slots in `booking_horizon` |
+| `GET booking/slots?services=<id,id>&date=YYYY-MM-DD` | every slot of that date |
+| `POST bookings` `{service_ids, start_at, comment}` + `Idempotency-Key` | `confirm_client_booking` |
+| `GET appointments?scope=future\|history&page=N` | the client's future bookings or history, 10 a page |
+| `GET appointments/{id}` | the booking, `client_appointment_actions`, the master's live proposal, the client's own pending request |
+| `GET appointments/{id}/cancellation`; `POST .../cancel` `{accept_late_penalty}` | `client_cancellation_policy`, `cancel_appointment_by_client` |
+| `GET .../reschedule/dates`, `.../reschedule/slots?date=`; `POST .../reschedule` `{start_at}` + `Idempotency-Key` | `client_reschedule_horizon`, `reschedule_client_appointment` |
+| `POST proposals/{id}/accept` `{option_id}`, `POST proposals/{id}/decline` | `accept_appointment_proposal_option`, `decline_appointment_proposal` |
+| `GET proposals/{id}/alternative/dates`, `.../slots?date=`; `POST proposals/{id}/alternative` `{start_at}` + `Idempotency-Key` | requested-alternative selectors and `select_client_requested_alternative_time` |
+| `PATCH profile` `{name, phone, language}` | the client profile services; returns `/me` |
+
+A proposal's option shows `total_amount` with the appointment's current debts, as acceptance
+keeps them; an option that keeps the time or the services shows the booking's own. Idempotency
+keys live in the shared Redis cache (`CACHES`, `CACHE_URL`, by default database 2 of the
+`REDIS_URL` server) for 24 hours; create endpoints look objects up inside the idempotent step,
+so a retry after success gets the stored answer. Accept, decline, and cancel have no key: after
+a lost response the app reloads the booking. `PATCH profile` saves all fields or none.
 
 ### Error codes
 
@@ -300,8 +328,23 @@ Phase 2, 2026-12-11 (`apps/app_api`, `tests/test_app_api.py`):
 | 403 | `partner_unavailable` | The partner or its bot is not active now |
 | 403 | `not_a_client` / `not_a_master` | The signed-in user has no such role at this partner |
 | 403 | `no_role` | Neither role (should not happen after login) |
+| 400 | `idempotency_key_required` | A create request without a valid `Idempotency-Key` |
 | 403 | `forbidden` | Access refused by a service |
-| 404 | `not_found` | Missing, or belongs to another partner |
+| 404 | `not_found` | Missing, or belongs to another client or partner |
+| 409 | `request_in_progress` | The same create request is still running |
+| 422 | `idempotency_key_reused` | The key was used for a different request body |
+| 429 | `too_many_requests` | Too many login attempts from one address |
+
+Phase 3, client screens, 2026-12-11 (`frontend/`, see `frontend/README.md`): home with the
+upcoming bookings, booking (services, dates by month, times, check and comment, phone when the
+partner requires it), booking details (status, services and total, the master's proposal with
+accept / decline / another time, the client's own pending request, reschedule, cancel with the
+late-cancellation policy), all bookings and history, and profile (name, phone, language). The
+app reads the bot id from `/app/<bot id>/` and opens a booking from the `start_param`
+`a_<appointment id hex>` (or `book`); both are only routing hints. Times are shown in the
+partner's time zone. A linked master without a client profile sees a "coming soon" note until
+phase 4. Checked in a browser against a local Django: booking, reschedule, and cancel end to
+end. The production build is about 92 KB gzipped.
 
 ## Documents To Update While Building
 

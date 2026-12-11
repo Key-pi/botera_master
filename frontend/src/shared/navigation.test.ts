@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+
+import { botIdFromLocation } from "../platform/telegram";
+import { routesFromStartParam } from "./navigation";
+
+describe("entry", () => {
+  it("reads the partner bot id from /app/<bot id>/", () => {
+    expect(botIdFromLocation({ pathname: "/app/123456789/", search: "" })).toBe(123456789);
+    expect(botIdFromLocation({ pathname: "/app/", search: "?bot=42" })).toBe(42);
+    expect(botIdFromLocation({ pathname: "/app/x/", search: "" })).toBeNull();
+  });
+
+  it("opens a booking from the bot's start parameter", () => {
+    const routes = routesFromStartParam("a_0123456789abcdef0123456789abcdef");
+    expect(routes.at(-1)).toEqual({ name: "appointment", id: "01234567-89ab-cdef-0123-456789abcdef" });
+    expect(routesFromStartParam("book").at(-1)).toEqual({ name: "book" });
+    expect(routesFromStartParam("anything else")).toEqual([{ name: "home" }]);
+  });
+});

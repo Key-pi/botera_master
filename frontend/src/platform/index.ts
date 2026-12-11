@@ -1,0 +1,29 @@
+import { botIdFromLocation, telegramPlatform, telegramWebApp } from "./telegram";
+import type { Platform } from "./types";
+
+export type { Platform } from "./types";
+
+/**
+ * Outside Telegram (a plain browser) there is no signed initData. In development
+ * `?initData=` can carry data signed for a test bot; in production the app asks the
+ * user to open it from the bot.
+ */
+function browserPlatform(): Platform {
+  const params = new URLSearchParams(window.location.search);
+  const devInitData = import.meta.env.DEV ? params.get("initData") : null;
+  return {
+    kind: "browser",
+    initData: () => devInitData,
+    botId: () => botIdFromLocation(window.location),
+    startParam: () => params.get("startapp"),
+    ready: () => undefined,
+    showBackButton: () => () => undefined,
+    haptic: () => undefined,
+    confirm: (message) => Promise.resolve(window.confirm(message)),
+  };
+}
+
+export function detectPlatform(): Platform {
+  const webApp = telegramWebApp();
+  return webApp ? telegramPlatform(webApp) : browserPlatform();
+}

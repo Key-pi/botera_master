@@ -9,15 +9,17 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from apps.appointments.actions import pending_master_proposal
+from apps.appointments.actions import client_appointment_actions
 from apps.appointments.client_booking import (
     available_client_requested_alternative_dates,
     available_client_requested_alternative_slots,
     available_client_reschedule_dates,
     available_client_reschedule_slots,
+    booking_horizon,
     client_appointment_history_page,
     client_future_appointments_page,
     client_profile_overview,
+    client_reschedule_horizon,
     reschedule_client_appointment,
     select_client_requested_alternative_time,
 )
@@ -27,6 +29,7 @@ from apps.appointments.proposals import (
     decline_appointment_proposal,
 )
 from apps.appointments.selectors import (
+    client_appointment_by_id,
     live_master_proposal_for_client,
     master_proposal_option_for_client,
 )
@@ -58,7 +61,6 @@ from .pagination import paginate_telegram_entities
 from .services import render_content_template
 
 PROFILE_CALLBACK_PREFIX = "pf"
-RESCHEDULE_SEARCH_DAYS = 30
 CLIENT_PENALTIES_PAGE_SIZE = 5
 PROFILE_EDIT_FIELD_NAME = "name"
 PROFILE_EDIT_FIELD_PHONE = "phone"
@@ -608,10 +610,8 @@ def build_appointment_details_reply(
     )
     text = telegram_safe_appointment_text(text)
     rows = []
-    pending_proposal = _pending_proposal_for_appointment(
-        appointment=appointment,
-        now=now or timezone.now(),
-    )
+    actions = client_appointment_actions(appointment, now=now)
+    pending_proposal = actions.pending_master_proposal
     if pending_proposal is not None:
         rows.append(
             [
@@ -631,11 +631,8 @@ def build_appointment_details_reply(
                 )
             ]
         )
-    if appointment.status in {
-        Appointment.Status.REQUESTED,
-        Appointment.Status.CONFIRMED,
-    } and appointment.start_at > (now or timezone.now()):
-        if appointment.status == Appointment.Status.CONFIRMED:
+    if actions.can_cancel:
+        if actions.can_reschedule:
             rows.append(
                 [
                     InlineKeyboardButton(
@@ -691,14 +688,13 @@ def build_reschedule_dates_reply(
         appointment_id=appointment_id,
     )
     current_time = now or timezone.now()
-    settings = effective_schedule_settings(partner)
-    start_date = to_partner_time(current_time, partner.timezone).date()
+    horizon = client_reschedule_horizon(partner=partner, now=current_time)
     dates_page = available_client_reschedule_dates(
         partner=partner,
         client_profile=client_profile,
         appointment=appointment,
-        start_date=start_date,
-        days=min(settings.booking_horizon_days, RESCHEDULE_SEARCH_DAYS),
+        start_date=horizon.start_date,
+        days=horizon.days,
         page=page,
         now=current_time,
     )
@@ -1200,14 +1196,13 @@ def build_requested_alternative_dates_reply(
         proposal_id=proposal_id,
         now=current_time,
     )
-    settings = effective_schedule_settings(partner)
-    start_date = to_partner_time(current_time, partner.timezone).date()
+    horizon = booking_horizon(partner=partner, now=current_time)
     dates_page = available_client_requested_alternative_dates(
         partner=partner,
         client_profile=client_profile,
         proposal=proposal,
-        start_date=start_date,
-        days=settings.booking_horizon_days,
+        start_date=horizon.start_date,
+        days=horizon.days,
         page=page,
         now=current_time,
     )
@@ -1883,27 +1878,14 @@ def _appointment_for_client(
     client_profile: ClientProfile,
     appointment_id: UUID,
 ) -> Appointment:
-    try:
-        return (
-            Appointment.objects.filter(
-                partner=partner,
-                client_profile=client_profile,
-                id=appointment_id,
-            )
-            .select_related("partner", "client_profile")
-            .prefetch_related("service_items")
-            .get()
-        )
-    except Appointment.DoesNotExist as exc:
-        raise ValidationError({"appointment": "Appointment is not available."}) from exc
-
-
-def _pending_proposal_for_appointment(
-    *,
-    appointment: Appointment,
-    now: datetime,
-) -> AppointmentProposal | None:
-    return pending_master_proposal(appointment, now=now)
+    appointment = client_appointment_by_id(
+        partner=partner,
+        client_profile=client_profile,
+        appointment_id=appointment_id,
+    )
+    if appointment is None:
+        raise ValidationError({"appointment": "Appointment is not available."})
+    return appointment
 
 
 def _proposal_for_client(

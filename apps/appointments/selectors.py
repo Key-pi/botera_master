@@ -193,6 +193,23 @@ def appointment_for_partner_by_id(
     )
 
 
+def client_appointment_by_id(*, partner: Partner, client_profile, appointment_id):
+    """Return one appointment of this client at this partner, or None."""
+
+    from apps.appointments.models import Appointment
+
+    return (
+        Appointment.objects.filter(
+            partner=partner,
+            client_profile=client_profile,
+            id=appointment_id,
+        )
+        .select_related("partner", "client_profile")
+        .prefetch_related("service_items")
+        .first()
+    )
+
+
 def appointment_proposal_for_partner_by_id(
     *,
     partner: Partner,

@@ -442,18 +442,18 @@ Rules for every channel, the Mini App included:
 | Operation | Service or selector | Bot | Admin | Mini App |
 | --- | --- | --- | --- | --- |
 | Identify the client | `clients.services.upsert_telegram_identity`, `resolve_client_profile_for_telegram_identity` (the bot calls both through `bot.services.resolve_client_profile_from_telegram_user`) | yes | — | yes (login, `apps.app_api.auth`) |
-| Browse categories and services | `client_booking.booking_category_page`, `booking_services_page` | yes | — | planned |
-| Booking summary (price, duration) | `client_booking.build_booking_summary` | yes | — | planned |
-| Months, dates, and free slots | `client_booking.available_booking_months`, `available_booking_dates`, `available_booking_slots` | yes | — | planned |
-| Profile fields required before booking | `client_booking.missing_booking_profile_fields` | yes | — | planned |
-| Book | `client_booking.confirm_client_booking` | yes | — | planned |
-| Future appointments, history, profile overview | `client_booking.client_future_appointments_page`, `client_appointment_history_page`, `client_profile_overview` | yes | — | planned |
-| Cancel (with the late-cancellation policy) | `appointments.services.client_cancellation_policy`, `cancel_appointment_by_client` | yes | — | planned |
-| Reschedule own booking | `client_booking.available_client_reschedule_dates`, `available_client_reschedule_slots`, `reschedule_client_appointment` | yes | — | planned |
-| See a master's proposal | `appointments.selectors.live_master_proposal_for_client`, `master_proposal_option_for_client`, `appointments.actions.pending_master_proposal` | yes | — | planned |
-| Accept or decline a master's proposal | `proposals.accept_appointment_proposal_option`, `decline_appointment_proposal` | yes | — | planned |
-| Choose another time after offered alternatives | `client_booking.available_client_requested_alternative_dates`, `available_client_requested_alternative_slots`, `select_client_requested_alternative_time` | yes | — | planned |
-| Edit name, phone, extra text, language | `clients.services.update_client_profile_name_from_telegram`, `update_client_profile_phone_from_telegram`, `clear_client_profile_phone_from_telegram`, `update_client_profile_extra_text_from_telegram`, `update_client_profile_language` | yes | — | planned |
+| Browse categories and services | `client_booking.booking_category_page`, `booking_services_page`; the Mini App lists all at once from `catalog.selectors.active_categories_for_booking`, `active_services_for_booking` | yes | — | yes |
+| Booking summary (price, duration) | `client_booking.build_booking_summary` | yes | — | yes |
+| Months, dates, and free slots | `client_booking.available_booking_months`, `available_booking_dates`, `available_booking_slots`; search window from `booking_horizon` / `booking_month_window`; `per_page=None` returns every option (Mini App) | yes | — | yes (all dates, then slots) |
+| Profile fields required before booking | `client_booking.missing_booking_profile_fields` | yes | — | yes |
+| Book | `client_booking.confirm_client_booking` | yes | — | yes (Idempotency-Key) |
+| Future appointments, history, profile overview | `client_booking.client_future_appointments_page`, `client_appointment_history_page`, `client_profile_overview`; one booking via `appointments.selectors.client_appointment_by_id`; what the client may do via `appointments.actions.client_appointment_actions` | yes | — | yes (lists, details) |
+| Cancel (with the late-cancellation policy) | `appointments.services.client_cancellation_policy`, `cancel_appointment_by_client` | yes | — | yes |
+| Reschedule own booking | `client_booking.available_client_reschedule_dates`, `available_client_reschedule_slots`, `reschedule_client_appointment`; window from `client_reschedule_horizon` (30 days at most) | yes | — | yes (Idempotency-Key) |
+| See a master's proposal | `appointments.selectors.live_master_proposal_for_client`, `master_proposal_option_for_client`, `appointments.actions.pending_master_proposal` | yes | — | yes |
+| Accept or decline a master's proposal | `proposals.accept_appointment_proposal_option`, `decline_appointment_proposal` | yes | — | yes |
+| Choose another time after offered alternatives | `client_booking.available_client_requested_alternative_dates`, `available_client_requested_alternative_slots`, `select_client_requested_alternative_time` | yes | — | yes (Idempotency-Key) |
+| Edit name, phone, extra text, language | `clients.services.update_client_profile_name_from_telegram`, `update_client_profile_phone_from_telegram`, `clear_client_profile_phone_from_telegram`, `update_client_profile_extra_text_from_telegram`, `update_client_profile_language` | yes | — | name, phone, language |
 | Marketing opt-out | `clients.services.set_marketing_opt_out` | yes | read-only | planned |
 | Outstanding penalties | `finance.selectors.outstanding_penalties_for_client` | yes | yes | planned |
 | Message the master | `messaging.services.create_client_message_to_master` | yes | — | planned |

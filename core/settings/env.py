@@ -21,6 +21,13 @@ def env_list(name: str, default: list[str] | None = None) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
 
 
+def redis_url_with_db(url: str, db: int) -> str:
+    """Return ``url`` pointing at Redis database ``db`` (credentials and host kept)."""
+
+    parsed = urlparse(url)
+    return parsed._replace(path=f"/{db}").geturl()
+
+
 def database_config() -> dict:
     database_url = os.getenv("DATABASE_URL", "").strip()
     if database_url:

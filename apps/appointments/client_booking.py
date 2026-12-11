@@ -39,6 +39,7 @@ from apps.audit.services import record_audit_event
 from apps.bot.pagination import (
     DEFAULT_TELEGRAM_ENTITY_PAGE_SIZE,
     Page,
+    paginate_sequence,
     paginate_telegram_entities,
 )
 from apps.catalog.models import DEFAULT_CURRENCY, Service, ServiceCategory
@@ -163,18 +164,79 @@ class ClientProfileOverview:
 
 
 BOOKING_PROFILE_FIELD_PHONE = "phone"
+# Search windows. Every channel takes them from here (bot, App API).
+CLIENT_RESCHEDULE_SEARCH_DAYS = 30
+
+
+@dataclass(frozen=True, slots=True)
+class BookingHorizon:
+    """Partner-local dates a booking flow may offer: ``days`` days from ``start_date``."""
+
+    start_date: date
+    days: int
+
+    @property
+    def end_date(self) -> date:
+        return self.start_date + timedelta(days=self.days)
+
+
+def booking_horizon(*, partner: Partner, now: datetime | None = None) -> BookingHorizon:
+    """New bookings, request alternatives, and master proposals: today plus the horizon."""
+
+    current_time = now or timezone.now()
+    return BookingHorizon(
+        start_date=to_partner_time(current_time, partner.timezone).date(),
+        days=effective_schedule_settings(partner).booking_horizon_days,
+    )
+
+
+def client_reschedule_horizon(*, partner: Partner, now: datetime | None = None) -> BookingHorizon:
+    """A client moving a confirmed booking searches at most 30 days ahead."""
+
+    horizon = booking_horizon(partner=partner, now=now)
+    return BookingHorizon(
+        start_date=horizon.start_date,
+        days=min(horizon.days, CLIENT_RESCHEDULE_SEARCH_DAYS),
+    )
+
+
+def booking_month_window(
+    *,
+    partner: Partner,
+    month_start: date,
+    now: datetime | None = None,
+) -> BookingHorizon:
+    """The part of one local calendar month that lies inside the booking horizon."""
+
+    if month_start.day != 1:
+        raise ValidationError({"month": "Month must start on its first day."})
+    horizon = booking_horizon(partner=partner, now=now)
+    next_month = (month_start + timedelta(days=32)).replace(day=1)
+    search_start = max(horizon.start_date, month_start)
+    search_end = min(horizon.end_date, next_month)
+    if search_start >= search_end:
+        raise ValidationError({"month": "Month is outside the booking horizon."})
+    return BookingHorizon(start_date=search_start, days=(search_end - search_start).days)
+
+
+def _paginate(items, *, page: int, per_page: int | None):
+    """Telegram-sized pages for the bot; ``per_page=None`` returns everything (App API)."""
+
+    if per_page is None:
+        return paginate_sequence(tuple(items), page=1, per_page=max(1, len(items)))
+    return paginate_telegram_entities(items, page=page, per_page=per_page)
 
 
 def booking_category_page(
     *,
     partner: Partner,
     page: int = 1,
-    per_page: int = DEFAULT_TELEGRAM_ENTITY_PAGE_SIZE,
+    per_page: int | None = DEFAULT_TELEGRAM_ENTITY_PAGE_SIZE,
 ) -> Page[ServiceCategory]:
     """Return active booking categories in Telegram-safe pages."""
 
     categories = tuple(active_categories_for_booking(partner))
-    return paginate_telegram_entities(categories, page=page, per_page=per_page)
+    return _paginate(categories, page=page, per_page=per_page)
 
 
 def booking_services_page(
@@ -182,7 +244,7 @@ def booking_services_page(
     partner: Partner,
     category: ServiceCategory,
     page: int = 1,
-    per_page: int = DEFAULT_TELEGRAM_ENTITY_PAGE_SIZE,
+    per_page: int | None = DEFAULT_TELEGRAM_ENTITY_PAGE_SIZE,
 ) -> Page[Service]:
     """Return active services for one selected category."""
 
@@ -192,7 +254,7 @@ def booking_services_page(
         .filter(category=category)
         .order_by("sort_order", "name")
     )
-    return paginate_telegram_entities(services, page=page, per_page=per_page)
+    return _paginate(services, page=page, per_page=per_page)
 
 
 def build_booking_summary(
@@ -228,7 +290,7 @@ def available_booking_dates(
     days: int,
     booking_resource: BookingResource | None = None,
     page: int = 1,
-    per_page: int = BOOKING_DATES_PAGE_SIZE,
+    per_page: int | None = BOOKING_DATES_PAGE_SIZE,
     now: datetime | None = None,
 ) -> Page[BookingDateOption]:
     """Return local dates that have slots for the current service selection."""
@@ -244,7 +306,7 @@ def available_booking_dates(
         booking_resource=booking_resource,
         now=now,
     )
-    return paginate_telegram_entities(options, page=page, per_page=per_page)
+    return _paginate(options, page=page, per_page=per_page)
 
 
 def available_booking_months(
@@ -255,7 +317,7 @@ def available_booking_months(
     days: int,
     booking_resource: BookingResource | None = None,
     page: int = 1,
-    per_page: int = BOOKING_MONTHS_PAGE_SIZE,
+    per_page: int | None = BOOKING_MONTHS_PAGE_SIZE,
     now: datetime | None = None,
 ) -> Page[BookingMonthOption]:
     """Return months that contain at least one available date in the horizon."""
@@ -278,7 +340,7 @@ def available_booking_months(
         BookingMonthOption(month_start=month_start, available_date_count=count)
         for month_start, count in sorted(date_counts.items())
     )
-    return paginate_telegram_entities(months, page=page, per_page=per_page)
+    return _paginate(months, page=page, per_page=per_page)
 
 
 def available_booking_slots(
@@ -288,7 +350,7 @@ def available_booking_slots(
     local_date: date,
     booking_resource: BookingResource | None = None,
     page: int = 1,
-    per_page: int = BOOKING_SLOTS_PAGE_SIZE,
+    per_page: int | None = BOOKING_SLOTS_PAGE_SIZE,
     now: datetime | None = None,
 ) -> Page[BookingSlotOption]:
     """Return concrete slots for a selected local date."""
@@ -302,7 +364,7 @@ def available_booking_slots(
         local_date=local_date,
         now=now,
     )
-    return paginate_telegram_entities(slots, page=page, per_page=per_page)
+    return _paginate(slots, page=page, per_page=per_page)
 
 
 def confirm_client_booking(
@@ -381,7 +443,7 @@ def available_client_reschedule_dates(
     start_date: date,
     days: int,
     page: int = 1,
-    per_page: int = BOOKING_DATES_PAGE_SIZE,
+    per_page: int | None = BOOKING_DATES_PAGE_SIZE,
     now: datetime | None = None,
 ) -> Page[BookingDateOption]:
     """Return dates where the existing appointment snapshots fit another slot."""
@@ -405,7 +467,7 @@ def available_client_reschedule_dates(
         excluded_start_ats=frozenset({appointment.start_at}),
         now=current_time,
     )
-    return paginate_telegram_entities(options, page=page, per_page=per_page)
+    return _paginate(options, page=page, per_page=per_page)
 
 
 def available_client_reschedule_slots(
@@ -415,7 +477,7 @@ def available_client_reschedule_slots(
     appointment: Appointment,
     local_date: date,
     page: int = 1,
-    per_page: int = BOOKING_SLOTS_PAGE_SIZE,
+    per_page: int | None = BOOKING_SLOTS_PAGE_SIZE,
     now: datetime | None = None,
 ) -> Page[BookingSlotOption]:
     """Return slots for moving one client-owned confirmed appointment."""
@@ -433,7 +495,7 @@ def available_client_reschedule_slots(
         local_date=local_date,
         now=current_time,
     )
-    return paginate_telegram_entities(slots, page=page, per_page=per_page)
+    return _paginate(slots, page=page, per_page=per_page)
 
 
 def available_requested_alternative_dates(
@@ -444,7 +506,7 @@ def available_requested_alternative_dates(
     start_date: date,
     days: int,
     page: int = 1,
-    per_page: int = BOOKING_DATES_PAGE_SIZE,
+    per_page: int | None = BOOKING_DATES_PAGE_SIZE,
     now: datetime | None = None,
 ) -> Page[BookingDateOption]:
     """Return dates a partner can offer for one requested appointment."""
@@ -466,7 +528,7 @@ def available_requested_alternative_dates(
         excluded_start_ats=frozenset({appointment.start_at}),
         now=current_time,
     )
-    return paginate_telegram_entities(options, page=page, per_page=per_page)
+    return _paginate(options, page=page, per_page=per_page)
 
 
 def available_requested_alternative_slots(
@@ -476,7 +538,7 @@ def available_requested_alternative_slots(
     appointment: Appointment,
     local_date: date,
     page: int = 1,
-    per_page: int = BOOKING_SLOTS_PAGE_SIZE,
+    per_page: int | None = BOOKING_SLOTS_PAGE_SIZE,
     now: datetime | None = None,
 ) -> Page[BookingSlotOption]:
     """Return concrete slots a partner can offer for one request."""
@@ -492,7 +554,7 @@ def available_requested_alternative_slots(
         local_date=local_date,
         now=current_time,
     )
-    return paginate_telegram_entities(slots, page=page, per_page=per_page)
+    return _paginate(slots, page=page, per_page=per_page)
 
 
 def create_requested_alternative_proposal(
@@ -525,7 +587,7 @@ def available_master_reschedule_dates(
     start_date: date,
     days: int,
     page: int = 1,
-    per_page: int = BOOKING_DATES_PAGE_SIZE,
+    per_page: int | None = BOOKING_DATES_PAGE_SIZE,
     now: datetime | None = None,
 ) -> Page[BookingDateOption]:
     """Return dates a master can propose for one future confirmed appointment."""
@@ -549,7 +611,7 @@ def available_master_reschedule_dates(
         excluded_start_ats=frozenset({appointment.start_at}),
         now=current_time,
     )
-    return paginate_telegram_entities(options, page=page, per_page=per_page)
+    return _paginate(options, page=page, per_page=per_page)
 
 
 def available_master_reschedule_slots(
@@ -559,7 +621,7 @@ def available_master_reschedule_slots(
     appointment: Appointment,
     local_date: date,
     page: int = 1,
-    per_page: int = BOOKING_SLOTS_PAGE_SIZE,
+    per_page: int | None = BOOKING_SLOTS_PAGE_SIZE,
     now: datetime | None = None,
 ) -> Page[BookingSlotOption]:
     """Return concrete slots a master can propose for a confirmed appointment."""
@@ -577,7 +639,7 @@ def available_master_reschedule_slots(
         local_date=local_date,
         now=current_time,
     )
-    return paginate_telegram_entities(slots, page=page, per_page=per_page)
+    return _paginate(slots, page=page, per_page=per_page)
 
 
 def matching_bookable_slot(
@@ -651,7 +713,7 @@ def available_client_requested_alternative_dates(
     start_date: date,
     days: int,
     page: int = 1,
-    per_page: int = BOOKING_DATES_PAGE_SIZE,
+    per_page: int | None = BOOKING_DATES_PAGE_SIZE,
     now: datetime | None = None,
 ) -> Page[BookingDateOption]:
     """Return dates for a client's own choice after master alternatives do not fit."""
@@ -676,7 +738,7 @@ def available_client_requested_alternative_dates(
         excluded_start_ats=frozenset({appointment.start_at}),
         now=current_time,
     )
-    return paginate_telegram_entities(options, page=page, per_page=per_page)
+    return _paginate(options, page=page, per_page=per_page)
 
 
 def available_client_requested_alternative_slots(
@@ -686,7 +748,7 @@ def available_client_requested_alternative_slots(
     proposal: AppointmentProposal,
     local_date: date,
     page: int = 1,
-    per_page: int = BOOKING_SLOTS_PAGE_SIZE,
+    per_page: int | None = BOOKING_SLOTS_PAGE_SIZE,
     now: datetime | None = None,
 ) -> Page[BookingSlotOption]:
     """Return slots a client may choose instead of the master's offered options."""
@@ -705,7 +767,7 @@ def available_client_requested_alternative_slots(
         local_date=local_date,
         now=current_time,
     )
-    return paginate_telegram_entities(slots, page=page, per_page=per_page)
+    return _paginate(slots, page=page, per_page=per_page)
 
 
 def select_client_requested_alternative_time(
@@ -911,7 +973,7 @@ def client_appointment_history_page(
     *,
     client_profile: ClientProfile,
     page: int = 1,
-    per_page: int = CLIENT_HISTORY_PAGE_SIZE,
+    per_page: int | None = CLIENT_HISTORY_PAGE_SIZE,
 ) -> Page[Appointment]:
     """Return newest-to-oldest appointment history in Telegram-safe pages."""
 
@@ -920,14 +982,14 @@ def client_appointment_history_page(
         .prefetch_related("service_items")
         .order_by("-start_at", "-created_at")
     )
-    return paginate_telegram_entities(appointments, page=page, per_page=per_page)
+    return _paginate(appointments, page=page, per_page=per_page)
 
 
 def client_future_appointments_page(
     *,
     client_profile: ClientProfile,
     page: int = 1,
-    per_page: int = CLIENT_HISTORY_PAGE_SIZE,
+    per_page: int | None = CLIENT_HISTORY_PAGE_SIZE,
     now: datetime | None = None,
 ) -> Page[Appointment]:
     """Return future requested/confirmed appointments for the client profile."""
@@ -942,7 +1004,7 @@ def client_future_appointments_page(
         .prefetch_related("service_items")
         .order_by("start_at", "created_at")
     )
-    return paginate_telegram_entities(appointments, page=page, per_page=per_page)
+    return _paginate(appointments, page=page, per_page=per_page)
 
 
 def client_profile_overview(

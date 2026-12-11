@@ -7,6 +7,9 @@ Last updated: 2026-12-11.
 This runbook covers the implemented single-host Docker Compose pilot. Durable
 business state remains in PostgreSQL; Redis and Celery transport work but do not
 replace database delivery records.
+Redis is also Django's shared cache (`CACHES`, `CACHE_URL`, by default database 2 of the
+`REDIS_URL` server, apart from the Celery broker): Mini App idempotency keys (24 hours) and the
+login rate limit live there, so losing it only means a retried booking may need a new key.
 
 ## Deployment Shape
 
@@ -192,7 +195,7 @@ All commands run inside a container, for example
 | `seed_pilot_demo` | Idempotent local demo partner and users; run by `init` only outside production when `DEMO_SEED` is not `false` |
 | `cleanup_retained_records` | Delete expired rows from the cleanup allowlist |
 | `record_worker_heartbeat <component> [--queue <q>] [--worker <w>]` | Write one heartbeat by hand |
-| `export_app_api_schema` | Print the Mini App API OpenAPI schema as JSON, for generating the frontend client |
+| `export_app_api_schema` | Print the Mini App API OpenAPI schema as JSON, for generating the frontend client (`frontend/README.md`) |
 | `compilemessages` | Compile `locale/*/LC_MESSAGES/django.po` into `.mo`; needs GNU gettext. Run by the image build and by local `init`. The test session compiles stale catalogs itself (`tests/po_compile.py`) |
 
 Dry-run skip reasons: `partner_not_runtime_eligible` (setup incomplete or partner not active),
@@ -248,6 +251,7 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/i18n/` | Django's language switch for the admin interface |
 | `/api/app/v1/auth/telegram` | Mini App login: POST `{bot_id, init_data}`, returns a 12-hour bearer token (`MINI_APP_PLAN.md`) |
 | `/api/app/v1/me` | Mini App: who is signed in (roles, partner, client profile) |
+| `/api/app/v1/client/...` | Mini App client endpoints: catalog, booking, my appointments, cancel, reschedule, proposals, profile (list in `MINI_APP_PLAN.md`) |
 | `/api/app/v1/docs`, `/api/app/v1/openapi.json` | Interactive API docs and schema; only with `DEBUG` |
 | `/health/` | Process liveness probe used by Compose; not a business health check |
 

@@ -5,7 +5,13 @@ from pathlib import Path
 from celery.schedules import crontab
 from kombu import Queue
 
-from core.settings.env import database_config, env_bool, env_list, parse_key_ring
+from core.settings.env import (
+    database_config,
+    env_bool,
+    env_list,
+    parse_key_ring,
+    redis_url_with_db,
+)
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
@@ -103,6 +109,20 @@ REDIS_URL = env_list("REDIS_URL", ["redis://localhost:6379/0"])[0]
 CELERY_BROKER_URL = env_list("CELERY_BROKER_URL", [REDIS_URL])[0]
 CELERY_RESULT_BACKEND = env_list("CELERY_RESULT_BACKEND", [REDIS_URL])[0]
 CELERY_TASK_IGNORE_RESULT = True
+# Shared cache for every web worker. The Mini App API keeps idempotency keys here
+# (decision 2026-12-11). CACHE_URL defaults to database 2 of the Celery Redis, so
+# clearing the cache can never flush the Celery broker's database.
+CACHE_URL = env_list("CACHE_URL", [redis_url_with_db(REDIS_URL, 2)])[0]
+# Caddy is the one proxy in front of Django: Ninja rate limits take the client IP it
+# appends to X-Forwarded-For (a client cannot spoof it by sending its own header).
+NINJA_NUM_PROXIES = 1
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": CACHE_URL,
+        "KEY_PREFIX": "botera-cache",
+    }
+}
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]

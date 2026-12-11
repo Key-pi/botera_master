@@ -16,12 +16,12 @@ from apps.appointments.client_booking import (
     BookingSlotOption,
     available_master_reschedule_dates,
     available_master_reschedule_slots,
+    booking_horizon,
     create_master_reschedule_proposal,
 )
 from apps.appointments.models import Appointment
 from apps.appointments.selectors import appointment_for_partner_by_id
 from apps.partners.models import Partner
-from apps.schedule.selectors import effective_schedule_settings
 from core.timezones import to_partner_time
 
 from .content import common_label, system_text
@@ -71,14 +71,13 @@ def build_master_reschedule_dates_reply(
     )
     selected = _normalize_selected_start_ats(selected_start_ats)
     current_time = now or timezone.now()
-    settings = effective_schedule_settings(partner)
-    start_date = to_partner_time(current_time, partner.timezone).date()
+    horizon = booking_horizon(partner=partner, now=current_time)
     dates_page = available_master_reschedule_dates(
         actor=actor,
         partner=partner,
         appointment=appointment,
-        start_date=start_date,
-        days=settings.booking_horizon_days,
+        start_date=horizon.start_date,
+        days=horizon.days,
         page=page,
         now=current_time,
     )

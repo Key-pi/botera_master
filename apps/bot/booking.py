@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from datetime import timezone as datetime_timezone
 from hashlib import sha256
 from uuid import UUID
@@ -19,6 +19,8 @@ from apps.appointments.client_booking import (
     available_booking_months,
     available_booking_slots,
     booking_category_page,
+    booking_horizon,
+    booking_month_window,
     booking_services_page,
     build_booking_summary,
     confirm_client_booking,
@@ -247,13 +249,12 @@ def build_booking_dates_reply(
     """Render local dates with slots for the selected service set."""
 
     current_time = now or timezone.now()
-    settings = _schedule_settings(partner)
-    start_date = to_partner_time(current_time, partner.timezone).date()
+    horizon = booking_horizon(partner=partner, now=current_time)
     dates_page = available_booking_dates(
         partner=partner,
         selected_service_ids=selected_service_ids,
-        start_date=start_date,
-        days=settings.booking_horizon_days,
+        start_date=horizon.start_date,
+        days=horizon.days,
         page=page,
         now=current_time,
     )
@@ -295,7 +296,7 @@ def build_booking_dates_reply(
         partner=partner,
         key="booking.date_select",
         language=language,
-        context={"booking_horizon_days": str(settings.booking_horizon_days)},
+        context={"booking_horizon_days": str(horizon.days)},
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
@@ -311,13 +312,12 @@ def build_booking_months_reply(
     """Render months that contain available dates inside the booking horizon."""
 
     current_time = now or timezone.now()
-    settings = _schedule_settings(partner)
-    start_date = to_partner_time(current_time, partner.timezone).date()
+    horizon = booking_horizon(partner=partner, now=current_time)
     months_page = available_booking_months(
         partner=partner,
         selected_service_ids=selected_service_ids,
-        start_date=start_date,
-        days=settings.booking_horizon_days,
+        start_date=horizon.start_date,
+        days=horizon.days,
         page=page,
         now=current_time,
     )
@@ -366,22 +366,12 @@ def build_booking_month_dates_reply(
     """Render available dates within one selected local calendar month."""
 
     current_time = now or timezone.now()
-    settings = _schedule_settings(partner)
-    horizon_start = to_partner_time(current_time, partner.timezone).date()
-    horizon_end = horizon_start + timedelta(days=settings.booking_horizon_days)
-    if month_start.day != 1:
-        raise ValidationError({"month": "Month must start on its first day."})
-    month_end = _next_month(month_start)
-    search_start = max(horizon_start, month_start)
-    search_end = min(horizon_end, month_end)
-    if search_start >= search_end:
-        raise ValidationError({"month": "Month is outside the booking horizon."})
-
+    window = booking_month_window(partner=partner, month_start=month_start, now=current_time)
     dates_page = available_booking_dates(
         partner=partner,
         selected_service_ids=selected_service_ids,
-        start_date=search_start,
-        days=(search_end - search_start).days,
+        start_date=window.start_date,
+        days=window.days,
         page=page,
         now=current_time,
     )
@@ -419,7 +409,7 @@ def build_booking_month_dates_reply(
         partner=partner,
         key="booking.date_select",
         language=language,
-        context={"booking_horizon_days": str(settings.booking_horizon_days)},
+        context={"booking_horizon_days": str(booking_horizon(partner=partner).days)},
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
@@ -1199,12 +1189,6 @@ def _timestamp_token(value: datetime) -> int:
 
 def _month_token(value: date) -> str:
     return value.strftime("%Y%m")
-
-
-def _next_month(month_start: date) -> date:
-    if month_start.month == 12:
-        return date(month_start.year + 1, 1, 1)
-    return date(month_start.year, month_start.month + 1, 1)
 
 
 def validate_date_source_token(*, date_source: str, local_date: date) -> None:

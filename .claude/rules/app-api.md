@@ -20,4 +20,12 @@ paths:
   записывать в `MINI_APP_PLAN.md` > Error codes.
 - Новый эндпоинт: сервис или селектор уже есть (или сначала добавляется с тестом), тест на
   чужого партнёра и на чужую роль, колонка Mini App в Channel Parity.
-- Схема OpenAPI для генерации клиента: `python manage.py export_app_api_schema`.
+- Эндпоинт, который создаёт запись или предложение, идёт через `idempotency.run_idempotent`
+  (заголовок `Idempotency-Key`, ключи в Redis) и возвращает `Status(код, тело)`.
+- Окна поиска дат — только `booking_horizon`, `client_reschedule_horizon`,
+  `booking_month_window`; все даты и слоты сразу — `per_page=None` у селекторов `client_booking`.
+- Схема OpenAPI для генерации клиента: `python manage.py export_app_api_schema`; результат
+  лежит в `frontend/openapi.json`, типы — `frontend/src/api/schema.d.ts` (`npm run api:types`).
+- Фронтенд: с Telegram говорит только `frontend/src/platform/`; правила (что свободно, что можно
+  отменить или перенести) приходят из API, во фронтенде их не вычислять; тексты — во всех трёх
+  языках `frontend/src/i18n/`; время показывать в часовом поясе партнёра из `/me`.

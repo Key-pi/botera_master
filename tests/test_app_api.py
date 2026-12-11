@@ -232,9 +232,9 @@ def test_invalid_request_body_uses_the_common_error_shape(client, partner_a):
 
 
 def test_openapi_schema_lists_the_login_and_me_operations():
-    from apps.app_api.api import api
+    from apps.app_api.api import openapi_schema
 
-    schema = api.get_openapi_schema()
+    schema = openapi_schema()
 
     assert "/api/app/v1/auth/telegram" in schema["paths"]
     assert "/api/app/v1/me" in schema["paths"]

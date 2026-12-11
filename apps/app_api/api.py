@@ -12,8 +12,9 @@ from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404
 from ninja import NinjaAPI
-from ninja.errors import AuthenticationError
+from ninja.errors import AuthenticationError, Throttled
 from ninja.errors import ValidationError as RequestValidationError
+from ninja.throttling import AnonRateThrottle
 
 from apps.app_api.actors import ROLE_CLIENT, session_roles
 from apps.app_api.auth import AppSessionAuth, login_with_telegram_init_data
@@ -74,6 +75,15 @@ def _authentication_error(request, exc):
     )
 
 
+@api.exception_handler(Throttled)
+def _throttled(request, exc):
+    return api.create_response(
+        request,
+        error_body(code="too_many_requests", message="Too many attempts; try again later."),
+        status=429,
+    )
+
+
 @api.exception_handler(PermissionDenied)
 def _permission_denied(request, exc):
     return api.create_response(request, error_body(code="forbidden"), status=403)
@@ -85,11 +95,15 @@ def _not_found(request, exc):
     return api.create_response(request, error_body(code="not_found"), status=404)
 
 
+LOGIN_RATE = "30/min"
+
+
 @api.post(
     "/auth/telegram",
     auth=None,
-    response={200: TelegramLoginOut, **ERROR_RESPONSES},
-    summary="Start a session from Telegram Mini App initData",
+    throttle=[AnonRateThrottle(LOGIN_RATE)],
+    response={200: TelegramLoginOut, **ERROR_RESPONSES, 429: ErrorOut},
+    summary="Start a session from Telegram Mini App initData (30 per minute per IP)",
 )
 def telegram_login(request, payload: TelegramLoginIn):
     login = login_with_telegram_init_data(
@@ -97,7 +111,7 @@ def telegram_login(request, payload: TelegramLoginIn):
         init_data=payload.init_data,
     )
     return {
-        **_me(login.session, roles=login.roles),
+        **me_payload(login.session, roles=login.roles),
         "token": login.token,
         "expires_in": int(SESSION_TTL.total_seconds()),
     }
@@ -106,10 +120,11 @@ def telegram_login(request, payload: TelegramLoginIn):
 @api.get("/me", response={200: MeOut, **ERROR_RESPONSES}, summary="Who is signed in")
 def me(request):
     session: AppSession = request.auth
-    return _me(session, roles=session_roles(session))
+    return me_payload(session, roles=session_roles(session))
 
 
-def _me(session: AppSession, *, roles: list[str]) -> dict:
+def me_payload(session: AppSession, *, roles: list[str] | None = None) -> dict:
+    roles = session_roles(session) if roles is None else roles
     partner = session.partner
     profile = (
         client_profile_for_telegram_identity(
@@ -140,3 +155,38 @@ def _me(session: AppSession, *, roles: list[str]) -> dict:
         },
         "client": client,
     }
+
+
+# Python versions word some HTTP reasons differently (422 is "Unprocessable Entity" before
+# 3.13), so the exported schema uses fixed texts and does not depend on the interpreter.
+RESPONSE_DESCRIPTIONS = {
+    "200": "OK",
+    "201": "Created",
+    "400": "Bad Request",
+    "401": "Unauthorized",
+    "403": "Forbidden",
+    "404": "Not Found",
+    "409": "Conflict",
+    "422": "Unprocessable Content",
+    "429": "Too Many Requests",
+}
+
+
+def openapi_schema() -> dict:
+    """The OpenAPI schema as exported for the frontend client (stable across Pythons)."""
+
+    import json
+
+    schema = json.loads(json.dumps(api.get_openapi_schema()))
+    for path in schema.get("paths", {}).values():
+        for operation in path.values():
+            for code, response in operation.get("responses", {}).items():
+                if code in RESPONSE_DESCRIPTIONS:
+                    response["description"] = RESPONSE_DESCRIPTIONS[code]
+    return schema
+
+
+# Routers are added after the handlers above so their modules can import this one.
+from apps.app_api.client import router as client_router  # noqa: E402
+
+api.add_router("/client", client_router)
