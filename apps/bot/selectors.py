@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from urllib.parse import urlencode
 
 from django.conf import settings as django_settings
@@ -93,6 +94,33 @@ def master_telegram_contact_for_user(
         )
         .first()
     )
+
+
+@dataclass(frozen=True, slots=True)
+class StaffContact:
+    """A team member acting in the bot; shaped like a master contact (``.user``)."""
+
+    user: object
+    member: object
+
+
+def staff_contact_for_user(*, partner: Partner, telegram_user_id: int):
+    """The owner's master contact, else an active team member, else ``None``.
+
+    Staff screens and actions then check the user's rights (``team.access``).
+    """
+
+    contact = master_telegram_contact_for_user(
+        partner=partner, telegram_user_id=telegram_user_id
+    )
+    if contact is not None:
+        return contact
+    from apps.team.selectors import team_member_for_telegram
+
+    member = team_member_for_telegram(partner=partner, telegram_user_id=telegram_user_id)
+    if member is None:
+        return None
+    return StaffContact(user=member.user, member=member)
 
 
 def template_overrides_for_partner(partner: Partner) -> QuerySet[PartnerTemplateOverride]:

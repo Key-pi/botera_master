@@ -6,11 +6,10 @@ from math import ceil
 from uuid import UUID
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.accounts.services import ensure_partner_access
 from apps.appointments.actions import appointment_actions
 from apps.appointments.direct_changes import client_is_unreachable_by_bot
 from apps.appointments.models import Appointment
@@ -56,9 +55,12 @@ from apps.finance.services import (
     settle_active_penalty_applications_for_appointment,
 )
 from apps.messaging.services import create_master_reply_to_client
+from apps.notifications.selectors import failed_notifications_visible_to_partner
 from apps.partners.models import SUPPORTED_PARTNER_LANGUAGES, Partner
 from apps.partners.selectors import partner_dashboard_snapshot
 from apps.partners.services import update_partner_settings
+from apps.schedule.selectors import upcoming_schedule_conflicts_for_partner
+from apps.team.access import TeamAccess, ensure_team_permission
 from core.money import Money
 from core.timezones import to_partner_time
 
@@ -142,8 +144,8 @@ def build_master_workspace_reply(
 ) -> BotMasterWorkspaceReply:
     """Render the operational landing screen for a verified master contact."""
 
-    ensure_partner_access(actor, partner)
-    snapshot = partner_dashboard_snapshot(partner=partner, now=now)
+    access = _staff_access(actor, partner)
+    counts = _workspace_counts(partner=partner, access=access, now=now)
     language = partner.default_language
     text = _render(
         partner=partner,
@@ -151,43 +153,49 @@ def build_master_workspace_reply(
         language=language,
         context={
             "partner_name": partner.name,
-            "requested_count": str(snapshot.pending_request_count),
-            "today_count": str(snapshot.today_appointment_count),
-            "tomorrow_count": str(snapshot.tomorrow_appointment_count),
-            "failed_count": str(snapshot.failed_notification_count),
-            "conflict_count": str(snapshot.schedule_conflict_count),
+            "requested_count": str(counts.requests),
+            "today_count": str(counts.today),
+            "tomorrow_count": str(counts.tomorrow),
+            "failed_count": str(counts.failed),
+            "conflict_count": str(counts.conflicts),
         },
     )
     def label(item: str) -> str:
         return menu_label(partner=partner, menu=MASTER_MENU, item=item, language=language)
 
     buttons = {
+        # The master Mini App is the owner's until the team's Mini App lands (salons phase 3).
         "open_app": mini_app_button(
             partner=partner,
             audience=MINI_APP_AUDIENCE_MASTER,
             language=language,
             route="cal",
-        ),
+        )
+        if access.is_owner
+        else None,
         "requests": InlineKeyboardButton(
-            text=f"{label('requests')} ({snapshot.pending_request_count})",
+            text=f"{label('requests')} ({counts.requests})",
             callback_data=_list_callback(PERIOD_REQUESTS, 1),
         ),
         "today": InlineKeyboardButton(
-            text=f"{label('today')} ({snapshot.today_appointment_count})",
+            text=f"{label('today')} ({counts.today})",
             callback_data=_list_callback(PERIOD_TODAY, 1),
         ),
         "tomorrow": InlineKeyboardButton(
-            text=f"{label('tomorrow')} ({snapshot.tomorrow_appointment_count})",
+            text=f"{label('tomorrow')} ({counts.tomorrow})",
             callback_data=_list_callback(PERIOD_TOMORROW, 1),
         ),
         "upcoming": InlineKeyboardButton(
             text=label("upcoming"),
             callback_data=_list_callback(PERIOD_UPCOMING, 1),
         ),
+        # The bot's language is the salon's: only for those who may change salon settings.
         "language": InlineKeyboardButton(
             text=label("language"),
             callback_data=_callback("lang"),
-        ),
+        )
+        if access.can_all("salon.settings")
+        else None,
     }
     # The menu in the order and rows the partner chose (``apps.bot.menus``).
     rows = []
@@ -211,7 +219,7 @@ def build_master_appointment_list_reply(
 ) -> BotMasterWorkspaceReply:
     """Render one paginated operational appointment list."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(period)
     current_time = now or timezone.now()
     appointments_page = _appointment_page(
@@ -219,6 +227,7 @@ def build_master_appointment_list_reply(
         period=period,
         page=page,
         now=current_time,
+        booking_resource_ids=access.resource_ids("bookings.view"),
     )
     language = partner.default_language
     period_label = _period_label(period, language)
@@ -264,12 +273,21 @@ def build_master_appointment_detail_reply(
 ) -> BotMasterWorkspaceReply:
     """Render a tenant-scoped appointment and its currently safe actions."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
     appointment = _workspace_appointment(
         partner=partner,
         appointment_id=appointment_id,
+        access=access,
     )
+    resource_id = appointment.booking_resource_id
+
+    def allowed(code: str) -> bool:
+        return access.can(code, booking_resource_id=resource_id)
+
+    can_decide = allowed("bookings.requests")
+    can_manage = allowed("bookings.manage")
+    can_penalize = allowed("finance.penalties")
 
     language = partner.default_language
     current_time = now or timezone.now()
@@ -336,14 +354,15 @@ def build_master_appointment_detail_reply(
     text = telegram_safe_appointment_text(text)
     rows: list[list[InlineKeyboardButton]] = []
     if appointment.status == Appointment.Status.REQUESTED:
-        rows.extend(
-            master_booking_request_markup(
-                appointment_id=appointment.id,
-                language=language,
-                can_propose_time=actions.can_propose_time,
-            ).inline_keyboard
-        )
-    else:
+        if can_decide:
+            rows.extend(
+                master_booking_request_markup(
+                    appointment_id=appointment.id,
+                    language=language,
+                    can_propose_time=actions.can_propose_time,
+                ).inline_keyboard
+            )
+    elif can_manage:
         rows.extend(
             _status_action_rows(
                 appointment=appointment,
@@ -371,7 +390,7 @@ def build_master_appointment_detail_reply(
                     )
                 ]
             )
-    penalty_settings = actions.no_show_penalty
+    penalty_settings = actions.no_show_penalty if can_penalize else None
     if penalty_settings is not None:
         amount = Money(
             amount=penalty_settings.no_show_penalty_amount,
@@ -393,7 +412,7 @@ def build_master_appointment_detail_reply(
                 )
             ]
         )
-    late_cancel_settings = actions.late_cancel_penalty
+    late_cancel_settings = actions.late_cancel_penalty if can_penalize else None
     if late_cancel_settings is not None:
         amount = Money(
             amount=late_cancel_settings.late_cancel_penalty_amount,
@@ -415,7 +434,7 @@ def build_master_appointment_detail_reply(
                 )
             ]
         )
-    late_arrival_settings = actions.late_arrival_penalty
+    late_arrival_settings = actions.late_arrival_penalty if can_penalize else None
     if late_arrival_settings is not None:
         amount = Money(
             amount=late_arrival_settings.late_arrival_penalty_amount,
@@ -437,7 +456,7 @@ def build_master_appointment_detail_reply(
                 )
             ]
         )
-    active_penalties = _active_applied_penalty_summary(appointment)
+    active_penalties = _active_applied_penalty_summary(appointment) if can_penalize else None
     if active_penalties is not None:
         amount = Money(
             amount=active_penalties.amount,
@@ -459,29 +478,30 @@ def build_master_appointment_detail_reply(
                 )
             ]
         )
-    rows.extend(
-        detail_parity_rows(
-            appointment=appointment,
-            actions=actions,
-            language=language,
-            return_period=return_period,
-            return_page=return_page,
-        )
-    )
-    rows.append(
-        [
-            InlineKeyboardButton(
-                text=_label("edit_private_note", language),
-                callback_data=_appointment_callback(
-                    "note",
-                    appointment=appointment,
-                    period=return_period,
-                    page=return_page,
-                ),
+    if can_manage:
+        rows.extend(
+            detail_parity_rows(
+                appointment=appointment,
+                actions=actions,
+                language=language,
+                return_period=return_period,
+                return_page=return_page,
             )
-        ]
-    )
-    if actions.can_message_client:
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=_label("edit_private_note", language),
+                    callback_data=_appointment_callback(
+                        "note",
+                        appointment=appointment,
+                        period=return_period,
+                        page=return_page,
+                    ),
+                )
+            ]
+        )
+    if actions.can_message_client and allowed("bookings.message"):
         rows.append(
             [
                 InlineKeyboardButton(
@@ -522,10 +542,12 @@ def build_master_status_confirmation_reply(
 ) -> BotMasterWorkspaceReply:
     """Require a second click before a master changes appointment status."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
     appointment = _workspace_appointment(
         partner=partner,
+        access=access,
+        code="status",
         appointment_id=appointment_id,
     )
     if target_status not in available_appointment_status_targets(
@@ -586,10 +608,12 @@ def transition_master_appointment_status_reply(
 ) -> BotMasterWorkspaceReply:
     """Run a status transition through the appointment owner service."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
     appointment = _workspace_appointment(
         partner=partner,
+        access=access,
+        code="status",
         appointment_id=appointment_id,
     )
     stored = transition_appointment_status(
@@ -626,10 +650,12 @@ def build_master_penalty_payment_confirmation_reply(
 ) -> BotMasterWorkspaceReply:
     """Require confirmation before settling applied penalties from Telegram."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
     appointment = _workspace_appointment(
         partner=partner,
+        access=access,
+        code="finance.penalties",
         appointment_id=appointment_id,
     )
     summary = _active_applied_penalty_summary(appointment)
@@ -692,10 +718,12 @@ def settle_master_appointment_penalties_reply(
 ) -> BotMasterWorkspaceReply:
     """Settle all active applications through the finance owner service."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
     appointment = _workspace_appointment(
         partner=partner,
+        access=access,
+        code="finance.penalties",
         appointment_id=appointment_id,
     )
     settled = settle_active_penalty_applications_for_appointment(
@@ -747,10 +775,12 @@ def build_master_no_show_penalty_confirmation_reply(
 ) -> BotMasterWorkspaceReply:
     """Confirm the optional configured no-show penalty before creating it."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
     appointment = _workspace_appointment(
         partner=partner,
+        access=access,
+        code="finance.penalties",
         appointment_id=appointment_id,
     )
     settings = penalty_offer_for_appointment(
@@ -814,10 +844,12 @@ def create_master_no_show_penalty_reply(
 ) -> BotMasterWorkspaceReply:
     """Create the configured no-show penalty through the finance owner service."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
     appointment = _workspace_appointment(
         partner=partner,
+        access=access,
+        code="finance.penalties",
         appointment_id=appointment_id,
     )
     penalty = create_no_show_penalty_for_appointment(
@@ -857,9 +889,11 @@ def build_master_late_cancel_penalty_confirmation_reply(
 ) -> BotMasterWorkspaceReply:
     """Confirm the optional late-cancellation penalty after a late cancellation."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
-    appointment = _workspace_appointment(partner=partner, appointment_id=appointment_id)
+    appointment = _workspace_appointment(
+        partner=partner, appointment_id=appointment_id, access=access, code="finance.penalties"
+    )
     settings = penalty_offer_for_appointment(
         appointment=appointment,
         reason=Penalty.Reason.LATE_CANCEL,
@@ -921,9 +955,11 @@ def create_master_late_cancel_penalty_reply(
 ) -> BotMasterWorkspaceReply:
     """Create the late-cancellation penalty through the finance owner service."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
-    appointment = _workspace_appointment(partner=partner, appointment_id=appointment_id)
+    appointment = _workspace_appointment(
+        partner=partner, appointment_id=appointment_id, access=access, code="finance.penalties"
+    )
     penalty = create_late_cancel_penalty_for_appointment(actor=actor, appointment=appointment)
     details = build_master_appointment_detail_reply(
         partner=partner,
@@ -956,10 +992,12 @@ def build_master_private_note_prompt_reply(
 ) -> BotMasterWorkspaceReply:
     """Prompt a verified master for one appointment-only private note."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
     appointment = _workspace_appointment(
         partner=partner,
+        access=access,
+        code="bookings.manage",
         appointment_id=appointment_id,
     )
     language = partner.default_language
@@ -1033,10 +1071,12 @@ def update_master_private_note_reply(
 ) -> BotMasterWorkspaceReply:
     """Persist a private note through the appointment owner service."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
     appointment = _workspace_appointment(
         partner=partner,
+        access=access,
+        code="bookings.manage",
         appointment_id=appointment_id,
     )
     stored = update_appointment_private_master_note(
@@ -1073,10 +1113,12 @@ def build_master_appointment_message_prompt_reply(
 ) -> BotMasterWorkspaceReply:
     """Prompt for one direct message to the appointment's tenant-owned client."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
     appointment = _workspace_appointment(
         partner=partner,
+        access=access,
+        code="bookings.message",
         appointment_id=appointment_id,
     )
     if not _client_messaging_available(appointment):
@@ -1130,10 +1172,12 @@ def queue_master_appointment_message_reply(
 ) -> BotMasterWorkspaceReply:
     """Queue a direct message and return to the same appointment context."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
     appointment = _workspace_appointment(
         partner=partner,
+        access=access,
+        code="bookings.message",
         appointment_id=appointment_id,
     )
     if not _client_messaging_available(appointment):
@@ -1174,10 +1218,12 @@ def build_master_late_arrival_prompt_reply(
 ) -> BotMasterWorkspaceReply:
     """Prompt for lateness minutes and an optional business note."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
     appointment = _workspace_appointment(
         partner=partner,
+        access=access,
+        code="finance.penalties",
         appointment_id=appointment_id,
     )
     settings = penalty_offer_for_appointment(
@@ -1248,10 +1294,12 @@ def create_master_late_arrival_penalty_reply(
 ) -> BotMasterWorkspaceReply:
     """Parse master input and create one late-arrival penalty via finance."""
 
-    ensure_partner_access(actor, partner)
+    access = _staff_access(actor, partner)
     _validate_period(return_period)
     appointment = _workspace_appointment(
         partner=partner,
+        access=access,
+        code="finance.penalties",
         appointment_id=appointment_id,
     )
     late_by_minutes, note = _parse_late_arrival_input(text)
@@ -1292,7 +1340,7 @@ def build_master_language_reply(
 ) -> BotMasterWorkspaceReply:
     """Render the language picker for a verified partner owner."""
 
-    ensure_partner_access(actor, partner)
+    _staff_access(actor, partner, "salon.settings", require_all=True)
     language = partner.default_language
     rows = [
         [
@@ -1530,11 +1578,13 @@ def _appointment_page(
     period: str,
     page: int,
     now: datetime,
+    booking_resource_ids=None,
 ) -> MasterAppointmentPage:
     queryset = _appointments_for_period(
         partner=partner,
         period=period,
         now=now,
+        booking_resource_ids=booking_resource_ids,
     )
     total_items = queryset.count()
     total_pages = max(1, ceil(total_items / MASTER_WORKSPACE_PAGE_SIZE))
@@ -1549,11 +1599,60 @@ def _appointment_page(
     )
 
 
-def _appointments_for_period(*, partner: Partner, period: str, now: datetime):
+def _appointments_for_period(
+    *, partner: Partner, period: str, now: datetime, booking_resource_ids=None
+):
     return partner_appointment_list(
         partner=partner,
         period=_PERIOD_TO_PARTNER_LIST[period],
         now=now,
+        booking_resource_ids=booking_resource_ids,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _WorkspaceCounts:
+    requests: int
+    today: int
+    tomorrow: int
+    failed: int
+    conflicts: int
+
+
+def _workspace_counts(*, partner: Partner, access: TeamAccess, now) -> _WorkspaceCounts:
+    """The landing screen's numbers, over the calendars the actor may see."""
+
+    current_time = now or timezone.now()
+    ids = access.resource_ids("bookings.view")
+    if ids is None:
+        snapshot = partner_dashboard_snapshot(partner=partner, now=current_time)
+        return _WorkspaceCounts(
+            requests=snapshot.pending_request_count,
+            today=snapshot.today_appointment_count,
+            tomorrow=snapshot.tomorrow_appointment_count,
+            failed=snapshot.failed_notification_count,
+            conflicts=snapshot.schedule_conflict_count,
+        )
+
+    def count(period: str) -> int:
+        return _appointments_for_period(
+            partner=partner, period=period, now=current_time, booking_resource_ids=ids
+        ).count()
+
+    return _WorkspaceCounts(
+        requests=count(PERIOD_REQUESTS),
+        today=count(PERIOD_TODAY),
+        tomorrow=count(PERIOD_TOMORROW),
+        failed=failed_notifications_visible_to_partner(partner)
+        .filter(appointment__booking_resource_id__in=ids)
+        .count(),
+        conflicts=sum(
+            1
+            for conflict in upcoming_schedule_conflicts_for_partner(
+                partner=partner, now=current_time
+            )
+            if conflict.appointment.booking_resource_id in ids
+        ),
     )
 
 
@@ -1601,14 +1700,50 @@ def _appointment_button_label(appointment: Appointment, *, language: str) -> str
     return f"{marker} {local_start:%d.%m %H:%M} · {client_name}"
 
 
-def _workspace_appointment(*, partner: Partner, appointment_id: UUID) -> Appointment:
+def _workspace_appointment(
+    *,
+    partner: Partner,
+    appointment_id: UUID,
+    access: TeamAccess | None = None,
+    code: str = "bookings.view",
+) -> Appointment:
+    """A booking the actor may see, and (with ``code``) act on; else "not found".
+
+    ``code="status"`` is a request decision for a request and booking management otherwise.
+    """
+
     appointment = appointment_for_partner_by_id(
         partner=partner,
         appointment_id=appointment_id,
     )
     if appointment is None:
         raise ValidationError({"appointment": "Appointment was not found."})
+    if access is not None:
+        resource_id = appointment.booking_resource_id
+        if not access.can("bookings.view", booking_resource_id=resource_id):
+            raise ValidationError({"appointment": "Appointment was not found."})
+        if code == "status":
+            code = (
+                "bookings.requests"
+                if appointment.status == Appointment.Status.REQUESTED
+                else "bookings.manage"
+            )
+        if not access.can(code, booking_resource_id=resource_id):
+            raise ValidationError({"permission": "This role does not allow that."})
     return appointment
+
+
+def _staff_access(
+    actor: User, partner: Partner, code: str = "bookings.view", *, require_all: bool = False
+) -> TeamAccess:
+    """The owner or a team member allowed ``code``; refusals read as an invalid action."""
+
+    try:
+        return ensure_team_permission(
+            actor, partner, code, require_all=require_all, change=False
+        )
+    except PermissionDenied as exc:
+        raise ValidationError({"permission": "This role does not allow that."}) from exc
 
 
 def _status_action_rows(

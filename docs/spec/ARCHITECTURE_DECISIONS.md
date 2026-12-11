@@ -409,10 +409,14 @@ channel is a thin adapter over the same owner services and selectors.
 Rules for every channel, the Mini App included:
 - Resolve the tenant before any data access. The bot and the Mini App take the partner from
   the partner bot they run in, never from request data. A client is the partner-scoped
-  `ClientProfile` from `resolve_client_profile_for_telegram_identity`. A master is a
-  `PartnerTelegramContact` found with `apps.bot.selectors.master_telegram_contact_for_user`,
-  and `contact.user` is the actor passed to services, which re-check tenant access with
-  `ensure_partner_access`.
+  `ClientProfile` from `resolve_client_profile_for_telegram_identity`. Staff in the bot are
+  found with `apps.bot.selectors.staff_contact_for_user`: the owner's `PartnerTelegramContact`
+  or an active salon team member (`team.TeamMember`, since 2026-12-11); its `.user` is the
+  actor passed to services. Services that staff reach check the actor's rights with
+  `team.access` (`ensure_team_permission`, `ensure_appointment_permission`,
+  `ensure_client_permission`): the owner passes every check as with `ensure_partner_access`,
+  a member only within their role (own calendar or every master). Owner-only operations (web
+  admin settings, catalog, team) keep `ensure_partner_access`.
 - Change data only through owner services. An adapter never calls `save()`,
   `objects.create()`, `update()`, or `delete()` on business models.
 - Ask the shared rules what may be offered; never re-implement them. For an appointment,

@@ -516,7 +516,7 @@ def test_non_master_is_refused_on_master_callbacks_and_text_steps(monkeypatch):
     from apps.bot.routers import build_partner_router
 
     called = []
-    monkeypatch.setattr("apps.bot.routers.master_telegram_contact_for_user", lambda **_kw: None)
+    monkeypatch.setattr("apps.bot.routers.staff_contact_for_user", lambda **_kw: None)
     monkeypatch.setattr(
         "apps.bot.routers.master_workspace_reply_from_callback_data",
         lambda **_kw: called.append("mw"),
@@ -646,7 +646,7 @@ def test_old_change_draft_button_keeps_the_current_draft(ctx, monkeypatch):
         partner=ctx["partner"], actor=ctx["owner"], data=f"ac:s:{second.id.hex}", draft=None
     ).draft
     monkeypatch.setattr(
-        "apps.bot.routers.master_telegram_contact_for_user",
+        "apps.bot.routers.staff_contact_for_user",
         lambda **_kw: SimpleNamespace(user=ctx["owner"]),
     )
     handler = next(

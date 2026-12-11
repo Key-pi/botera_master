@@ -9,7 +9,6 @@ from django.core.exceptions import ValidationError
 from django.db import connection, transaction
 from django.utils import timezone
 
-from apps.accounts.services import ensure_partner_access
 from apps.appointments.integration_events import (
     record_appointment_created,
     record_appointment_status_changed,
@@ -23,6 +22,7 @@ from apps.appointments.selectors import confirmed_appointments_overlapping
 from apps.audit.services import record_audit_event
 from apps.catalog.models import DEFAULT_CURRENCY, MAX_SERVICE_DURATION_MINUTES, Service
 from apps.schedule.models import BookingResource, PartnerScheduleSettings
+from apps.team.access import ensure_appointment_permission, ensure_team_permission
 from core.database.locks import (
     BOOKING_RESOURCE_ADVISORY_LOCK_NAMESPACE,
     acquire_postgres_advisory_xact_lock,
@@ -155,7 +155,9 @@ def create_requested_appointment(
 ) -> Appointment:
     """Create a requested appointment without blocking the public slot."""
 
-    _ensure_actor_or_runtime_access(actor=actor, partner=partner)
+    _ensure_actor_or_runtime_access(
+        actor=actor, partner=partner, booking_resource=booking_resource
+    )
     appointment_data = _prepare_appointment_data(
         partner=partner,
         booking_resource=booking_resource,
@@ -198,7 +200,7 @@ def update_appointment_private_master_note(
 ) -> Appointment:
     """Update one appointment-only private note without client-visible side effects."""
 
-    ensure_partner_access(actor, appointment.partner)
+    ensure_appointment_permission(actor, appointment, "bookings.manage")
     cleaned_note = (private_master_note or "").strip()
     if len(cleaned_note) > MAX_APPOINTMENT_PRIVATE_NOTE_LENGTH:
         raise ValidationError(
@@ -251,7 +253,9 @@ def create_confirmed_appointment(
 ) -> Appointment:
     """Create a confirmed appointment with resource-scoped overlap protection."""
 
-    _ensure_actor_or_runtime_access(actor=actor, partner=partner)
+    _ensure_actor_or_runtime_access(
+        actor=actor, partner=partner, booking_resource=booking_resource
+    )
     appointment_data = _prepare_appointment_data(
         partner=partner,
         booking_resource=booking_resource,
@@ -346,7 +350,9 @@ def create_manual_appointment_with_client(
     when the confirmed-overlap check rejects the appointment.
     """
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(
+        actor, partner, "bookings.manage", booking_resource=booking_resource
+    )
     cleaned_name = new_client_name.strip()
     cleaned_phone = new_client_phone.strip()
     has_new_client_data = bool(cleaned_name or cleaned_phone)
@@ -385,7 +391,7 @@ def create_manual_appointment_with_client(
 def confirm_requested_appointment(*, actor: User, appointment: Appointment) -> Appointment:
     """Confirm a requested appointment after a fresh overlap check."""
 
-    ensure_partner_access(actor, appointment.partner)
+    ensure_appointment_permission(actor, appointment, "bookings.requests")
     now = timezone.now()
     with transaction.atomic():
         appointment = Appointment.objects.select_for_update().get(id=appointment.id)
@@ -427,7 +433,14 @@ def transition_appointment_status(
 ) -> Appointment:
     """Move an appointment through approved MVP status transitions."""
 
-    ensure_partner_access(actor, appointment.partner)
+    # Confirming or declining a request decides the request; other moves manage the booking.
+    ensure_appointment_permission(
+        actor,
+        appointment,
+        "bookings.requests"
+        if appointment.status == Appointment.Status.REQUESTED
+        else "bookings.manage",
+    )
     if new_status == Appointment.Status.CONFIRMED:
         return confirm_requested_appointment(actor=actor, appointment=appointment)
 
@@ -627,7 +640,7 @@ def correct_final_appointment_status(
     message the client sees with the correction notice.
     """
 
-    ensure_partner_access(actor, appointment.partner)
+    ensure_appointment_permission(actor, appointment, "bookings.manage")
     cleaned_reason = reason.strip()
     if not cleaned_reason:
         raise ValidationError({"reason": "Correction reason is required."})
@@ -1309,9 +1322,13 @@ def _confirmation_mode_snapshot(partner: Partner) -> str:
     return ""
 
 
-def _ensure_actor_or_runtime_access(*, actor: User | None, partner: Partner) -> None:
+def _ensure_actor_or_runtime_access(
+    *, actor: User | None, partner: Partner, booking_resource=None
+) -> None:
     if actor is not None:
-        ensure_partner_access(actor, partner)
+        ensure_team_permission(
+            actor, partner, "bookings.manage", booking_resource=booking_resource
+        )
 
 
 def _validate_partner_scope(

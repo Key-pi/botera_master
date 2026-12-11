@@ -43,6 +43,7 @@ from apps.schedule.selectors import (
     blocked_times_starting_in_period,
     schedule_conflicts_for_partner_period,
 )
+from apps.team.access import ensure_team_permission
 
 MAX_SCHEDULE_CONFLICT_BULK_SIZE = 100
 MAX_MASTER_SORT_ORDER = 9999
@@ -457,7 +458,7 @@ def create_availability_window(
 ) -> AvailabilityWindow:
     """Create a concrete bookable interval in trusted partner scope."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "schedule.hours", booking_resource=booking_resource)
     validate_availability_window_input(
         partner=partner,
         booking_resource=booking_resource,
@@ -488,7 +489,9 @@ def update_availability_window(
     schedule-conflict list. Windows that already started are read-only.
     """
 
-    ensure_partner_access(actor, window.partner)
+    ensure_team_permission(
+        actor, window.partner, "schedule.hours", booking_resource=window.booking_resource
+    )
     with transaction.atomic():
         locked = AvailabilityWindow.objects.select_for_update().get(id=window.id)
         _validate_window_is_editable(locked)
@@ -520,7 +523,9 @@ def update_availability_window(
 def delete_availability_window(*, actor: User, window: AvailabilityWindow) -> None:
     """Delete a future window; affected appointments stay and show as conflicts."""
 
-    ensure_partner_access(actor, window.partner)
+    ensure_team_permission(
+        actor, window.partner, "schedule.hours", booking_resource=window.booking_resource
+    )
     with transaction.atomic():
         locked = AvailabilityWindow.objects.select_for_update().get(id=window.id)
         _validate_window_is_editable(locked)
@@ -577,7 +582,7 @@ def create_blocked_time(
 ) -> BlockedTime:
     """Create an unavailable interval that removes generated slots."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "schedule.hours", booking_resource=booking_resource)
     validate_blocked_time_input(
         partner=partner,
         booking_resource=booking_resource,
@@ -605,7 +610,11 @@ def update_blocked_time(
 ) -> BlockedTime:
     """Update one blocked interval without bypassing partner/range checks."""
 
-    ensure_partner_access(actor, blocked_time.partner)
+    # Moving blocked time to another master needs the right on both calendars.
+    for calendar in (blocked_time.booking_resource, booking_resource):
+        ensure_team_permission(
+            actor, blocked_time.partner, "schedule.hours", booking_resource=calendar
+        )
     validate_blocked_time_input(
         partner=blocked_time.partner,
         booking_resource=booking_resource,
@@ -631,7 +640,12 @@ def update_blocked_time(
 def delete_blocked_time(*, actor: User, blocked_time: BlockedTime) -> None:
     """Delete one partner-owned blocked interval."""
 
-    ensure_partner_access(actor, blocked_time.partner)
+    ensure_team_permission(
+        actor,
+        blocked_time.partner,
+        "schedule.hours",
+        booking_resource=blocked_time.booking_resource,
+    )
     blocked_time.delete()
 
 
@@ -644,8 +658,8 @@ def acknowledge_schedule_conflicts(
 ) -> tuple[ScheduleConflictAcknowledgement, ...]:
     """Keep selected active conflicts as-is for their current schedule facts."""
 
-    ensure_partner_access(actor, partner)
     normalized_ids = _normalize_conflict_appointment_ids(appointment_ids)
+    _ensure_conflict_scope(actor=actor, partner=partner, appointment_ids=normalized_ids)
     current_time = now or timezone.now()
     with transaction.atomic():
         appointments = tuple(
@@ -714,8 +728,8 @@ def reopen_schedule_conflicts(
 ) -> int:
     """Remove current keep-as-is decisions so conflicts return to active review."""
 
-    ensure_partner_access(actor, partner)
     normalized_ids = _normalize_conflict_appointment_ids(appointment_ids)
+    _ensure_conflict_scope(actor=actor, partner=partner, appointment_ids=normalized_ids)
     with transaction.atomic():
         acknowledgements = tuple(
             ScheduleConflictAcknowledgement.objects.select_for_update()
@@ -755,8 +769,8 @@ def request_schedule_conflict_reschedules(
 ) -> ScheduleConflictRescheduleRequestResult:
     """Queue idempotent client reschedule requests for selected active conflicts."""
 
-    ensure_partner_access(actor, partner)
     normalized_ids = _normalize_conflict_appointment_ids(appointment_ids)
+    _ensure_conflict_scope(actor=actor, partner=partner, appointment_ids=normalized_ids)
     current_time = now or timezone.now()
     with transaction.atomic():
         appointments = tuple(
@@ -951,7 +965,7 @@ def _copy_schedule_period(
 ) -> ScheduleCopyResult:
     """Copy schedule facts starting in a bounded local period, never appointments."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "schedule.hours", booking_resource=booking_resource)
     _validate_booking_resource_partner(partner=partner, booking_resource=booking_resource)
     if day_count not in (1, 7):
         raise ValidationError("Schedule copy supports only one day or one week.")
@@ -1111,7 +1125,7 @@ def create_availability_template(
 ) -> AvailabilityTemplate:
     """Create a reusable weekly availability template."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "schedule.hours", require_all=True)
     cleaned_name = validate_availability_template_input(name=name, sort_order=sort_order)
     return AvailabilityTemplate.objects.create(
         partner=partner,
@@ -1131,7 +1145,7 @@ def update_availability_template(
 ) -> AvailabilityTemplate:
     """Update reusable template metadata without changing generated windows."""
 
-    ensure_partner_access(actor, template.partner)
+    ensure_team_permission(actor, template.partner, "schedule.hours", require_all=True)
     template.name = validate_availability_template_input(name=name, sort_order=sort_order)
     template.is_active = is_active
     template.sort_order = sort_order
@@ -1142,7 +1156,7 @@ def update_availability_template(
 def delete_availability_template(*, actor: User, template: AvailabilityTemplate) -> None:
     """Delete a template while preserving concrete windows through SET_NULL."""
 
-    ensure_partner_access(actor, template.partner)
+    ensure_team_permission(actor, template.partner, "schedule.hours", require_all=True)
     template.delete()
 
 
@@ -1167,7 +1181,7 @@ def create_availability_template_window(
 ) -> AvailabilityTemplateWindow:
     """Create one weekly local-time window inside a template."""
 
-    ensure_partner_access(actor, template.partner)
+    ensure_team_permission(actor, template.partner, "schedule.hours", require_all=True)
     validate_availability_template_window_input(
         weekday=weekday,
         start_time=start_time,
@@ -1198,8 +1212,10 @@ def update_availability_template_window(
             .select_related("template__partner")
             .get(id=template_window.id)
         )
-        ensure_partner_access(actor, stored_window.template.partner)
-        ensure_partner_access(actor, template.partner)
+        ensure_team_permission(
+        actor, stored_window.template.partner, "schedule.hours", require_all=True
+    )
+        ensure_team_permission(actor, template.partner, "schedule.hours", require_all=True)
         if template.partner_id != stored_window.template.partner_id:
             raise ValidationError({"template": "Template must belong to the same partner."})
         validate_availability_template_window_input(
@@ -1222,7 +1238,9 @@ def delete_availability_template_window(
 ) -> None:
     """Delete one partner-owned weekly template rule."""
 
-    ensure_partner_access(actor, template_window.template.partner)
+    ensure_team_permission(
+        actor, template_window.template.partner, "schedule.hours", require_all=True
+    )
     template_window.delete()
 
 
@@ -1251,7 +1269,7 @@ def apply_availability_template(
 ) -> tuple[AvailabilityWindow, ...]:
     """Apply weekly template rules into concrete UTC availability windows."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "schedule.hours", booking_resource=booking_resource)
     created: list[AvailabilityWindow] = []
     with transaction.atomic():
         template = AvailabilityTemplate.objects.select_for_update().get(id=template.id)
@@ -1539,3 +1557,18 @@ def _overlaps_any(
     intervals: Sequence[TimeInterval],
 ) -> bool:
     return any(start_at < interval.end_at and end_at > interval.start_at for interval in intervals)
+
+
+def _ensure_conflict_scope(*, actor: User, partner: Partner, appointment_ids) -> None:
+    """Conflict decisions manage bookings: an ``own`` grant covers the member's bookings only."""
+
+    access = ensure_team_permission(actor, partner, "bookings.manage")
+    if access.can_all("bookings.manage"):
+        return
+    resource_ids = set(
+        Appointment.objects.filter(partner=partner, id__in=appointment_ids).values_list(
+            "booking_resource_id", flat=True
+        )
+    )
+    for resource_id in resource_ids:
+        access.ensure("bookings.manage", booking_resource_id=resource_id)

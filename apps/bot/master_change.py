@@ -18,7 +18,6 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 
 from apps.accounts.models import User
-from apps.accounts.services import ensure_partner_access
 from apps.appointments.direct_changes import (
     appointment_allows_direct_change,
     change_appointment_directly,
@@ -32,6 +31,7 @@ from apps.appointments.selectors import appointment_for_partner_by_id
 from apps.appointments.services import MAX_APPOINTMENT_AMOUNT, AppointmentServiceItemInput
 from apps.catalog.models import MAX_SERVICE_DURATION_MINUTES, Service
 from apps.partners.models import Partner
+from apps.team.access import staff_can
 from core.money import Money
 
 from .content import common_label, system_text
@@ -701,9 +701,10 @@ def build_master_change_action_failed_reply(*, partner: Partner) -> BotMasterCha
 
 
 def _changeable_appointment(*, partner: Partner, actor: User, appointment_id: UUID) -> Appointment:
-    ensure_partner_access(actor, partner)
     appointment = appointment_for_partner_by_id(partner=partner, appointment_id=appointment_id)
-    if appointment is None or not (
+    if appointment is None or not staff_can(actor, appointment, "bookings.manage"):
+        raise ValidationError({"appointment": "This appointment cannot be changed here."})
+    if not (
         appointment_allows_change_proposal(appointment)
         or appointment_allows_direct_change(appointment)
     ):

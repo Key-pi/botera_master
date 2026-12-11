@@ -66,6 +66,11 @@ class TeamAccess:
             return frozenset({self.own_resource_id})
         return frozenset()
 
+    def can_all(self, code: str) -> bool:
+        """Granted for every master (partner-wide objects such as shared templates)."""
+
+        return self.scope(code) == SCOPE_ALL
+
     def ensure(self, code: str, *, booking_resource=None, booking_resource_id=None) -> None:
         if not self.can(
             code, booking_resource=booking_resource, booking_resource_id=booking_resource_id
@@ -112,14 +117,75 @@ def active_member_for_user(*, user, partner: Partner):
 
 
 def ensure_team_permission(
-    user, partner: Partner, code: str, *, booking_resource=None, change: bool = True
+    user,
+    partner: Partner,
+    code: str,
+    *,
+    booking_resource=None,
+    require_all: bool = False,
+    change: bool = True,
 ) -> TeamAccess:
-    """Raise unless ``user`` may do ``code`` (on ``booking_resource`` for an ``own`` grant)."""
+    """Raise unless ``user`` may do ``code``.
+
+    With ``booking_resource`` an ``own`` grant must be for that calendar; ``require_all`` asks
+    for an ``all`` grant (partner-wide objects); ``change`` refuses a suspended salon.
+    The owner passes every check, as ``ensure_partner_access`` did.
+    """
 
     access = team_access_for_user(user, partner)
     if access is None:
         raise PermissionDenied("User cannot access this partner.")
-    access.ensure(code, booking_resource=booking_resource)
+    if require_all:
+        if not access.can_all(code):
+            raise PermissionDenied("This role does not allow that.")
+    else:
+        access.ensure(code, booking_resource=booking_resource)
     if change:
         access.ensure_can_change()
     return access
+
+
+def ensure_appointment_permission(user, appointment, code: str, *, change: bool = True):
+    """``code`` on one appointment: an ``own`` grant covers the member's calendar only."""
+
+    return ensure_team_permission(
+        user,
+        appointment.partner,
+        code,
+        booking_resource=_ResourceRef(appointment.booking_resource_id),
+        change=change,
+    )
+
+
+def ensure_client_permission(user, client_profile, code: str, *, change: bool = True):
+    """``code`` towards one client: an ``own`` grant needs a booking of theirs on the calendar."""
+
+    from apps.appointments.models import Appointment
+
+    access = team_access_for_user(user, client_profile.partner)
+    if access is None:
+        raise PermissionDenied("User cannot access this partner.")
+    scope = access.scope(code)
+    if scope is None:
+        raise PermissionDenied("This role does not allow that.")
+    if scope == SCOPE_OWN and not Appointment.objects.filter(
+        client_profile=client_profile, booking_resource_id=access.own_resource_id
+    ).exists():
+        raise PermissionDenied("This client has no bookings with this master.")
+    if change:
+        access.ensure_can_change()
+    return access
+
+
+def staff_can(user, appointment, code: str) -> bool:
+    """Whether ``user`` (owner or member) may do ``code`` on this booking (lookups, screens)."""
+
+    access = team_access_for_user(user, appointment.partner)
+    return access is not None and access.can(
+        code, booking_resource_id=appointment.booking_resource_id
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _ResourceRef:
+    id: object

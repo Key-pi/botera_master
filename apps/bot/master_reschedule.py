@@ -11,7 +11,6 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.accounts.services import ensure_partner_access
 from apps.appointments.client_booking import (
     BookingSlotOption,
     available_master_reschedule_dates,
@@ -22,6 +21,7 @@ from apps.appointments.client_booking import (
 from apps.appointments.models import Appointment
 from apps.appointments.selectors import appointment_for_partner_by_id
 from apps.partners.models import Partner
+from apps.team.access import staff_can
 from core.timezones import to_partner_time
 
 from .content import common_label, system_text
@@ -419,12 +419,13 @@ def _appointment(
     actor: User,
     appointment_id: UUID,
 ) -> Appointment:
-    ensure_partner_access(actor, partner)
     appointment = appointment_for_partner_by_id(
         partner=partner,
         appointment_id=appointment_id,
     )
-    if appointment is None:
+    if appointment is None or not staff_can(
+        actor, appointment, "bookings.manage"
+    ):
         raise ValidationError({"appointment": "Appointment was not found."})
     if (
         not appointment.client_profile.telegram_identity_id

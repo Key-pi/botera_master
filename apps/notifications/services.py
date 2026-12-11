@@ -42,6 +42,7 @@ from apps.notifications.models import (
     ScheduledNotification,
 )
 from apps.notifications.selectors import active_reminder_rules_for_partner, due_notifications
+from apps.team.access import ensure_appointment_permission, ensure_team_permission
 from core.security.masking import mask_sensitive_text
 from core.timezones import get_zone
 
@@ -1298,7 +1299,12 @@ def resend_failed_notification(
     kept, and obsolete notifications are skipped instead of being sent late.
     """
 
-    ensure_partner_access(actor, notification.partner)
+    if notification.appointment_id:
+        ensure_appointment_permission(actor, notification.appointment, "bookings.message")
+    else:
+        ensure_team_permission(
+            actor, notification.partner, "bookings.message", require_all=True
+        )
     if not notification.failed_visible_to_partner:
         raise ValidationError({"notification": "Only failed notifications can be resent."})
     current_time = timezone.now()

@@ -257,7 +257,7 @@ def test_start_router_sends_client_navigation_with_welcome(monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        "apps.bot.routers.master_telegram_contact_for_user",
+        "apps.bot.routers.staff_contact_for_user",
         lambda **_kwargs: None,
     )
     # No saved menu: the built-in client menu (the partner here is not a database row).

@@ -751,7 +751,7 @@ def test_master_workspace_message_callback_enters_text_input_state(monkeypatch):
     )
 
     monkeypatch.setattr(
-        "apps.bot.routers.master_telegram_contact_for_user",
+        "apps.bot.routers.staff_contact_for_user",
         lambda **_kwargs: contact,
     )
     monkeypatch.setattr(
@@ -809,7 +809,7 @@ def test_master_workspace_late_arrival_callback_enters_own_input_state(monkeypat
     )
 
     monkeypatch.setattr(
-        "apps.bot.routers.master_telegram_contact_for_user",
+        "apps.bot.routers.staff_contact_for_user",
         lambda **_kwargs: contact,
     )
     monkeypatch.setattr(
@@ -865,7 +865,7 @@ def test_master_workspace_private_note_callback_enters_own_input_state(monkeypat
     )
 
     monkeypatch.setattr(
-        "apps.bot.routers.master_telegram_contact_for_user",
+        "apps.bot.routers.staff_contact_for_user",
         lambda **_kwargs: contact,
     )
     monkeypatch.setattr(
@@ -919,7 +919,7 @@ def test_linked_master_start_opens_workspace_before_client_flow(
     reachable = Mock()
 
     monkeypatch.setattr(
-        "apps.bot.routers.master_telegram_contact_for_user",
+        "apps.bot.routers.staff_contact_for_user",
         master_resolver,
     )
     monkeypatch.setattr("apps.bot.routers.mark_master_contact_reachable", reachable)

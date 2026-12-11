@@ -21,7 +21,6 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from django.core.exceptions import ValidationError
 
 from apps.accounts.models import User
-from apps.accounts.services import ensure_partner_access
 from apps.appointments.actions import appointment_actions
 from apps.appointments.models import Appointment
 from apps.appointments.proposals import (
@@ -37,6 +36,7 @@ from apps.finance.services import (
     waive_penalty_no_longer_matching_status,
 )
 from apps.partners.models import Partner
+from apps.team.access import staff_can
 from core.money import Money
 from core.timezones import to_partner_time
 
@@ -606,9 +606,12 @@ def waive_outdated_penalty_reply(
 def _outdated_penalty(*, partner: Partner, actor: User, penalty_id: UUID):
     """Return the penalty, its appointment, and the penalty if it still needs a decision."""
 
-    ensure_partner_access(actor, partner)
     penalty = penalty_for_partner_by_id(partner=partner, penalty_id=penalty_id)
-    if penalty is None or penalty.source_appointment is None:
+    if (
+        penalty is None
+        or penalty.source_appointment is None
+        or not staff_can(actor, penalty.source_appointment, "finance.penalties")
+    ):
         raise ValidationError({"penalty": "Penalty was not found."})
     appointment = _appointment(
         partner=partner,
@@ -646,16 +649,18 @@ def client_request_markup(*, proposal_id: UUID, language: str) -> InlineKeyboard
 
 
 def _appointment(*, partner: Partner, actor: User, appointment_id: UUID) -> Appointment:
-    from apps.bot.master_workspace import _workspace_appointment
+    from apps.bot.master_workspace import _staff_access, _workspace_appointment
 
-    ensure_partner_access(actor, partner)
-    return _workspace_appointment(partner=partner, appointment_id=appointment_id)
+    return _workspace_appointment(
+        partner=partner,
+        appointment_id=appointment_id,
+        access=_staff_access(actor, partner),
+    )
 
 
 def _proposal(*, partner: Partner, actor: User, proposal_id: UUID):
-    ensure_partner_access(actor, partner)
     proposal = appointment_proposal_for_partner_by_id(partner=partner, proposal_id=proposal_id)
-    if proposal is None:
+    if proposal is None or not staff_can(actor, proposal.appointment, "bookings.manage"):
         raise ValidationError({"proposal": "Proposal was not found."})
     return proposal
 

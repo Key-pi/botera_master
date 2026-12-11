@@ -16,7 +16,6 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.services import ensure_partner_access
 from apps.appointments.integration_events import (
     record_appointment_rescheduled,
     record_appointment_services_changed,
@@ -35,6 +34,7 @@ from apps.appointments.services import (
     validate_client_visible_text,
 )
 from apps.audit.services import record_audit_event
+from apps.team.access import ensure_appointment_permission
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -89,7 +89,7 @@ def change_appointment_directly(
     """Save a client-visible change without client confirmation, with an audit record."""
 
     current_time = now or timezone.now()
-    ensure_partner_access(actor, appointment.partner)
+    ensure_appointment_permission(actor, appointment, "bookings.manage")
     if timezone.is_naive(start_at):
         raise ValidationError({"start_at": "Datetime must be timezone-aware."})
     if start_at <= current_time:

@@ -98,9 +98,9 @@ a Channel Parity row, as for the rest of the product.
 2. Client booking in the bot and the Mini App with both orders and "any master"; the master on
    every client surface and in client notifications.
 3. Team in Telegram: (1) roles, team members, invitation links, and the Team admin pages (built);
-   (2) the team workspace in the bot and the Mini App by rights, with permission checks in the
-   appointment and schedule services; (3) routing of requests and booking notifications to the
-   people whose rights cover them.
+   (2) the team workspace in the bot by rights, with permission checks in the appointment,
+   proposal, penalty, messaging and working-hours services (built); (3) the team in the Mini
+   App; (4) routing of requests and booking notifications to the people whose rights cover them.
 4. Owner overview: admin day view with a column per master, moving bookings between masters,
    reports by master, the Mini App owner view with a master filter.
 5. Pilot with one salon.
@@ -181,7 +181,20 @@ Phase 3, 2026-12-11 (part 1, team and roles; `tests/test_team.py`):
   calendar, invitation link, disconnect Telegram, switch off), and a page per role with the
   rights; a Team link in every workspace menu; a master's page shows who works on that calendar.
 - Bot: `/start team_…` links the person's Telegram (`team.joined`, `team.invite_invalid`, system
-  texts); the owner's own Telegram cannot join as a member. The team workspace is part 2.
+  texts); the owner's own Telegram cannot join as a member.
+
+Phase 3, 2026-12-11 (part 2, the team in the bot; `tests/test_team_workspace.py`):
+
+- The bot finds staff with `bot.selectors.staff_contact_for_user` (the owner, else an active
+  member who joined); a member who joined gets the workspace right after the invitation.
+- The workspace counts and lists only the calendars the role may see; a booking of another
+  calendar reads as not found; the booking card shows request, status, change, penalty, note
+  and message buttons only when the role allows them; the bot language button needs the salon
+  settings right; the Mini App button stays the owner's until part 3.
+- Services refuse what the role does not allow, whatever the channel: requests, status changes,
+  notes, proposals and direct changes, penalties, client messages, resent reminders, working
+  hours and blocked time (shared weekly templates need the right for every master), conflict
+  decisions. The bot answers a refused action like an invalid one.
 
 ## Not In Scope Yet
 

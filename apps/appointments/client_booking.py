@@ -11,7 +11,6 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.services import ensure_partner_access
 from apps.appointments.integration_events import (
     record_appointment_rescheduled,
     record_appointment_status_changed,
@@ -60,6 +59,7 @@ from apps.schedule.services import (
     generate_available_slots,
     get_or_create_default_booking_resource,
 )
+from apps.team.access import ensure_appointment_permission
 from core.timezones import get_zone, to_partner_time
 
 if TYPE_CHECKING:
@@ -1646,9 +1646,9 @@ def _validate_requested_alternative_access(
     partner: Partner,
     appointment: Appointment,
 ) -> None:
-    ensure_partner_access(actor, partner)
     if appointment.partner_id != partner.id:
         raise ValidationError({"appointment": "Appointment is not available to this partner."})
+    ensure_appointment_permission(actor, appointment, "bookings.requests")
     if appointment.status != Appointment.Status.REQUESTED:
         raise ValidationError({"appointment": "Appointment is no longer requested."})
     if not appointment_allows_time_proposal(appointment):
@@ -1664,9 +1664,9 @@ def _validate_master_reschedule_access(
     appointment: Appointment,
     now: datetime,
 ) -> None:
-    ensure_partner_access(actor, partner)
     if appointment.partner_id != partner.id:
         raise ValidationError({"appointment": "Appointment is not available to this partner."})
+    ensure_appointment_permission(actor, appointment, "bookings.manage")
     if appointment.status != Appointment.Status.CONFIRMED:
         raise ValidationError({"appointment": "Only a confirmed appointment can be moved."})
     if appointment.start_at <= now:

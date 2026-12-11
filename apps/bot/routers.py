@@ -12,7 +12,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, ErrorEvent, Message
 from asgiref.sync import sync_to_async
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 
 from apps.bot.booking import (
     BOOKING_CALLBACK_PREFIX,
@@ -173,7 +173,7 @@ from apps.bot.profile import (
 from apps.bot.profile import (
     parse_uuid_token as parse_profile_uuid_token,
 )
-from apps.bot.selectors import master_telegram_contact_for_user
+from apps.bot.selectors import StaffContact, staff_contact_for_user
 from apps.bot.services import (
     MASTER_CONTACT_LINK_PREFIX,
     handle_start_command,
@@ -379,12 +379,13 @@ def build_partner_router() -> Router:
         user = message.from_user
         payload = command.args or ""
         if not payload.startswith(f"{MASTER_CONTACT_LINK_PREFIX}_"):
-            contact = await sync_to_async(master_telegram_contact_for_user)(
+            contact = await sync_to_async(staff_contact_for_user)(
                 partner=partner,
                 telegram_user_id=user.id,
             )
             if contact is not None and contact.user is not None:
-                await sync_to_async(mark_master_contact_reachable)(contact=contact)
+                if not isinstance(contact, StaffContact):  # the owner's delivery contact
+                    await sync_to_async(mark_master_contact_reachable)(contact=contact)
                 reply = await sync_to_async(build_master_workspace_reply)(
                     partner=partner,
                     actor=contact.user,
@@ -402,11 +403,26 @@ def build_partner_router() -> Router:
                 language_code=user.language_code or "",
                 start_payload=payload,
             )
-            if result.team_member_id or result.team_invite_failed:
+            if result.team_invite_failed:
                 await message.answer(result.text)
                 return
+            if result.team_member_id:
+                # Joined the team: their workspace, by their role, right away.
+                staff = await sync_to_async(staff_contact_for_user)(
+                    partner=partner, telegram_user_id=user.id
+                )
+                if staff is None:
+                    await message.answer(result.text)
+                    return
+                reply = await sync_to_async(build_master_workspace_reply)(
+                    partner=partner, actor=staff.user
+                )
+                await message.answer(
+                    f"{result.text}\n\n{reply.text}", reply_markup=reply.reply_markup
+                )
+                return
             if result.master_contact_bound:
-                contact = await sync_to_async(master_telegram_contact_for_user)(
+                contact = await sync_to_async(staff_contact_for_user)(
                     partner=partner,
                     telegram_user_id=user.id,
                 )
@@ -430,7 +446,7 @@ def build_partner_router() -> Router:
                 language=result.client_language or partner.default_language,
             )
             await message.answer(reply.text, reply_markup=reply.reply_markup)
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             text = await sync_to_async(render_invalid_master_contact_link_message)(partner=partner)
             await message.answer(text)
 
@@ -583,7 +599,7 @@ def build_partner_router() -> Router:
                 booking_state=booking_state,
                 text=message.text,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             if booking_state.pending_start_at is None or not booking_state.date_source:
                 await state.clear()
                 reply = await sync_to_async(_invalid_booking_action_reply)(
@@ -627,7 +643,7 @@ def build_partner_router() -> Router:
                 booking_state=booking_state,
                 phone=phone,
             )
-        except ValidationError as exc:
+        except (ValidationError, PermissionDenied) as exc:
             if (
                 "phone" not in getattr(exc, "message_dict", {})
                 or booking_state.pending_start_at is None
@@ -716,7 +732,7 @@ def build_partner_router() -> Router:
                     client_profile=profile,
                     text=message.text,
                 )
-            except ValidationError:
+            except (ValidationError, PermissionDenied):
                 reply = await sync_to_async(build_contact_master_prompt_reply)(
                     partner=partner,
                     client_profile=profile,
@@ -735,7 +751,7 @@ def build_partner_router() -> Router:
         if message.from_user is None:
             await state.clear()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=message.from_user.id,
         )
@@ -761,7 +777,7 @@ def build_partner_router() -> Router:
                     source_message_id=source_message_id,
                     text=message.text,
                 )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_master_message_action_reply)(partner=partner)
         else:
@@ -778,7 +794,7 @@ def build_partner_router() -> Router:
         if message.from_user is None:
             await state.clear()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=message.from_user.id,
         )
@@ -810,7 +826,7 @@ def build_partner_router() -> Router:
                         return_page=return_page,
                         text=message.text,
                     )
-                except ValidationError:
+                except (ValidationError, PermissionDenied):
                     reply = await sync_to_async(build_master_appointment_message_prompt_reply)(
                         partner=partner,
                         actor=contact.user,
@@ -819,7 +835,7 @@ def build_partner_router() -> Router:
                         return_page=return_page,
                         invalid_message=True,
                     )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_master_message_action_reply)(partner=partner)
         else:
@@ -836,7 +852,7 @@ def build_partner_router() -> Router:
         if message.from_user is None:
             await state.clear()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=message.from_user.id,
         )
@@ -868,7 +884,7 @@ def build_partner_router() -> Router:
                         return_page=return_page,
                         text=message.text,
                     )
-                except ValidationError:
+                except (ValidationError, PermissionDenied):
                     reply = await sync_to_async(build_master_late_arrival_prompt_reply)(
                         partner=partner,
                         actor=contact.user,
@@ -877,7 +893,7 @@ def build_partner_router() -> Router:
                         return_page=return_page,
                         invalid_input=True,
                     )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_master_message_action_reply)(partner=partner)
         else:
@@ -894,7 +910,7 @@ def build_partner_router() -> Router:
         if message.from_user is None:
             await state.clear()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=message.from_user.id,
         )
@@ -926,7 +942,7 @@ def build_partner_router() -> Router:
                         return_page=return_page,
                         private_master_note=message.text,
                     )
-                except ValidationError:
+                except (ValidationError, PermissionDenied):
                     reply = await sync_to_async(build_master_private_note_prompt_reply)(
                         partner=partner,
                         actor=contact.user,
@@ -935,7 +951,7 @@ def build_partner_router() -> Router:
                         return_page=return_page,
                         invalid_input=True,
                     )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_master_message_action_reply)(partner=partner)
         else:
@@ -952,7 +968,7 @@ def build_partner_router() -> Router:
         if message.from_user is None:
             await state.clear()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=message.from_user.id,
         )
@@ -975,7 +991,7 @@ def build_partner_router() -> Router:
                 return_period=return_period,
                 return_page=return_page,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_master_message_action_reply)(partner=partner)
             await message.answer(reply.text)
@@ -993,7 +1009,7 @@ def build_partner_router() -> Router:
         if message.from_user is None:
             await state.clear()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=message.from_user.id,
         )
@@ -1010,7 +1026,7 @@ def build_partner_router() -> Router:
                 draft=draft,
                 text=message.text or "",
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(build_master_change_action_failed_reply)(partner=partner)
             await message.answer(reply.text)
@@ -1024,7 +1040,7 @@ def build_partner_router() -> Router:
         partner: Partner,
         state: FSMContext,
     ) -> None:
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=callback.from_user.id,
         )
@@ -1049,7 +1065,7 @@ def build_partner_router() -> Router:
             text = await sync_to_async(master_change_stale_button_text)(partner=partner)
             await callback.answer(text[:200], show_alert=True)
             return
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(build_master_change_action_failed_reply)(partner=partner)
         else:
@@ -1067,7 +1083,7 @@ def build_partner_router() -> Router:
         if message.from_user is None:
             await state.clear()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=message.from_user.id,
         )
@@ -1093,7 +1109,7 @@ def build_partner_router() -> Router:
                     source_notification_id=source_notification_id,
                     text=message.text,
                 )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_failed_notification_action_reply)(partner=partner)
         else:
@@ -1143,7 +1159,7 @@ def build_partner_router() -> Router:
                 client_profile=profile,
                 callback_data=callback.data,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             rendered = await sync_to_async(render_content_template)(
                 partner=partner,
@@ -1191,7 +1207,7 @@ def build_partner_router() -> Router:
                 client_comment=booking_state.client_comment,
                 master_token=booking_state.master_token,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_booking_action_reply)(
                 partner=partner,
@@ -1217,7 +1233,7 @@ def build_partner_router() -> Router:
         if callback.data == f"{MASTER_WORKSPACE_CALLBACK_PREFIX}:noop":
             await callback.answer()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=callback.from_user.id,
         )
@@ -1239,7 +1255,7 @@ def build_partner_router() -> Router:
                 actor=contact.user,
                 data=callback.data,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             rendered = await sync_to_async(render_content_template)(
                 partner=partner,
                 key="error.invalid_action",
@@ -1289,7 +1305,7 @@ def build_partner_router() -> Router:
                 client_profile=profile,
                 data=callback.data,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_profile_action_reply)(
                 partner=partner,
@@ -1312,7 +1328,7 @@ def build_partner_router() -> Router:
         partner: Partner,
         state: FSMContext,
     ) -> None:
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=callback.from_user.id,
         )
@@ -1334,7 +1350,7 @@ def build_partner_router() -> Router:
                 actor=contact.user,
                 data=callback.data,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             rendered = await sync_to_async(render_content_template)(
                 partner=partner,
@@ -1367,7 +1383,7 @@ def build_partner_router() -> Router:
         partner: Partner,
         state: FSMContext,
     ) -> None:
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=callback.from_user.id,
         )
@@ -1390,7 +1406,7 @@ def build_partner_router() -> Router:
                 data=callback.data,
                 deliver=deliver_scheduled_notification,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             rendered = await sync_to_async(render_content_template)(
                 partner=partner,
@@ -1433,7 +1449,7 @@ def build_partner_router() -> Router:
             await callback.answer()
             return
 
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=callback.from_user.id,
         )
@@ -1457,7 +1473,7 @@ def build_partner_router() -> Router:
                 data=callback.data,
                 proposal_state=proposal_state,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(build_master_reschedule_action_failed_reply)(
                 partner=partner,
@@ -1486,7 +1502,7 @@ def build_partner_router() -> Router:
             await callback.answer()
             return
 
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=callback.from_user.id,
         )
@@ -1510,11 +1526,12 @@ def build_partner_router() -> Router:
                 data=callback.data,
                 proposal_state=proposal_state,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(build_master_booking_request_action_failed_reply)(
                 partner=partner,
                 appointment_id=_master_request_id_from_callback(callback.data),
+                actor=contact.user,
             )
         else:
             reply = result.reply
@@ -2016,7 +2033,7 @@ def _booking_reply_from_callback_data(
                 client_comment=client_comment,
                 master=slot_master,
             )
-        except ValidationError as exc:
+        except (ValidationError, PermissionDenied) as exc:
             if "start_at" not in getattr(exc, "message_dict", {}):
                 raise
             return BookingCallbackResult(
@@ -2146,7 +2163,7 @@ def _pending_master(*, partner: Partner, booking_state: BookingStateValues):
         return master_choice_from_token(
             partner=partner, token=booking_state.pending_master_token
         )
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         return FIRST_MASTER
 
 
@@ -2500,6 +2517,7 @@ def _master_callback_result_from_data(
             reply=build_master_booking_request_reply(
                 partner=partner,
                 appointment_id=appointment_id,
+                actor=actor,
             )
         )
     if action == "confirm" and len(parts) == 3:
@@ -2515,6 +2533,7 @@ def _master_callback_result_from_data(
             reply=build_master_booking_request_decline_reply(
                 partner=partner,
                 appointment_id=appointment_id,
+                actor=actor,
             )
         )
     if action == "declinego" and len(parts) == 3:
@@ -2705,7 +2724,7 @@ def _master_request_id_from_callback(data: str) -> UUID | None:
         return None
     try:
         return parse_master_request_appointment_id(parts[2])
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         return None
 
 
@@ -2813,7 +2832,7 @@ def _booking_state_values(data: dict) -> BookingStateValues:
     raw_comment = data.get(BOOKING_COMMENT_STATE_KEY, "")
     try:
         client_comment = normalize_booking_comment(raw_comment)
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         client_comment = ""
 
     pending_start_at = None
@@ -2821,7 +2840,7 @@ def _booking_state_values(data: dict) -> BookingStateValues:
     if raw_start not in (None, ""):
         try:
             pending_start_at = parse_timestamp_token(str(raw_start))
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             pending_start_at = None
 
     date_source = data.get(BOOKING_DATE_SOURCE_STATE_KEY, "")
@@ -2904,7 +2923,7 @@ def _master_message_state_id(data: dict) -> UUID | None:
         return None
     try:
         return parse_master_message_id(str(raw_message_id))
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         return None
 
 
@@ -2932,7 +2951,7 @@ def _failed_notification_state_id(data: dict) -> UUID | None:
         return None
     try:
         return parse_failed_notification_id(str(raw_notification_id))
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         return None
 
 
@@ -2962,7 +2981,7 @@ def _master_proposal_state_values(data: dict) -> MasterProposalStateValues:
             if raw_appointment_id
             else None
         )
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         return MasterProposalStateValues()
 
     raw_start_ats = data.get(MASTER_PROPOSAL_STARTS_STATE_KEY, ())
@@ -2972,7 +2991,7 @@ def _master_proposal_state_values(data: dict) -> MasterProposalStateValues:
         selected_start_ats = tuple(
             parse_master_proposal_timestamp_token(str(value)) for value in raw_start_ats
         )
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         return MasterProposalStateValues(appointment_id=appointment_id)
     return MasterProposalStateValues(
         appointment_id=appointment_id,
@@ -3013,7 +3032,7 @@ async def _handle_client_profile_edit_message(
             field=field,
             value=value,
         )
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         reply = await sync_to_async(build_profile_edit_prompt_reply)(
             partner=partner,
             client_profile=profile,
@@ -3041,11 +3060,11 @@ async def _client_profile_for_message(*, message: Message, partner: Partner):
 
 
 async def _master_contact_for_message(*, message: Message, partner: Partner):
-    """Resolve a linked master before generic input can enter client flow."""
+    """Resolve the owner or a team member before generic input can enter client flow."""
 
     if message.from_user is None:
         return None
-    return await sync_to_async(master_telegram_contact_for_user)(
+    return await sync_to_async(staff_contact_for_user)(
         partner=partner,
         telegram_user_id=message.from_user.id,
     )

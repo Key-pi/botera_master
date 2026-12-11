@@ -8,7 +8,6 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from django.core.exceptions import ValidationError
 
 from apps.accounts.models import User
-from apps.accounts.services import ensure_partner_access
 from apps.clients.selectors import client_operational_summary
 from apps.messaging.services import create_master_reply_to_client
 from apps.notifications.models import ScheduledNotification
@@ -19,6 +18,7 @@ from apps.notifications.services import (
     resend_failed_notification,
 )
 from apps.partners.models import Partner
+from apps.team.access import staff_can
 
 from .content import common_label
 from .services import render_content_template
@@ -312,7 +312,6 @@ def _failed_client_reminder_for_master(
     actor: User,
     source_notification_id: UUID,
 ) -> ScheduledNotification:
-    ensure_partner_access(actor, partner)
     source = notification_for_partner_by_id(
         partner=partner,
         notification_id=source_notification_id,
@@ -324,6 +323,7 @@ def _failed_client_reminder_for_master(
         or not source.failed_visible_to_partner
         or source.appointment_id is None
         or source.client_profile_id is None
+        or not staff_can(actor, source.appointment, "bookings.message")
     ):
         raise ValidationError({"notification": "Failed reminder is unavailable."})
     return source
