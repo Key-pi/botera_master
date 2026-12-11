@@ -507,6 +507,9 @@ msgstr "Скасовано клієнтом"
 
 #: apps/appointments/models.py:19 apps/audit/presentation.py:294
 #: apps/bot/views.py:139
+msgid "Master line (salons)"
+msgstr "Рядок з майстром (салони)"
+
 msgid "Cancelled by master"
 msgstr "Скасовано майстром"
 

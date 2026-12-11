@@ -615,6 +615,11 @@ Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
   button; changing the services in service-first order asks for the master again. With "any
   free master" each time names its master, and the booking goes to that master. The confirmation
   and the "booked" message name the master. A solo master's bot is unchanged.
+- Messages name the master in a salon: every notification about a booking, to the client or to
+  the owner, ends with a master line, the owner's morning digest names the master on each line,
+  and the bot's booking lists and details show the master. The line is partner content
+  (`appointment.master_line`, "Майстер: {master_name}" by default), so a salon can call masters
+  differently.
 - Planned: the owner (salon or solo master) runs the business from the Mini App too, see
   `MINI_APP_PLAN.md` > Phases.
 
@@ -682,7 +687,7 @@ Mini App), separately for clients and for the master; both are off by default (u
 - The confirmed conceptual schema is `SystemTemplate(key, language)` plus `PartnerTemplateOverride(partner, key, language)`.
 - System templates define default text/label, content type, allowed placeholders, and whether the template is required.
 - Partner overrides are optional and language-specific.
-- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (177 keys on 2026-12-11, 94 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
+- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (178 keys on 2026-12-11, 95 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
 - Partner should have broad control over bot content in MVP, including as many user-facing bot messages and button labels as is practical for the initial release.
 - MVP editable content should include booking flow, reminders, cancellation/reschedule, client profile, broadcast buttons, contact master, penalties, and no-show related messages/buttons.
 - MVP editable content key groups start with: start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.

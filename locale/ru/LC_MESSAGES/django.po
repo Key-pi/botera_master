@@ -497,6 +497,9 @@ msgstr "Отменено клиентом"
 
 #: apps/appointments/models.py:19 apps/audit/presentation.py:294
 #: apps/bot/views.py:139
+msgid "Master line (salons)"
+msgstr "Строка с мастером (салоны)"
+
 msgid "Cancelled by master"
 msgstr "Отменено мастером"
 

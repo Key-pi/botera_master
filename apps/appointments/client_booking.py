@@ -1103,6 +1103,7 @@ def client_appointment_history_page(
 
     appointments = tuple(
         appointments_for_client(client_profile)
+        .select_related("booking_resource")
         .prefetch_related("service_items")
         .order_by("-start_at", "-created_at")
     )
@@ -1125,6 +1126,7 @@ def client_future_appointments_page(
             status__in=[Appointment.Status.REQUESTED, Appointment.Status.CONFIRMED],
             start_at__gte=current_time,
         )
+        .select_related("booking_resource")
         .prefetch_related("service_items")
         .order_by("start_at", "created_at")
     )

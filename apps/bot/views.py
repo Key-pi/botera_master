@@ -217,6 +217,7 @@ CONTENT_TEMPLATE_LABELS = {
     "booking.request_cancelled_by_client": _("Request cancelled by client"),
     "booking.request_confirmed_by_master": _("Request confirmed by master"),
     "booking.request_declined_by_master": _("Request declined by master"),
+    "appointment.master_line": _("Master line (salons)"),
     "appointment.cancel_confirm_prompt": _("Cancellation confirmation"),
     "appointment.cancelled_by_client": _("Cancelled by client"),
     "appointment.cancelled_by_master": _("Cancelled by master"),

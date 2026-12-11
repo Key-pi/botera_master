@@ -51,7 +51,7 @@ from apps.finance.models import Penalty
 from apps.finance.selectors import outstanding_penalties_for_client
 from apps.messaging.services import create_client_message_to_master
 from apps.partners.models import Partner
-from apps.schedule.selectors import effective_schedule_settings
+from apps.schedule.selectors import effective_schedule_settings, partner_has_several_masters
 from core.money import Money
 from core.timezones import to_partner_time
 
@@ -61,7 +61,7 @@ from .menus import CLIENT_MENU, menu_items_for_partner, menu_label, menu_rows
 from .mini_app import mini_app_button
 from .pagination import paginate_telegram_entities
 from .selectors import MINI_APP_AUDIENCE_CLIENT
-from .services import render_content_template
+from .services import appointment_master_line, render_content_template
 
 PROFILE_CALLBACK_PREFIX = "pf"
 CLIENT_PENALTIES_PAGE_SIZE = 5
@@ -592,6 +592,11 @@ def build_appointment_details_reply(
             language=language,
         ),
     )
+    master_line = appointment_master_line(
+        partner=partner, booking_resource=appointment.booking_resource, language=language
+    )
+    if master_line:
+        text = f"{text}\n{master_line}"
     text = telegram_safe_appointment_text(text)
     rows = []
     actions = client_appointment_actions(appointment, now=now)
@@ -1825,8 +1830,14 @@ def _appointment_list_reply(
     action: str,
     appointment_page,
 ) -> BotProfileReply:
+    with_master = partner_has_several_masters(partner)
     appointments = "\n".join(
-        _appointment_short_line(partner=partner, appointment=appointment, language=language)
+        _appointment_short_line(
+            partner=partner,
+            appointment=appointment,
+            language=language,
+            with_master=with_master,
+        )
         for appointment in appointment_page.items
     )
     rows = [
@@ -2117,11 +2128,13 @@ def _appointment_short_line(
     partner: Partner,
     appointment: Appointment,
     language: str,
+    with_master: bool = False,
 ) -> str:
     partner_time = to_partner_time(appointment.start_at, partner.timezone)
+    master = f"{appointment.booking_resource.name} · " if with_master else ""
     return (
         f"{partner_time.date().isoformat()} {partner_time.strftime('%H:%M')} · "
-        f"{_appointment_services_label(appointment)} · "
+        f"{_appointment_services_label(appointment)} · {master}"
         f"{_status_label(appointment.status, language)}"
     )
 

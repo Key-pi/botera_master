@@ -780,3 +780,142 @@ def test_bot_refuses_unknown_switched_off_or_other_salons_masters(salon):
     final = flow.callbacks("bk:final:")[0]
     with pytest.raises(ValidationError):
         flow.tap(final.rsplit(":", 1)[0] + ":any")
+
+
+def _bind_master_contact(salon, user_id=870001):
+    from apps.bot.services import bind_master_contact_from_start_payload, create_master_contact_link
+
+    identity = upsert_telegram_identity(telegram_user_id=user_id, first_name="Owner")
+    link = create_master_contact_link(actor=salon["owner"], partner=salon["partner"])
+    bind_master_contact_from_start_payload(
+        partner=salon["partner"], start_payload=link.start_payload, telegram_identity=identity
+    )
+
+
+def _book(salon, master, client, hour=15):
+    from apps.appointments.client_booking import confirm_client_booking
+
+    return confirm_client_booking(
+        partner=salon["partner"],
+        client_profile=client,
+        selected_service_ids=[salon["service"].id],
+        start_at=datetime.combine(salon["tomorrow"], time(hour, 0), tzinfo=salon["zone"]),
+        booking_resource=master,
+    ).appointment
+
+
+def _delivered_text(monkeypatch, notification):
+    from apps.bot import delivery
+    from apps.notifications.services import DeliveryResult
+
+    sent = []
+    monkeypatch.setattr(
+        delivery,
+        "_send_payload",
+        lambda payload: sent.append(payload) or DeliveryResult(success=True),
+    )
+    assert delivery.deliver_scheduled_notification(notification).success
+    (payload,) = sent
+    return payload.text
+
+
+def _notification(salon, appointment, kind, client=None):
+    from django.utils import timezone
+
+    from apps.notifications.models import ScheduledNotification
+
+    return ScheduledNotification.objects.create(
+        partner=salon["partner"],
+        client_profile=client,
+        appointment=appointment,
+        type=kind,
+        due_at=timezone.now(),
+        idempotency_key=f"salon-test-{kind}-{appointment.id}",
+    )
+
+
+@pytest.mark.django_db
+def test_salon_notifications_name_the_master_for_client_and_owner(salon, monkeypatch):
+    from apps.bot.services import set_partner_template_override
+    from apps.notifications.models import ScheduledNotification
+
+    anna = _anna_cuts_for_550(salon)
+    _bind_master_contact(salon)
+    client = _client(salon)
+    appointment = _book(salon, anna, client)
+    Type = ScheduledNotification.Type
+
+    for kind, recipient in (
+        (Type.CLIENT_APPOINTMENT_CREATED, client),
+        (Type.CLIENT_APPOINTMENT_REMINDER, client),
+        (Type.MASTER_CLIENT_BOOKED_APPOINTMENT, client),
+    ):
+        text = _delivered_text(monkeypatch, _notification(salon, appointment, kind, recipient))
+        assert text.endswith("\n\nМайстер: Anna"), (kind, text)
+
+    # A barbershop renames the line in Content; every message follows.
+    set_partner_template_override(
+        actor=salon["owner"],
+        partner=salon["partner"],
+        key="appointment.master_line",
+        language="uk",
+        body="Ваш барбер: {master_name}",
+    )
+    appointment.refresh_from_db()
+    text = _delivered_text(
+        monkeypatch,
+        _notification(salon, appointment, Type.CLIENT_BOOKING_REQUEST_CONFIRMED, client),
+    )
+    assert text.endswith("\n\nВаш барбер: Anna")
+
+
+@pytest.mark.django_db
+def test_solo_master_notifications_and_digest_stay_unchanged(salon, monkeypatch):
+    from apps.notifications.models import ScheduledNotification
+
+    _bind_master_contact(salon)
+    client = _client(salon)
+    appointment = _book(salon, salon["resource"], client, hour=10)
+    text = _delivered_text(
+        monkeypatch,
+        _notification(
+            salon, appointment, ScheduledNotification.Type.CLIENT_APPOINTMENT_CREATED, client
+        ),
+    )
+    assert "Майстер" not in text
+    from apps.bot.delivery import _digest_line
+
+    assert _digest_line(appointment).endswith("Cut")
+
+
+@pytest.mark.django_db
+def test_salon_morning_digest_and_bot_appointments_show_the_master(salon, monkeypatch):
+    from django.utils import timezone
+
+    from apps.bot.profile import build_appointment_details_reply, build_future_appointments_reply
+    from apps.notifications.models import ScheduledNotification
+
+    anna = _anna_cuts_for_550(salon)
+    _bind_master_contact(salon)
+    client = _client(salon)
+    appointment = _book(salon, anna, client)
+
+    digest = ScheduledNotification.objects.create(
+        partner=salon["partner"],
+        type=ScheduledNotification.Type.MASTER_MORNING_DIGEST,
+        due_at=datetime.combine(salon["tomorrow"], time(8, 0), tzinfo=salon["zone"]),
+        idempotency_key="salon-test-digest",
+    )
+    assert digest.due_at > timezone.now()
+    text = _delivered_text(monkeypatch, digest)
+    assert "15:00 - Olena: Cut · Anna" in text
+
+    listing = build_future_appointments_reply(partner=salon["partner"], client_profile=client)
+    assert "Cut · Anna ·" in listing.text
+    details = build_appointment_details_reply(
+        partner=salon["partner"],
+        client_profile=client,
+        appointment_id=appointment.id,
+        return_action="future",
+    )
+    assert "Майстер: Anna" in details.text

@@ -1,9 +1,8 @@
 # Salons Plan (several masters under one partner)
 
 Status: approved direction, 2026-12-11 (user: "можешь приступать к салонам", and the four
-answers recorded in `docs/discovery/DECISION_LOG.md`). Built so far: phase 1 and phase 2 except
-the master in client notifications (see Built So Far); each phase updates this file and the
-current references when it ships.
+answers recorded in `docs/discovery/DECISION_LOG.md`). Built so far: phases 1 and 2 (see
+Built So Far); each phase updates this file and the current references when it ships.
 
 ## Goal
 
@@ -147,7 +146,17 @@ Phase 2, 2026-12-11 (part 2, the Telegram bot; `tests/test_salon_masters.py` `te
   the master in a salon.
 - A solo master (one working master) sees exactly the old flow: no master step and 4-part
   callbacks.
-- Not yet: the master in client notifications.
+
+Phase 2, 2026-12-11 (part 3, messages; done):
+
+- Every scheduled notification about one booking, to the client or to the owner, ends with the
+  master line in a salon (`bot.delivery._with_master_line`, one hook, so partner-edited texts
+  need no new placeholder); the owner's morning digest adds the master to each line.
+- The bot's booking lists and booking details name the master; the "booked" message ends with the
+  master line.
+- The line is the editable content key `appointment.master_line` ("Майстер: {master_name}"), so a
+  barbershop can say "Барбер". The bot's booking steps use it too.
+- A solo master's messages are unchanged.
 
 ## Not In Scope Yet
 

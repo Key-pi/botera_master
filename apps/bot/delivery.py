@@ -37,6 +37,7 @@ from apps.bot.notification_failures import (
 from apps.bot.profile import penalty_reason_label
 from apps.bot.selectors import primary_master_telegram_contact
 from apps.bot.services import (
+    appointment_master_line,
     decrypt_bot_token,
     mark_master_contact_delivery_failure,
     mark_master_contact_reachable,
@@ -48,6 +49,7 @@ from apps.finance.models import Penalty
 from apps.messaging.models import ConversationMessage
 from apps.notifications.models import ScheduledNotification
 from apps.notifications.services import DeliveryResult
+from apps.schedule.selectors import partner_has_several_masters
 from core.money import Money
 from core.security.masking import mask_sensitive_text
 from core.timezones import get_zone, to_partner_time
@@ -73,6 +75,7 @@ def deliver_scheduled_notification(notification: ScheduledNotification) -> Deliv
     payload = _payload_for_notification(notification)
     if payload is None:
         return DeliveryResult(success=False, skipped=True)
+    payload = _with_master_line(notification, payload)
     payload = _with_client_app_button(notification, payload)
     result = _send_payload(payload)
     if not result.success:
@@ -93,6 +96,37 @@ def deliver_scheduled_notification(notification: ScheduledNotification) -> Deliv
                 failure_code=result.failure_code or "terminal_delivery_failure",
             )
     return result
+
+
+def _with_master_line(
+    notification: ScheduledNotification,
+    payload: TelegramPayload,
+) -> TelegramPayload:
+    """Name the booking's master under a salon's appointment notification (salons).
+
+    One place for every client and master notification about one booking, so partner-edited
+    texts need no new placeholder; a solo master's messages are unchanged.
+    """
+
+    appointment = notification.appointment
+    if appointment is None and notification.appointment_proposal_id:
+        appointment = notification.appointment_proposal.appointment
+    if appointment is None:
+        return payload
+    profile = notification.client_profile
+    language = (
+        notification.partner.default_language
+        if _is_master_notification(notification) or profile is None
+        else profile.language
+    )
+    line = appointment_master_line(
+        partner=notification.partner,
+        booking_resource=appointment.booking_resource,
+        language=language,
+    )
+    if not line:
+        return payload
+    return replace(payload, text=f"{payload.text}\n\n{line}")
 
 
 def _with_client_app_button(
@@ -710,6 +744,7 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
     if notification.type == ScheduledNotification.Type.MASTER_MORNING_DIGEST:
         digest_date = _digest_local_date(notification)
         appointments = _appointments_for_digest(notification.partner, digest_date)
+        with_master = partner_has_several_masters(notification.partner)
         key = (
             "reminder.master_morning_digest"
             if appointments
@@ -717,7 +752,9 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         )
         context = {
             "date": digest_date.isoformat(),
-            "appointments": "\n".join(_digest_line(item) for item in appointments),
+            "appointments": "\n".join(
+                _digest_line(item, with_master=with_master) for item in appointments
+            ),
         }
         return _master_notification_payload(
             token=token,
@@ -1024,19 +1061,22 @@ def _appointments_for_digest(partner, local_date) -> tuple[Appointment, ...]:
             start_at__gte=local_start.astimezone(datetime_timezone.utc),
             start_at__lt=local_end.astimezone(datetime_timezone.utc),
         )
-        .select_related("client_profile", "partner")
+        .select_related("client_profile", "partner", "booking_resource")
         .prefetch_related("service_items")
         .order_by("start_at")
     )
 
 
-def _digest_line(appointment: Appointment) -> str:
+def _digest_line(appointment: Appointment, *, with_master: bool = False) -> str:
     partner_time = to_partner_time(appointment.start_at, appointment.partner.timezone)
-    return (
+    line = (
         f"{_format_local_time(partner_time)} - "
         f"{appointment.client_profile.display_name}: "
         f"{_appointment_services_label(appointment)}"
     )
+    if with_master:
+        line = f"{line} · {appointment.booking_resource.name}"
+    return line
 
 
 def _format_local_time(value: datetime) -> str:

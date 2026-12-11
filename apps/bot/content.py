@@ -320,6 +320,13 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         placeholders=("partner_name", "date", "time", "reason"),
     ),
     _definition(
+        "appointment.master_line",
+        uk="Майстер: {master_name}",
+        ru="Мастер: {master_name}",
+        en="Master: {master_name}",
+        placeholders=("master_name",),
+    ),
+    _definition(
         "appointment.cancel_confirm_prompt",
         uk="Скасувати запис {date} о {time}: {services}?",
         ru="Отменить запись {date} в {time}: {services}?",

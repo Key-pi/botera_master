@@ -37,6 +37,7 @@ from apps.clients.services import (
     upsert_telegram_identity,
 )
 from apps.partners.models import Partner
+from apps.schedule.selectors import partner_has_several_masters
 from core.security.crypto import decrypt_text, encrypt_text
 from core.security.fingerprints import token_fingerprint
 from core.security.masking import mask_sensitive_text, mask_token
@@ -1114,6 +1115,25 @@ def preview_template_body(
         ),
         source=source,
     )
+
+
+def master_line_text(*, partner: Partner, master_name: str, language: str) -> str:
+    """The salon's master line (content ``appointment.master_line``), e.g. "Майстер: Анна"."""
+
+    return render_content_template(
+        partner=partner,
+        key="appointment.master_line",
+        language=language,
+        context={"master_name": master_name},
+    ).body
+
+
+def appointment_master_line(*, partner: Partner, booking_resource, language: str) -> str:
+    """The master line for a salon booking; nothing for a solo master (one working master)."""
+
+    if booking_resource is None or not partner_has_several_masters(partner):
+        return ""
+    return master_line_text(partner=partner, master_name=booking_resource.name, language=language)
 
 
 def render_content_template(

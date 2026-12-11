@@ -43,7 +43,7 @@ from core.timezones import to_partner_time
 
 from .content import common_label, system_text
 from .mini_app import ENTRY_AFTER_BOOKING, client_app_row
-from .services import render_content_template
+from .services import appointment_master_line, master_line_text, render_content_template
 
 BOOKING_CALLBACK_PREFIX = "bk"
 ANY_MASTER_TOKEN = "any"
@@ -180,7 +180,9 @@ def _with_master_line(
     """Put the chosen master above a step's text and offer changing them (salons)."""
 
     if master.any_master:
-        line = f"{_label('master', language)}: {_label('any_master_short', language)}"
+        line = master_line_text(
+            partner=partner, master_name=_label("any_master_short", language), language=language
+        )
     else:
         line = _master_line(partner, master.resource, language)
     if not line:
@@ -243,9 +245,7 @@ def _summary_currency(partner: Partner, selected_service_ids) -> str:
 def _master_line(partner: Partner, resource, language: str) -> str:
     """``Майстер: Анна`` in a salon; nothing for a solo master."""
 
-    if resource is None or not partner_has_several_masters(partner):
-        return ""
-    return f"{_label('master', language)}: {resource.name}"
+    return appointment_master_line(partner=partner, booking_resource=resource, language=language)
 
 
 @dataclass(frozen=True, slots=True)
@@ -995,15 +995,13 @@ def confirm_booking_reply(
         else "booking.confirmed_created"
     )
     appointment = result.appointment
-    master_line = _master_line(partner, appointment.booking_resource, language)
-    services_label = _appointment_services_label(appointment)
-    return _reply(
+    reply = _reply(
         partner=partner,
         key=key,
         language=language,
         context={
             "partner_name": partner.name,
-            "services": f"{services_label}\n{master_line}" if master_line else services_label,
+            "services": _appointment_services_label(appointment),
         }
         | _datetime_context(partner=partner, start_at=appointment.start_at),
         reply_markup=InlineKeyboardMarkup(
@@ -1015,6 +1013,10 @@ def confirm_booking_reply(
             ),
         ),
     )
+    master_line = _master_line(partner, appointment.booking_resource, language)
+    if not master_line:
+        return reply
+    return BotBookingReply(text=f"{reply.text}\n\n{master_line}", reply_markup=reply.reply_markup)
 
 
 def booking_requires_phone(*, partner: Partner, client_profile: ClientProfile) -> bool:
@@ -1511,7 +1513,6 @@ def _label(key: str, language: str) -> str:
             "ru": "Нет мастера, который делает все выбранные услуги вместе. Выберите меньше услуг.",
             "en": "No master does all the chosen services together. Choose fewer services.",
         },
-        "master": {"uk": "Майстер", "ru": "Мастер", "en": "Master"},
         "any_master_short": {
             "uk": "будь-який вільний",
             "ru": "любой свободный",
