@@ -31,7 +31,8 @@ BoteraMaster belongs to the broader Botera ecosystem idea. Future cross-product 
 
 ## MVP Non-Goals
 
-- Studios or multi-master organizations.
+- Studios or multi-master organizations (salons). Planned after the MVP since 2026-12-11 in
+  `SALONS_PLAN.md`; until its phases ship, a partner has one master.
 - Employee roles or granular partner-side permissions.
 - Online payments.
 - Manual prepayment by requisites.
@@ -589,6 +590,20 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   rather than read as a reset. Every label is bot content the partner can edit (Content tab,
   Menu buttons: `menu.client.*`, `menu.master.*`; the app button keeps `profile.open_app` and
   `master.open_app`). The master's list buttons still add their counts after the label.
+
+### Salons (several masters)
+
+Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
+
+- The owner adds masters on the Masters page (name, a short description for clients, order) and
+  switches them off; the salon's first master (the partner's existing calendar) always stays on,
+  and a master with bookings ahead cannot be switched off.
+- Each master performs every catalog service at the catalog price and duration unless the owner
+  unticks a service or sets an own price or duration for that master.
+- Each master has an own calendar: working hours, blocked time, and bookings added in the admin
+  calendar (its Master selector) belong to that master and never overlap within it.
+- Clients still book the first master in the bot and the Mini App; choosing a master comes in
+  phase 2.
 
 ### Telegram Mini App
 

@@ -1,0 +1,66 @@
+{% extends "schedule/masters.html" %}
+{% load i18n %}
+
+{% block content %}
+<div class="salon-masters">
+  <div>
+    <h1>{{ master.name }} · {{ selected_partner.name }}</h1>
+    <p class="salon-help">
+      <a href="{% url 'schedule:masters' %}?partner={{ selected_partner.pk }}">{% translate "All masters" %}</a>
+      · <a href="{% url 'schedule:calendar' %}?partner={{ selected_partner.pk }}&amp;resource={{ master.pk }}">{% translate "Calendar and working hours" %}</a>
+    </p>
+  </div>
+
+  <form class="salon-card" method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save_master">
+    <h2>{% translate "Master" %}</h2>
+    {% for error in master_form.non_field_errors %}<p class="salon-errors">{{ error }}</p>{% endfor %}
+    {% for field in master_form %}
+      <div class="salon-field">
+        {% if field.name == "is_active" %}
+          <label for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>
+          {% if master.is_default %}<span class="helptext">{% translate "The salon's first master stays on; rename it if needed." %}</span>{% endif %}
+        {% else %}
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+        {% endif %}
+        {% for error in field.errors %}<span class="salon-errors">{{ error }}</span>{% endfor %}
+      </div>
+    {% endfor %}
+    <button class="default" type="submit">{% translate "Save master" %}</button>
+  </form>
+
+  <form class="salon-card" method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save_services">
+    <h2>{% translate "Services" %}</h2>
+    <p class="salon-help">{% translate "Untick a service the master does not perform. Leave price or duration empty to use the catalog value shown in grey." %}</p>
+    {% for error in services_form.non_field_errors %}<p class="salon-errors">{{ error }}</p>{% endfor %}
+    <table class="salon-table">
+      <thead>
+        <tr>
+          <th>{% translate "Performs" %}</th>
+          <th>{% translate "Service from the catalog" %}</th>
+          <th>{% translate "Own price, UAH" %}</th>
+          <th>{% translate "Own duration, min" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for service, offered, price, duration in services_form.bound_rows %}
+          <tr>
+            <td>{{ offered }}</td>
+            <td>{{ service.name }}{% if not service.is_active %} <span class="salon-muted">({% translate "inactive" %})</span>{% endif %}<br><span class="salon-muted">{{ service.category.name }}</span></td>
+            <td>{{ price }}{% for error in price.errors %}<span class="salon-errors">{{ error }}</span>{% endfor %}</td>
+            <td>{{ duration }}{% for error in duration.errors %}<span class="salon-errors">{{ error }}</span>{% endfor %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4" class="salon-muted">{% translate "The catalog has no services yet." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <button class="default" type="submit">{% translate "Save services" %}</button>
+  </form>
+</div>
+{% endblock %}

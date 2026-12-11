@@ -72,20 +72,21 @@ MVP partner role:
 
 The resource whose calendar cannot have overlapping confirmed appointments.
 
-MVP:
-- each solo partner has one default booking resource.
-- it can be invisible in UI at first.
-
-Future:
-- studios/salons can add multiple resources/masters under one partner.
+Since salons phase 1 (2026-12-11, `SALONS_PLAN.md`, migration `schedule.0006`) a booking resource is a
+master's calendar. Every partner has the default one (the salon's first master, named after the
+partner); the owner adds more on the Masters page (`schedule.services.create_master`,
+`update_master`; audit events `schedule.master_created`, `schedule.master_updated`). The default
+master stays active, and a master with requested or confirmed bookings ahead cannot be switched
+off.
 
 Key fields:
 - `partner`
 - `name`
+- `description`: up to 500 characters, shown to clients next to the name
 - `type`
 - `is_default`
 - `is_active`
-- `sort_order`
+- `sort_order`: the salon's master order (0-9999)
 - `advisory_lock_key`
 
 Important invariant:
@@ -95,6 +96,25 @@ Notes:
 - `advisory_lock_key` is an internal immutable integer key used only for PostgreSQL advisory locks.
 - it must be unique across booking resources.
 - it should not be shown or edited in partner UI.
+
+### MasterService
+
+Salons phase 1 (migration `schedule.0006`): a master's terms for one catalog service. Rows are
+exceptions: a master without a row performs the service at the catalog price and duration, so new
+masters and new services need no setup.
+
+| Field | Notes |
+| --- | --- |
+| `partner` | the salon |
+| `booking_resource` | the master, cascade |
+| `service` | `catalog.Service`, cascade |
+| `is_offered` | default true; false: the master does not perform it |
+| `price_amount` | own price in kopecks, empty: the catalog price |
+| `duration_minutes` | own duration, 1 to 1,440 minutes, empty: the catalog duration |
+
+Unique per (`booking_resource`, `service`). Written only by `schedule.services.set_master_service_terms`
+(audit event `schedule.master_services_updated`, which records the changed service ids); read by
+`schedule.selectors.master_service_terms` and `masters_for_services`.
 
 ### BotInstance
 
@@ -387,6 +407,8 @@ Implemented fields:
 - `near_fit_tolerance_minutes`: min 0, max 30; default 10
 - `cancellation_deadline_hours`: min 0, max 168; default 6
 - `require_phone_for_booking`: default false
+- `booking_flow`: `service_first` (default) or `master_first`; salons, used from phase 2
+- `offer_any_master`: default true; salons, used from phase 2
 
 Rules:
 - `confirmation_mode` completes the booking confirmation setup step only when set to auto or manual.

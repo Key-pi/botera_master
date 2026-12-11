@@ -19,6 +19,7 @@ from apps.schedule.models import (
 )
 from apps.schedule.selectors import availability_window_change_conflicts
 from apps.schedule.services import (
+    MasterServiceTermsInput,
     validate_availability_template_application,
     validate_availability_template_input,
     validate_availability_template_window_input,
@@ -26,6 +27,7 @@ from apps.schedule.services import (
     validate_blocked_time_input,
     validate_schedule_settings_input,
 )
+from core.money import Money
 from core.timezones import get_zone, to_partner_time
 
 
@@ -465,3 +467,91 @@ def _add_domain_errors(form: forms.Form, exc: DjangoValidationError) -> None:
         return
     for message in exc.messages:
         form.add_error(None, message)
+
+
+class MasterForm(forms.Form):
+    """A salon master's name, short description for clients, order, and whether they work."""
+
+    name = forms.CharField(label=_("Name"), max_length=255)
+    description = forms.CharField(
+        label=_("Description for clients"),
+        max_length=500,
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text=_("A short line clients see next to the name, for example a specialty."),
+    )
+    sort_order = forms.IntegerField(
+        label=_("Order"),
+        min_value=0,
+        max_value=9999,
+        initial=0,
+        help_text=_(
+            "Masters are listed by this number; with any free master the first free one gets "
+            "the booking."
+        ),
+    )
+    is_active = forms.BooleanField(label=_("Works in the salon"), required=False, initial=True)
+
+
+def _major_amount(amount_minor: int) -> str:
+    """Kopecks as the hryvnias a partner types: "450" or "450.50"."""
+
+    whole, rest = divmod(amount_minor, 100)
+    return f"{whole}.{rest:02d}" if rest else str(whole)
+
+
+class MasterServicesForm(forms.Form):
+    """Which services a master performs, with an optional own price (UAH) and duration."""
+
+    def __init__(self, *args, rows, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.rows = []
+        for service, terms in rows:
+            key = str(service.id)
+            offered = terms is None or terms.is_offered
+            price = terms.price_amount if terms is not None else None
+            self.fields[f"{key}__offered"] = forms.BooleanField(required=False, initial=offered)
+            self.fields[f"{key}__price"] = forms.DecimalField(
+                required=False,
+                min_value=0,
+                max_digits=10,
+                decimal_places=2,
+                initial=_major_amount(price) if price is not None else None,
+                widget=forms.NumberInput(
+                    attrs={"step": "0.01", "placeholder": _major_amount(service.price_amount)}
+                ),
+            )
+            self.fields[f"{key}__duration"] = forms.IntegerField(
+                required=False,
+                min_value=1,
+                max_value=24 * 60,
+                initial=terms.duration_minutes if terms is not None else None,
+                widget=forms.NumberInput(attrs={"placeholder": service.duration_minutes}),
+            )
+            self.rows.append(service)
+
+    def bound_rows(self):
+        return [
+            (
+                service,
+                self[f"{service.id}__offered"],
+                self[f"{service.id}__price"],
+                self[f"{service.id}__duration"],
+            )
+            for service in self.rows
+        ]
+
+    def terms(self) -> list[MasterServiceTermsInput]:
+        result = []
+        for service in self.rows:
+            key = str(service.id)
+            price = self.cleaned_data.get(f"{key}__price")
+            result.append(
+                MasterServiceTermsInput(
+                    service_id=service.id,
+                    is_offered=bool(self.cleaned_data.get(f"{key}__offered")),
+                    price_amount=Money.from_major(price).amount if price is not None else None,
+                    duration_minutes=self.cleaned_data.get(f"{key}__duration"),
+                )
+            )
+        return result

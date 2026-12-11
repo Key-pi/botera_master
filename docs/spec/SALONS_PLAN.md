@@ -1,0 +1,114 @@
+# Salons Plan (several masters under one partner)
+
+Status: approved direction, 2026-12-11 (user: "можешь приступать к салонам", and the four
+answers recorded in `docs/discovery/DECISION_LOG.md`). Phase 1 is partly built (see Built So
+Far); each phase updates this file and the current references when it ships.
+
+## Goal
+
+A partner can be a salon: one bot, one admin, one set of clients, and several masters, each with
+an own calendar, working hours, and services. A solo master stays exactly as today: a salon with
+one master, with no new steps and no new screens until a second master is added.
+
+## Decisions
+
+From the user, 2026-12-11:
+
+1. Booking order is a salon setting: "service, then master" (with an "any free master" choice)
+   or "master, then that master's services".
+2. One salon catalog. Each service lists the masters who perform it; a master may have an own
+   price and duration for a service.
+3. Masters who are not the owner work only in the Telegram bot and the Mini App: their own
+   calendar, appointments, requests, and working hours. The salon admin (web) is for the owner.
+4. Who confirms booking requests and who is notified about bookings is a salon setting.
+
+Defaults proposed by Claude in this plan (change any of them before its phase starts):
+
+- A master is a `BookingResource` (the calendar that already guards against overlaps) with a
+  short profile. The existing default resource becomes the salon's first master, named after the
+  partner, so existing data needs no other move.
+- Clients, their history, penalties and debts, broadcasts, messaging, the bot, the Mini App, its
+  texts and colors, and booking rules (confirmation mode, near-fit, horizons, penalties, reminders)
+  belong to the salon and are shared by all masters.
+- One booking is done by one master, also when it has several services. Splitting a visit
+  between masters is out of scope.
+- "Any free master": the dates and times offered are those at which at least one suitable master
+  (one who performs every chosen service) is free, with that master's own durations. At booking
+  the first free suitable master in the salon's master order gets the appointment; the client
+  sees the master and the price before confirming.
+- A client's reschedule keeps the master. The owner can move a booking to another master in admin.
+- One location. Branches are a later question.
+- Masters do not log in to the admin, but every action needs an actor for the audit trail and
+  for permission checks. Each master therefore gets a platform user without admin access
+  (`is_staff` false, no owner group), created when the master is added, and linked to the
+  master's Telegram account through a signed invitation link (the same mechanism as today's
+  master link). Services check that such a user acts only on appointments of their own master.
+
+## Data Model (proposed)
+
+| Change | Notes |
+| --- | --- |
+| `BookingResource`: new `description` (built; short, shown to clients); `user` (the master's platform user, phase 3); `photo` later | sort order and active already exist; `type` stays as it is |
+| new `schedule.MasterService` (built) | `partner`, `booking_resource`, `service`, `is_offered`, `price_amount` and `duration_minutes` (empty: the service's own); unique per (`booking_resource`, `service`). Rows are exceptions: without a row a master performs the service at catalog terms, so a new service or master needs no setup |
+| `PartnerScheduleSettings`: `booking_flow` (`service_first` / `master_first`), `offer_any_master` | built with defaults that keep today's flow; edited and used from phase 2 |
+| `PartnerNotificationSettings`: `requests_handled_by` (`master` / `admins` / `master_and_admins`) | who gets new requests and booking notifications and may confirm or decline; the owner can always act in admin |
+| `PartnerTelegramContact.role` gains `master`, with a `booking_resource` link | a master's contact sees and acts on that master's calendar only; `owner_master` and `admin_recipient` see every master |
+| `AvailabilityTemplate`: optional `booking_resource` | a template can belong to one master or be shared |
+
+Every model change goes to `SCHEMA_DRAFT.md`, every new rule to a service or selector with tests and
+a Channel Parity row, as for the rest of the product.
+
+## Channels
+
+- Bot (client): the booking flow follows `booking_flow`; master choice screens; the master's name
+  in summaries, confirmations, reminders, and the client's booking list (new content placeholders
+  `{master_name}`). A salon with one active master never shows a master choice.
+- Mini App (client): the same order and choices; master shown on tickets and lists.
+- Bot and Mini App (master): a master sees only their calendar, lists, requests, and working
+  hours; the owner and admin recipients see all masters with a master filter.
+- Admin (owner): Masters page (add, rename, describe, order, deactivate, invitation link), services
+  per master with price and duration overrides, the calendar by master (filter and a day view with a
+  column per master), manual appointments with a master, moving a booking to another master,
+  reports split by master, and the new salon settings.
+
+## Phases
+
+1. Foundation: masters, `MasterService`, the new settings fields, the data migration (the default
+   resource becomes the first master and offers every active service); selectors that list
+   suitable masters and their price and duration; slot search per master and for "any master";
+   admin pages for masters and services per master; the admin calendar filtered by master.
+   Booking channels keep working unchanged on the first master.
+2. Client booking in the bot and the Mini App with both orders and "any master"; the master on
+   every client surface and in client notifications.
+3. Masters in Telegram: invitation links, master users, master-scoped workspace in the bot and the
+   Mini App, permission checks in the appointment and schedule services, `requests_handled_by`
+   routing of notifications and confirmations.
+4. Owner overview: admin day view with a column per master, moving bookings between masters,
+   reports by master, the Mini App owner view with a master filter.
+5. Pilot with one salon.
+
+## Built So Far
+
+Phase 1, 2026-12-11 (`tests/test_salon_masters.py`):
+
+- Models: `BookingResource.description`, `schedule.MasterService`, the two booking settings
+  (migration `schedule.0006`).
+- Services `create_master`, `update_master` (the first master stays on; no switching off with
+  bookings ahead), `set_master_service_terms`; selectors `master_service_terms`,
+  `masters_for_services`, `master_service_rows`, `master_in_partners`.
+- Admin: the Masters page (`/partner/calendar/masters/`) and a page per master with the services
+  table; a Masters link in every workspace menu; the calendar's resource selector is labelled
+  Master.
+- Not yet in phase 1: slot search for a chosen master and for "any master" with the master's own
+  durations (moves to phase 2 together with the client flows that use it).
+
+## Not In Scope Yet
+
+Branches (several addresses), master photos, payroll or commissions, per-master booking rules
+(own confirmation mode or horizons), clients choosing several masters in one visit.
+
+## Documents To Update While Building
+
+`PRODUCT_REQUIREMENTS.md` (salon behavior per phase), `SCHEMA_DRAFT.md`, `ARCHITECTURE_DECISIONS.md`
+> Channel Parity, `RUNBOOK_DRAFT.md` (admin pages, invitation links), `MINI_APP_PLAN.md` (master
+choice and filters), `DECISION_LOG.md`, `OPEN_QUESTIONS.md`, `CLAUDE.md`.

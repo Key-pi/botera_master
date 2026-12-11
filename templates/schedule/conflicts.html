@@ -288,6 +288,7 @@
       <nav class="conflict-workspace-nav" aria-label="{% translate 'Partner workspace' %}">
         <a href="{% url 'partners:dashboard' %}?partner={{ selected_partner.pk }}">{% translate "Dashboard" %}</a>
         <a aria-current="page" href="{% url 'schedule:calendar' %}?partner={{ selected_partner.pk }}">{% translate "Calendar" %}</a>
+        <a href="{% url 'schedule:masters' %}?partner={{ selected_partner.pk }}">{% translate "Masters" %}</a>
         <a href="{% url 'admin:appointments_appointment_changelist' %}?partner__id__exact={{ selected_partner.pk }}">{% translate "Appointments" %}</a>
         <a href="{% url 'admin:clients_clientprofile_changelist' %}?partner__id__exact={{ selected_partner.pk }}">{% translate "Clients" %}</a>
         <a href="{% url 'admin:catalog_service_changelist' %}?partner__id__exact={{ selected_partner.pk }}">{% translate "Catalog" %}</a>

@@ -235,6 +235,7 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/partner/setup/` | Setup guide shared with readiness checks |
 | `/partner/calendar/` | Day/week/month calendar, range selection on the day/week time strip (prefills quick create through `?create=1&date=&start=&end=&type=`), quick create, copy day/week, appointment panel (including **Edit private note**) |
 | `/partner/calendar/conflicts/` | Active and kept schedule conflicts with bulk keep/reopen/reschedule-request actions |
+| `/partner/calendar/masters/` | Salon masters: list, add (name, description for clients, order); each master's page edits these, switches the master off, and sets the services they perform with an own price or duration. The calendar's Master selector shows one master's hours and bookings |
 | `/partner/finance/` | Day/week/month revenue, expected revenue, expenses; paid penalties count on the date they were marked paid |
 | `/partner/bot/` | Bot workspace: Instance, Settings, Menus, Mini App, Content, Notifications, Booking, Penalties tabs; each tab lists its recent changes, and a "Settings need attention" block appears when stored values fail current validation |
 | `/admin/notifications/schedulednotification/<id>/resend/` | POST only: queue one partner-visible failed notification again (used by the dashboard button; the changelist also has a bulk **Resend selected failed notifications** action) |

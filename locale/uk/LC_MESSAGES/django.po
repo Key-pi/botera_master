@@ -5980,3 +5980,120 @@ msgstr "Зберегти кольори"
 
 msgid "Mini App colors saved."
 msgstr "Кольори міні-застосунку збережено."
+
+msgid "Service, then master"
+msgstr "Спочатку послуга, потім майстер"
+
+msgid "Master, then services"
+msgstr "Спочатку майстер, потім послуги"
+
+msgid "booking order"
+msgstr "порядок запису"
+
+msgid "offer any free master"
+msgstr "пропонувати будь-якого вільного майстра"
+
+msgid "master"
+msgstr "майстер"
+
+msgid "performs this service"
+msgstr "виконує цю послугу"
+
+msgid "own price"
+msgstr "власна ціна"
+
+msgid "own duration in minutes"
+msgstr "власна тривалість у хвилинах"
+
+msgid "master service"
+msgstr "послуга майстра"
+
+msgid "master services"
+msgstr "послуги майстрів"
+
+msgid "Description for clients"
+msgstr "Опис для клієнтів"
+
+msgid "A short line clients see next to the name, for example a specialty."
+msgstr "Короткий рядок, який клієнти бачать поруч з іменем, наприклад спеціалізація."
+
+msgid "Masters are listed by this number; with any free master the first free one gets the booking."
+msgstr "Майстри йдуть за цим числом; коли клієнт обирає будь-якого вільного майстра, запис отримує перший вільний."
+
+msgid "Works in the salon"
+msgstr "Працює в салоні"
+
+msgid "Master added. Set their services and hours."
+msgstr "Майстра додано. Налаштуйте його послуги й робочий час."
+
+msgid "Masters"
+msgstr "Майстри"
+
+msgid "Master not found."
+msgstr "Майстра не знайдено."
+
+msgid "Master saved."
+msgstr "Майстра збережено."
+
+msgid "Services saved."
+msgstr "Послуги збережено."
+
+msgid "Unknown action."
+msgstr "Невідома дія."
+
+msgid "Each master has an own calendar, working hours, and services. Bookings added in the calendar can go to any master; clients book the first master until choosing a master arrives in the bot and the app."
+msgstr "У кожного майстра свій календар, робочий час і послуги. Записи, додані в календарі, можуть бути до будь-якого майстра; клієнти записуються до першого майстра, доки вибір майстра не з'явиться в боті й застосунку."
+
+msgid "first master"
+msgstr "перший майстер"
+
+msgid "Works"
+msgstr "Працює"
+
+msgid "Switched off"
+msgstr "Вимкнено"
+
+msgid "Add a master"
+msgstr "Додати майстра"
+
+msgid "Add master"
+msgstr "Додати майстра"
+
+msgid "No partner is available to you."
+msgstr "Вам не доступний жоден партнер."
+
+msgid "All masters"
+msgstr "Усі майстри"
+
+msgid "Calendar and working hours"
+msgstr "Календар і робочий час"
+
+msgid "The salon's first master stays on; rename it if needed."
+msgstr "Перший майстер салону лишається увімкненим; за потреби перейменуйте його."
+
+msgid "Save master"
+msgstr "Зберегти майстра"
+
+msgid "Untick a service the master does not perform. Leave price or duration empty to use the catalog value shown in grey."
+msgstr "Зніміть позначку з послуги, яку майстер не виконує. Залиште ціну чи тривалість порожніми, щоб використовувати значення з каталогу (сірим)."
+
+msgid "Performs"
+msgstr "Виконує"
+
+msgid "Own price, UAH"
+msgstr "Власна ціна, грн"
+
+msgid "Own duration, min"
+msgstr "Власна тривалість, хв"
+
+msgid "inactive"
+msgstr "неактивна"
+
+msgid "The catalog has no services yet."
+msgstr "У каталозі ще немає послуг."
+
+msgid "Save services"
+msgstr "Зберегти послуги"
+
+msgid "Service from the catalog"
+msgstr "Послуга з каталогу"

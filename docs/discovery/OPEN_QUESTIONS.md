@@ -16,6 +16,11 @@ The questions raised by the 2026-11-14 audit were answered on 2026-12-10 (see be
 Open questions for the Telegram Mini App (`docs/spec/MINI_APP_PLAN.md`), each with the phase that
 needs the answer:
 
+Salons (`docs/spec/SALONS_PLAN.md`, user decisions of 2026-12-11 in `DECISION_LOG.md`): the plan
+lists defaults Claude proposed (a master is a calendar resource with a non-admin platform user,
+one master per visit, "any free master" assigns the first free master in the salon's order, a
+reschedule keeps the master, one location); each may change before its phase starts.
+
 - Before the store apps (phase 6): one Botera app or a branded app per partner (Apple accepts
   template apps only from the content provider, guideline 4.2.6); the login method without
   Telegram; in-app account deletion, which Apple requires and which reopens the deferred
@@ -127,6 +132,5 @@ These are explicitly not required to start the MVP implementation.
 - For post-MVP manual prepayment by requisites, how should it be marked: requested, sent, confirmed, rejected, expired?
 - For post-MVP manual prepayment, should the client send proof through the bot and the master approve it with inline buttons?
 - How should the future Botera ecosystem layer, including cross-product promotions, bonuses, and partner programs, stay separate from BoteraMaster MVP?
-- How should future studio/multi-master support extend the current partner model without breaking MVP assumptions?
 - Which future external integrations, if any, should be prioritized after MVP: Google Calendar, online payments, Instagram, WhatsApp, SMS, email, or something else?
 - What moderation/abuse/reporting controls should be added later if bot-mediated client-master messages create support or misuse cases?

@@ -24,12 +24,14 @@ from apps.schedule.models import (
     MAX_BLOCKED_TIME_LENGTH,
     MAX_BOOKING_HORIZON_DAYS,
     MAX_CANCELLATION_DEADLINE_HOURS,
+    MAX_MASTER_SERVICE_DURATION_MINUTES,
     MAX_NEAR_FIT_TOLERANCE_MINUTES,
     AvailabilityTemplate,
     AvailabilityTemplateWindow,
     AvailabilityWindow,
     BlockedTime,
     BookingResource,
+    MasterService,
     PartnerScheduleSettings,
     ScheduleConflictAcknowledgement,
     generate_advisory_lock_key,
@@ -43,6 +45,8 @@ from apps.schedule.selectors import (
 )
 
 MAX_SCHEDULE_CONFLICT_BULK_SIZE = 100
+MAX_MASTER_SORT_ORDER = 9999
+MAX_MASTER_PRICE_AMOUNT = 2_147_483_647
 
 
 @dataclass(frozen=True)
@@ -107,6 +111,213 @@ def get_or_create_default_booking_resource(*, partner: Partner) -> BookingResour
             continue
 
     raise ValidationError("Could not allocate a booking resource lock key.")
+
+
+@dataclass(frozen=True)
+class MasterServiceTermsInput:
+    """One line of a master's services form: performs it, and own price or duration."""
+
+    service_id: UUID
+    is_offered: bool
+    price_amount: int | None = None
+    duration_minutes: int | None = None
+
+
+def _clean_master_details(*, name: str, description: str, sort_order: int) -> tuple[str, str]:
+    cleaned_name = (name or "").strip()
+    if not cleaned_name:
+        raise ValidationError({"name": "Enter the master's name."})
+    if len(cleaned_name) > 255:
+        raise ValidationError({"name": "Keep the name within 255 characters."})
+    cleaned_description = (description or "").strip()
+    if len(cleaned_description) > 500:
+        raise ValidationError({"description": "Keep the description within 500 characters."})
+    if not 0 <= sort_order <= MAX_MASTER_SORT_ORDER:
+        raise ValidationError({"sort_order": f"Use an order from 0 to {MAX_MASTER_SORT_ORDER}."})
+    return cleaned_name, cleaned_description
+
+
+def create_master(
+    *,
+    actor: User,
+    partner: Partner,
+    name: str,
+    description: str = "",
+    sort_order: int | None = None,
+) -> BookingResource:
+    """Add a master (an own calendar) to the salon; performs every service until limited."""
+
+    ensure_partner_access(actor, partner)
+    if sort_order is None:
+        last = (
+            BookingResource.objects.filter(partner=partner).order_by("-sort_order").first()
+        )
+        sort_order = min((last.sort_order + 1) if last else 0, MAX_MASTER_SORT_ORDER)
+    cleaned_name, cleaned_description = _clean_master_details(
+        name=name, description=description, sort_order=sort_order
+    )
+    # The salon's first calendar must exist, so a new master never becomes the default.
+    get_or_create_default_booking_resource(partner=partner)
+    for _attempt in range(5):
+        try:
+            with transaction.atomic():
+                master = BookingResource.objects.create(
+                    partner=partner,
+                    name=cleaned_name,
+                    description=cleaned_description,
+                    sort_order=sort_order,
+                    advisory_lock_key=generate_advisory_lock_key(),
+                )
+                record_audit_event(
+                    partner=partner,
+                    actor=actor,
+                    event_type="schedule.master_created",
+                    target=master,
+                    message="Master added.",
+                    payload={"sort_order": sort_order},
+                )
+            return master
+        except IntegrityError:
+            continue
+    raise ValidationError("Could not allocate a booking resource lock key.")
+
+
+def update_master(
+    *,
+    actor: User,
+    master: BookingResource,
+    name: str,
+    description: str,
+    sort_order: int,
+    is_active: bool,
+) -> BookingResource:
+    """Rename, describe, reorder, or switch a master on or off.
+
+    The salon's first calendar (the default resource) stays active: booking falls back to it.
+    A master with requested or confirmed bookings ahead cannot be switched off until they are
+    moved or cancelled.
+    """
+
+    partner = master.partner
+    ensure_partner_access(actor, partner)
+    cleaned_name, cleaned_description = _clean_master_details(
+        name=name, description=description, sort_order=sort_order
+    )
+    with transaction.atomic():
+        stored = BookingResource.objects.select_for_update().get(pk=master.pk, partner=partner)
+        if stored.is_active and not is_active:
+            if stored.is_default:
+                raise ValidationError(
+                    {"is_active": "The salon's first master stays active; rename it instead."}
+                )
+            if Appointment.objects.filter(
+                booking_resource=stored,
+                status__in=(Appointment.Status.REQUESTED, Appointment.Status.CONFIRMED),
+                end_at__gt=timezone.now(),
+            ).exists():
+                raise ValidationError(
+                    {
+                        "is_active": "This master has bookings ahead; move or cancel them before "
+                        "switching the master off."
+                    }
+                )
+        previous = {
+            "name_changed": stored.name != cleaned_name,
+            "sort_order": stored.sort_order,
+            "is_active": stored.is_active,
+        }
+        stored.name = cleaned_name
+        stored.description = cleaned_description
+        stored.sort_order = sort_order
+        stored.is_active = bool(is_active)
+        stored.save(update_fields=["name", "description", "sort_order", "is_active", "updated_at"])
+        record_audit_event(
+            partner=partner,
+            actor=actor,
+            event_type="schedule.master_updated",
+            target=stored,
+            message="Master updated.",
+            payload={
+                "previous": previous,
+                "sort_order": stored.sort_order,
+                "is_active": stored.is_active,
+            },
+        )
+    return stored
+
+
+def set_master_service_terms(
+    *,
+    actor: User,
+    master: BookingResource,
+    terms: Sequence[MasterServiceTermsInput],
+) -> None:
+    """Which catalog services the master performs, and at what own price or duration.
+
+    A service performed at the catalog terms keeps no row; services left out of ``terms``
+    keep their current rows.
+    """
+
+    partner = master.partner
+    ensure_partner_access(actor, partner)
+    service_ids = [item.service_id for item in terms]
+    if len(set(service_ids)) != len(service_ids):
+        raise ValidationError({"services": "Each service may be listed once."})
+    known = set(
+        Service.objects.filter(partner=partner, id__in=service_ids).values_list("id", flat=True)
+    )
+    errors = {}
+    for item in terms:
+        if item.service_id not in known:
+            errors[str(item.service_id)] = "Unknown service."
+            continue
+        if item.price_amount is not None and not 0 <= item.price_amount <= MAX_MASTER_PRICE_AMOUNT:
+            errors[str(item.service_id)] = "Use a price of zero or more."
+        if item.duration_minutes is not None and not (
+            1 <= item.duration_minutes <= MAX_MASTER_SERVICE_DURATION_MINUTES
+        ):
+            errors[str(item.service_id)] = "Use a duration from 1 minute to 24 hours."
+    if errors:
+        raise ValidationError(errors)
+    changed = []
+    with transaction.atomic():
+        stored = BookingResource.objects.select_for_update().get(pk=master.pk, partner=partner)
+        rows = {
+            row.service_id: row
+            for row in MasterService.objects.select_for_update().filter(booking_resource=stored)
+        }
+        for item in terms:
+            row = rows.get(item.service_id)
+            plain = item.is_offered and item.price_amount is None and item.duration_minutes is None
+            if plain:
+                if row is not None:
+                    row.delete()
+                    changed.append(str(item.service_id))
+                continue
+            values = {
+                "is_offered": bool(item.is_offered),
+                "price_amount": item.price_amount,
+                "duration_minutes": item.duration_minutes,
+            }
+            if row is None:
+                MasterService.objects.create(
+                    partner=partner, booking_resource=stored, service_id=item.service_id, **values
+                )
+                changed.append(str(item.service_id))
+            elif any(getattr(row, field) != value for field, value in values.items()):
+                for field, value in values.items():
+                    setattr(row, field, value)
+                row.save(update_fields=[*values, "updated_at"])
+                changed.append(str(item.service_id))
+        if changed:
+            record_audit_event(
+                partner=partner,
+                actor=actor,
+                event_type="schedule.master_services_updated",
+                target=stored,
+                message="Master services updated.",
+                payload={"services": sorted(changed)},
+            )
 
 
 def update_schedule_settings(

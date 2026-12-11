@@ -1,0 +1,97 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    .salon-masters { display: grid; gap: 18px; max-width: 1100px; }
+    .salon-masters h1 { font-size: 1.5rem; margin: 0 0 6px; }
+    .salon-help { color: var(--body-quiet-color); margin: 0; max-width: 760px; }
+    .salon-nav { border-bottom: 1px solid var(--hairline-color); border-top: 1px solid var(--hairline-color); display: flex; flex-wrap: wrap; }
+    .salon-nav a { border-right: 1px solid var(--hairline-color); font-weight: 600; padding: 12px 14px; text-decoration: none; }
+    .salon-nav a[aria-current="page"] { background: var(--selected-bg); }
+    .salon-table { border-collapse: collapse; width: 100%; }
+    .salon-table th, .salon-table td { border-bottom: 1px solid var(--hairline-color); padding: 10px 12px; text-align: left; vertical-align: top; }
+    .salon-muted { color: var(--body-quiet-color); }
+    .salon-card { border: 1px solid var(--hairline-color); border-radius: 6px; padding: 16px; }
+    .salon-card h2 { font-size: 1.1rem; margin: 0 0 12px; }
+    .salon-field { display: grid; gap: 4px; margin-bottom: 12px; max-width: 520px; }
+    .salon-field input[type="text"], .salon-field textarea { width: 100%; box-sizing: border-box; }
+    .salon-field .helptext { color: var(--body-quiet-color); font-size: 0.8125rem; }
+    .salon-errors { color: var(--error-fg); margin: 0 0 8px; }
+  </style>
+{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="salon-masters">
+  <div>
+    <h1>{% translate "Masters" %}{% if selected_partner %} · {{ selected_partner.name }}{% endif %}</h1>
+    <p class="salon-help">{% translate "Each master has an own calendar, working hours, and services. Bookings added in the calendar can go to any master; clients book the first master until choosing a master arrives in the bot and the app." %}</p>
+  </div>
+
+  {% if selected_partner %}
+    <nav class="salon-nav" aria-label="{% translate 'Partner workspace' %}">
+      <a href="{% url 'partners:dashboard' %}?partner={{ selected_partner.pk }}">{% translate "Dashboard" %}</a>
+      <a href="{% url 'schedule:calendar' %}?partner={{ selected_partner.pk }}">{% translate "Calendar" %}</a>
+      <a href="{% url 'schedule:masters' %}?partner={{ selected_partner.pk }}" aria-current="page">{% translate "Masters" %}</a>
+      <a href="{% url 'admin:catalog_service_changelist' %}?partner__id__exact={{ selected_partner.pk }}">{% translate "Catalog" %}</a>
+      <a href="{% url 'bot:workspace' %}?partner={{ selected_partner.pk }}">{% translate "Bot" %}</a>
+    </nav>
+
+    {% if partners|length > 1 %}
+      <form method="get">
+        <label for="masters-partner">{% translate "Partner" %}</label>
+        <select id="masters-partner" name="partner" onchange="this.form.submit()">
+          {% for partner in partners %}
+            <option value="{{ partner.pk }}"{% if partner.pk == selected_partner.pk %} selected{% endif %}>{{ partner.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    {% endif %}
+
+    <table class="salon-table">
+      <thead>
+        <tr>
+          <th>{% translate "Name" %}</th>
+          <th>{% translate "Description for clients" %}</th>
+          <th>{% translate "Order" %}</th>
+          <th>{% translate "Status" %}</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for master in masters %}
+          <tr>
+            <td><a href="{% url 'schedule:master_detail' master.pk %}">{{ master.name }}</a>{% if master.is_default %} <span class="salon-muted">({% translate "first master" %})</span>{% endif %}</td>
+            <td class="salon-muted">{{ master.description|default:"—" }}</td>
+            <td>{{ master.sort_order }}</td>
+            <td>{% if master.is_active %}{% translate "Works" %}{% else %}<span class="salon-muted">{% translate "Switched off" %}</span>{% endif %}</td>
+            <td><a href="{% url 'schedule:calendar' %}?partner={{ selected_partner.pk }}&amp;resource={{ master.pk }}">{% translate "Calendar" %}</a></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <form class="salon-card" method="post">
+      {% csrf_token %}
+      <h2>{% translate "Add a master" %}</h2>
+      {% for error in form.non_field_errors %}<p class="salon-errors">{{ error }}</p>{% endfor %}
+      {% for field in form %}
+        {% if field.name != "is_active" %}
+          <div class="salon-field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+            {% for error in field.errors %}<span class="salon-errors">{{ error }}</span>{% endfor %}
+          </div>
+        {% endif %}
+      {% endfor %}
+      <button class="default" type="submit">{% translate "Add master" %}</button>
+    </form>
+  {% else %}
+    <p class="salon-help">{% translate "No partner is available to you." %}</p>
+  {% endif %}
+</div>
+{% endblock %}
