@@ -9,6 +9,13 @@ export type AppointmentSummary = Schemas["AppointmentOut"];
 export type Proposal = Schemas["ProposalOut"];
 export type DateOption = Schemas["DateOptionOut"];
 export type SlotOption = Schemas["SlotOptionOut"];
+export type Calendar = Schemas["CalendarOut"];
+export type CalendarEntry = Schemas["CalendarEntryOut"];
+export type MasterAppointment = Schemas["MasterAppointmentDetailOut"];
+export type MasterAppointmentSummary = Schemas["MasterAppointmentOut"];
+export type PenaltyOffer = Schemas["PenaltyOfferOut"];
+export type MasterService = Schemas["MasterServiceOut"];
+export type Conflict = Schemas["ConflictOut"];
 
 /** An API error with the stable code the server sends (MINI_APP_PLAN.md > Error codes). */
 export class ApiError extends Error {

@@ -96,3 +96,32 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 }
 .bottom-bar .button { flex: 1; }
 .bottom-total { font-weight: 600; }
+
+/* Master: calendar and schedule. */
+.segmented { display: flex; background: var(--bg-secondary); border-radius: var(--radius); padding: 3px; gap: 3px; }
+.segment { flex: 1; border: none; border-radius: calc(var(--radius) - 3px); padding: 8px; font: inherit; color: var(--text); background: transparent; cursor: pointer; }
+.segment-on { background: var(--bg); font-weight: 600; }
+.calendar-nav { display: grid; grid-template-columns: 48px 1fr 48px; gap: 8px; align-items: center; }
+.calendar-title { text-align: center; font-weight: 600; }
+.day-header { border: none; background: transparent; color: var(--text); font: inherit; font-weight: 600; text-align: left; padding: 6px 0 0; cursor: pointer; }
+.day-today { color: var(--link); }
+.slot-row {
+  display: flex; justify-content: space-between; gap: 12px; align-items: center; width: 100%;
+  border: none; border-radius: var(--radius); padding: 10px 12px; font: inherit; color: var(--text); text-align: left; cursor: pointer;
+}
+.slot-row:disabled { cursor: default; opacity: 0.6; }
+.slot-availability { background: color-mix(in srgb, #1e8e3e 14%, var(--bg-secondary)); }
+.slot-blocked { background: color-mix(in srgb, var(--hint) 22%, var(--bg-secondary)); }
+.slot-selected { background: color-mix(in srgb, var(--button) 18%, var(--bg-secondary)); }
+.month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.month-weekday { text-align: center; }
+.month-day {
+  aspect-ratio: 1; border: none; border-radius: 10px; background: var(--bg-secondary); color: var(--text); font: inherit;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer;
+}
+.month-works { box-shadow: inset 0 -3px 0 color-mix(in srgb, #1e8e3e 55%, transparent); }
+.month-count { font-size: 0.75rem; background: var(--button); color: var(--button-text); border-radius: 999px; padding: 0 6px; }
+.month-conflict { background: var(--danger); }
+.link { color: var(--link); text-decoration: none; }
+.link-button { border: none; background: transparent; padding: 0; font: inherit; color: var(--text); text-align: left; cursor: pointer; flex: 1; }
+.card .input { background: var(--bg); }

@@ -19,7 +19,7 @@ from apps.appointments.client_booking import (
     create_requested_alternative_proposal,
 )
 from apps.appointments.models import Appointment
-from apps.appointments.proposals import appointment_allows_time_proposal
+from apps.appointments.proposals import MAX_PROPOSED_TIMES, appointment_allows_time_proposal
 from apps.appointments.selectors import appointment_for_partner_by_id
 from apps.appointments.services import (
     confirm_requested_appointment,
@@ -32,7 +32,7 @@ from .content import common_label, system_text
 from .services import render_content_template
 
 MASTER_REQUEST_CALLBACK_PREFIX = "mr"
-MASTER_PROPOSAL_SELECTION_LIMIT = 5
+MASTER_PROPOSAL_SELECTION_LIMIT = MAX_PROPOSED_TIMES
 
 
 @dataclass(frozen=True, slots=True)

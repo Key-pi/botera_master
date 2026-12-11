@@ -1,9 +1,9 @@
 # Telegram Mini App Plan
 
 Status: approved direction, 2026-12-10. Phase 2 (API foundation) and phase 3 (client API and
-client screens) were built on 2026-12-11. Not built yet: the master API and screens (phase 4),
-the bot's `web_app` buttons, Caddy serving `/app/`, and the Docker build of the frontend
-(phase 5). The user chose the stack on
+client screens) were built on 2026-12-11, phase 4 (master API and screens) on the same day. Not
+built yet: the bot's `web_app` buttons, Caddy serving `/app/`, and the Docker build of the
+frontend (phase 5). The user chose the stack on
 2026-12-10 (React + TypeScript + Vite with Capacitor later, Django Ninja, signed session tokens,
 a `frontend/` folder in this repository; see `DECISION_LOG.md`). Choices still open are listed in
 `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance.
@@ -42,8 +42,8 @@ These come from the existing system and are not up for choice:
   `pending_client_request`. The frontend shows what the API says is allowed; it does not
   re-derive rules.
 - Money is stored in kopecks; the API returns minor units plus currency and the frontend formats
-  them. Times are returned as ISO 8601 with the partner's offset; the partner time zone decides
-  day boundaries.
+  them. Times are returned as ISO 8601 with an explicit offset (stored times come back in UTC);
+  the frontend shows them in the partner's time zone, which also decides day boundaries.
 - Languages are `uk`, `ru`, and `en`; a client sees their profile language, a master the partner
   language.
 - A paused or suspended partner or bot refuses client actions the same way the bot does
@@ -179,8 +179,12 @@ Master (actor: `PartnerTelegramContact.user`):
 | `GET /master/schedule/conflicts`; acknowledge, reopen, request reschedules | `upcoming_schedule_conflicts_for_partner` and the conflict services |
 
 Before the master schedule endpoints, the calendar view's form handling
-(`apps/schedule/views.py` `_run_quick_create`, `_run_schedule_copy`) is checked for rules that
-live in the view rather than in services; any found move into `schedule.services` first.
+(`apps/schedule/views.py` `_run_quick_create`, `_run_schedule_copy`) was checked for rules that
+live in the view rather than in services (2026-12-11). None had to move: the "not in the past",
+"end after start", and "another target period" checks are already in `schedule.services`; the
+form only turns a local date and wall-clock times into aware datetimes, and the API does the
+same. The window form's "confirm before uncovering bookings" step uses the shared selector
+`availability_window_change_conflicts`, and the API asks for the same confirmation.
 
 ## Frontend
 
@@ -277,7 +281,9 @@ Phase 2, 2026-12-11 (`apps/app_api`, `tests/test_app_api.py`):
 - `POST /api/app/v1/auth/telegram` with `{bot_id, init_data}`. The bot id is the partner bot's
   Telegram id; the backend checks `initData` with that bot's token (HMAC as Telegram
   documents), refuses data older than 10 minutes, and returns `{token, expires_in, roles,
-  language, partner, client}`. A linked master gets the `master` role and no client profile; anyone
+  language, partner, client}`. A linked master whose user still owns the partner (an active user
+  with an active owner membership, checked again on every request, as the bot does) gets the
+  `master` role and no client profile; anyone
   else becomes or stays a client of the partner, as with `/start` in the bot.
 - `GET /api/app/v1/me` with `Authorization: Bearer <token>` returns the same profile part.
 - The token is signed and lives 12 hours. Every request loads the partner and its bot again; a
@@ -333,6 +339,10 @@ a lost response the app reloads the booking. `PATCH profile` saves all fields or
 | 404 | `not_found` | Missing, or belongs to another client or partner |
 | 409 | `request_in_progress` | The same create request is still running |
 | 422 | `idempotency_key_reused` | The key was used for a different request body |
+| 409 | `proposal_outdated` | The master's proposal was answered, withdrawn, or replaced; reload the card |
+| 409 | `request_outdated` | The client's request was answered or replaced; reload the card |
+| 409 | `debts_changed` | The client's debts differ from the ones shown; reload the card |
+| 409 | `confirm_conflicts` | The window change would leave confirmed appointments outside availability; preview them and send `confirm_conflicts` |
 | 429 | `too_many_requests` | Too many login attempts from one address |
 
 Phase 3, client screens, 2026-12-11 (`frontend/`, see `frontend/README.md`): home with the
@@ -342,9 +352,63 @@ accept / decline / another time, the client's own pending request, reschedule, c
 late-cancellation policy), all bookings and history, and profile (name, phone, language). The
 app reads the bot id from `/app/<bot id>/` and opens a booking from the `start_param`
 `a_<appointment id hex>` (or `book`); both are only routing hints. Times are shown in the
-partner's time zone. A linked master without a client profile sees a "coming soon" note until
-phase 4. Checked in a browser against a local Django: booking, reschedule, and cancel end to
-end. The production build is about 92 KB gzipped.
+partner's time zone. Checked in a browser against a local Django: booking, reschedule, and
+cancel end to end.
+
+Phase 4, master API, 2026-12-11 (`apps/app_api/master.py`, `master_schedule.py`,
+`tests/test_app_api_master.py`, `tests/test_app_api_master_schedule.py`). All under
+`/api/app/v1/master/`, signed in as the linked master; the master's `User` is the actor for every
+service, which re-checks partner access. The calendar and schedule use the partner's default
+active booking resource, as the admin calendar does.
+
+| Endpoint | Calls |
+| --- | --- |
+| `GET summary` | `partners.selectors.partner_dashboard_snapshot` (today, tomorrow, requests, conflicts, failed notifications) |
+| `GET calendar?view=day\|week\|month&date=` | `schedule.selectors.partner_calendar_snapshot` |
+| `GET appointments?period=requests\|today\|tomorrow\|upcoming&page=N` | `appointments.selectors.partner_appointment_list`, 20 a page |
+| `GET appointments/{id}` | the appointment, the client, and `appointment_actions` (status and correction targets, time and change proposals, penalty offers, debts with their digest, penalties to waive, the master's proposal, the client's request) |
+| `POST appointments/{id}/status` `{target, reason}` | `transition_appointment_status` (targets from `appointment_actions`) |
+| `POST appointments/{id}/correct-status` `{target, reason, client_message}` | `correct_final_appointment_status` |
+| `PUT appointments/{id}/note` `{note}` | `update_appointment_private_master_note` |
+| `GET .../times/dates`, `.../times/slots?date=`; `POST .../times` `{start_ats}` + `Idempotency-Key` | the bot's slot lists (`available_requested_alternative_*` for a request, `available_master_reschedule_*` for a booking) and `create_requested_alternative_proposal` / `create_master_reschedule_proposal`; at most `proposals.MAX_PROPOSED_TIMES` (5) times |
+| `GET services`; `POST appointments/{id}/changes` `{lines, comment, message}` + `Idempotency-Key` | `create_appointment_change_proposal`, or `change_appointment_directly` for a client the bot cannot reach; the time stays, as in the bot |
+| `POST proposals/{id}/withdraw` | `cancel_appointment_proposal`, only for the live master proposal |
+| `POST proposals/{id}/accept`, `.../decline` | `accept_appointment_proposal_option_as_partner`, `decline_appointment_proposal_as_partner`, only for the live client request |
+| `POST appointments/{id}/penalties` `{reason, late_by_minutes}`; `.../penalties/settle` | the offered no-show, late-arrival, or late-cancellation penalty; `settle_active_penalty_applications_for_appointment` |
+| `POST appointments/{id}/debts` `{fingerprint}` | `apply_penalties_to_appointment` with every applicable debt, only if `finance.selectors.penalties_fingerprint` of the current debts matches |
+| `POST penalties/{id}/waive-outdated` | `waive_penalty_no_longer_matching_status` |
+| `POST schedule/windows` `{date, start_time, end_time}` + `Idempotency-Key` | `create_availability_window` |
+| `GET schedule/windows/{id}/conflicts[?date&start_time&end_time]` | `availability_window_change_conflicts` (without times: for deleting) |
+| `PATCH schedule/windows/{id}` `{..., confirm_conflicts}`; `DELETE schedule/windows/{id}[?confirm_conflicts=true]` | `update_availability_window`, `delete_availability_window`; `409 confirm_conflicts` while bookings would be uncovered and not confirmed |
+| `POST schedule/blocked` `{date, start_time, end_time, reason}` + `Idempotency-Key`; `DELETE schedule/blocked/{id}` | `create_blocked_time`, `delete_blocked_time` |
+| `GET schedule/templates`; `POST schedule/templates/{id}/apply` `{start_date, end_date}` | `availability_templates_for_partner`, `apply_availability_template` |
+| `POST schedule/copy` `{scope: day\|week, source_date, target_date}` | `copy_schedule_day`, `copy_schedule_week` |
+| `GET schedule/conflicts?show=active\|kept`; `POST schedule/conflicts/keep`, `.../reopen`, `.../request-reschedule` `{appointment_ids}` | `upcoming_schedule_conflicts_for_partner`; `acknowledge_schedule_conflicts`, `reopen_schedule_conflicts`, `request_schedule_conflict_reschedules` |
+
+Schedule times come in as the partner's local date and `HH:MM` wall-clock times, like the admin
+quick-create form; a window or blocked time ends on the day it starts. Every date or time the
+app sends (client and master) must lie within ten years of today (`app_api.common.check_near_today`);
+farther ones get `400`. A new change line takes a service from the active catalog; a line the
+appointment already has may keep a service hidden since, as in the bot. Buttons that act on
+something replaceable send its id (proposals) or the digest of what was shown (debts); a stale one
+gets `409` and the app reloads the card. Messaging the client, resending failed notifications,
+manual appointments, and penalty payment outside an appointment stay in the bot and admin.
+
+Phase 4, master screens, 2026-12-11 (`frontend/src/screens/master/`): home with the counts of
+requests and conflicts and the calendar by day, week, or month (windows, blocked time,
+appointments with a conflict mark); the working lists; the appointment card with only the actions
+the API offers (confirm, decline with a reason, done, no-show, cancel, propose up to five free
+times, change services and prices, withdraw a proposal, answer the client's request, penalties,
+debts, mark paid, correct a status with a reason, waive an outdated penalty, private note);
+adding, moving, and deleting working hours with the list of uncovered bookings before saving;
+adding and removing blocked time; applying a weekly template; copying a day or a week; the
+conflict list (keep as is, ask to reschedule, reopen). The master sees the partner language and
+master-side status names. Someone who is both the master and a client switches sides on the home
+screen. The link parameter `m_<appointment id hex>` opens a master card, `cal` the calendar (both
+only routing hints for phase 5). Checked in a browser against a local Django: confirm a request,
+propose two times and withdraw them, propose a price change, no-show with a penalty, correction
+and waiver, shrinking a window over a booking, blocked time, keeping a conflict, a template, and
+copying a day. The production build is about 104 KB gzipped.
 
 ## Documents To Update While Building
 

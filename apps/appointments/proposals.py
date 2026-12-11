@@ -43,6 +43,9 @@ if TYPE_CHECKING:
 
 
 PROPOSAL_DEFAULT_LIFETIME = timedelta(hours=48)
+# How many times a master picks for one proposal in the bot and the Mini App; the
+# client sees each as a button. Admin builds its options with its own formset.
+MAX_PROPOSED_TIMES = 5
 
 
 @dataclass(frozen=True)

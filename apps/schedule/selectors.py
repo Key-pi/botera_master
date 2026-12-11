@@ -382,6 +382,40 @@ def blocked_times_starting_in_period(
     ).order_by("start_at", "end_at", "id")
 
 
+def availability_window_for_partner(
+    *,
+    partner: Partner,
+    window_id,
+) -> AvailabilityWindow | None:
+    """Return one availability window of this partner, or None (Mini App lookups)."""
+
+    return (
+        AvailabilityWindow.objects.filter(partner=partner, id=window_id)
+        .select_related("partner", "booking_resource")
+        .first()
+    )
+
+
+def blocked_time_for_partner(*, partner: Partner, blocked_time_id) -> BlockedTime | None:
+    """Return one blocked interval of this partner, or None (Mini App lookups)."""
+
+    return (
+        BlockedTime.objects.filter(partner=partner, id=blocked_time_id)
+        .select_related("partner", "booking_resource")
+        .first()
+    )
+
+
+def availability_template_for_partner(
+    *,
+    partner: Partner,
+    template_id,
+) -> AvailabilityTemplate | None:
+    """Return one availability template of this partner, or None (Mini App lookups)."""
+
+    return AvailabilityTemplate.objects.filter(partner=partner, id=template_id).first()
+
+
 def availability_templates_for_partner(
     partner: Partner,
     *,

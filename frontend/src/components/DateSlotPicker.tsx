@@ -16,11 +16,14 @@ export function DateSlotPicker({
   loadDates,
   loadSlots,
   onPick,
+  selected = [],
 }: {
   queryKey: readonly unknown[];
   loadDates: () => Promise<{ dates: DateOption[] }>;
   loadSlots: (date: string) => Promise<{ slots: SlotOption[] }>;
   onPick: (slot: SlotOption) => void;
+  /** Slots already chosen (several can be picked, e.g. a master's proposal). */
+  selected?: string[];
 }) {
   const { language, t } = useI18n();
   const { timeZone } = useSession();
@@ -67,7 +70,12 @@ export function DateSlotPicker({
       {slots.data && !slots.data.slots.length ? <Notice>{t("booking.noSlots")}</Notice> : null}
       <div className="grid grid-times">
         {slots.data?.slots.map((slot) => (
-          <Button key={slot.start_at} variant="secondary" onClick={() => onPick(slot)}>
+          <Button
+            key={slot.start_at}
+            variant={selected.includes(slot.start_at) ? "primary" : "secondary"}
+            aria-pressed={selected.includes(slot.start_at) || undefined}
+            onClick={() => onPick(slot)}
+          >
             {formatTime(slot.start_at, timeZone, language)}
             {slot.is_near_fit ? <span className="muted small"> · {t("booking.nearFit")}</span> : null}
           </Button>

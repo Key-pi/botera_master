@@ -3,7 +3,7 @@
 Status: finalized architecture-decision backlog, last updated on 2026-12-11; the decisions below
 are implemented. The deferred list was reconciled with the implementation on 2026-11-14 and
 2026-12-10; the Channel Parity section (2026-12-10) maps each operation to its service for the
-bot, admin, and the planned Mini App.
+bot, admin, and the Mini App.
 
 This document records approved architecture-preparation decisions and deferred technical decisions for BoteraMaster MVP. It does not approve final code structure, framework boundaries, database schema, migrations, dependencies, AGENTS.md, project skills, or application code.
 
@@ -402,8 +402,8 @@ partner and bot on every request. Details and error codes: `MINI_APP_PLAN.md`.
 
 Added 2026-12-10. BoteraMaster has three channels: the partner's Telegram bot (client
 flows and the master workspace), the Django admin with the partner web views (dashboard,
-calendar, conflicts, finance, Bot workspace), and a planned Telegram Mini App for both
-masters and clients (`MINI_APP_PLAN.md`). A business operation behaves the same in every channel because every
+calendar, conflicts, finance, Bot workspace), and the Telegram Mini App for both masters and
+clients (`MINI_APP_PLAN.md`; built, not yet opened from the bot). A business operation behaves the same in every channel because every
 channel is a thin adapter over the same owner services and selectors.
 
 Rules for every channel, the Mini App included:
@@ -462,28 +462,28 @@ Rules for every channel, the Mini App included:
 
 | Operation | Service or selector | Bot | Admin | Mini App |
 | --- | --- | --- | --- | --- |
-| Home screen with today's work and requests | `partners.selectors.partner_dashboard_snapshot` | workspace home | dashboard | planned |
-| Working lists: requests, today, tomorrow, upcoming | `appointments.selectors.partner_appointment_list` | yes | changelist filters | planned |
-| Actions available for an appointment | `appointments.actions.appointment_actions` | yes | yes | planned |
-| Confirm or decline a request; complete; no-show; cancel | `appointments.services.transition_appointment_status` (confirming calls `confirm_requested_appointment`) | yes | yes | planned |
-| Correct a final status (completed/no-show only after the start) | `appointments.services.correct_final_appointment_status`; targets from `appointment_actions.correction_targets` | yes (reason; no client message) | yes (reason and optional client message) | planned |
-| Propose new times (one rule: any future time without a confirmed overlap) | `proposals.propose_appointment_times`; the bot reaches it through `client_booking.create_requested_alternative_proposal` / `create_master_reschedule_proposal` and lists free slots with `available_requested_alternative_dates`/`_slots` and `available_master_reschedule_dates`/`_slots` | yes | yes | planned |
-| Propose services, price, duration, comment changes | `proposals.create_appointment_change_proposal` | yes | yes | planned |
-| Change directly for a client the bot cannot reach (only while no proposal waits) | `direct_changes.change_appointment_directly`; offered by `appointment_allows_direct_change` | services, price, duration, comment (not time) | yes | planned |
-| Withdraw a pending proposal | `proposals.cancel_appointment_proposal` | yes (button carries the proposal id) | yes | planned |
-| Answer a client's reschedule request | `proposals.accept_appointment_proposal_option_as_partner`, `decline_appointment_proposal_as_partner`; `appointments.actions.pending_client_request` | yes (buttons carry the request id) | proposal changelist actions | planned |
-| Private note | `appointments.services.update_appointment_private_master_note` | yes | yes | planned |
+| Home screen with today's work and requests | `partners.selectors.partner_dashboard_snapshot` | workspace home | dashboard | yes (counts) |
+| Working lists: requests, today, tomorrow, upcoming | `appointments.selectors.partner_appointment_list` | yes | changelist filters | yes |
+| Actions available for an appointment | `appointments.actions.appointment_actions` | yes | yes | yes |
+| Confirm or decline a request; complete; no-show; cancel | `appointments.services.transition_appointment_status` (confirming calls `confirm_requested_appointment`) | yes | yes | yes (optional reason for the client) |
+| Correct a final status (completed/no-show only after the start) | `appointments.services.correct_final_appointment_status`; targets from `appointment_actions.correction_targets` | yes (reason; no client message) | yes (reason and optional client message) | yes (reason and optional client message) |
+| Propose new times (one rule: any future time without a confirmed overlap) | `proposals.propose_appointment_times`; the bot and the Mini App reach it through `client_booking.create_requested_alternative_proposal` / `create_master_reschedule_proposal`, list free slots with `available_requested_alternative_dates`/`_slots` and `available_master_reschedule_dates`/`_slots`, and offer at most `proposals.MAX_PROPOSED_TIMES` (5) times | yes | yes | yes (free slots, Idempotency-Key) |
+| Propose services, price, duration, comment changes | `proposals.create_appointment_change_proposal` | yes | yes | yes (time unchanged, as in the bot; Idempotency-Key) |
+| Change directly for a client the bot cannot reach (only while no proposal waits) | `direct_changes.change_appointment_directly`; offered by `appointment_allows_direct_change` | services, price, duration, comment (not time) | yes | services, price, duration, comment (not time) |
+| Withdraw a pending proposal | `proposals.cancel_appointment_proposal` | yes (button carries the proposal id) | yes | yes (request names the proposal; a stale one gets `409`) |
+| Answer a client's reschedule request | `proposals.accept_appointment_proposal_option_as_partner`, `decline_appointment_proposal_as_partner`; `appointments.actions.pending_client_request` | yes (buttons carry the request id) | proposal changelist actions | yes (request names the proposal; a stale one gets `409`) |
+| Private note | `appointments.services.update_appointment_private_master_note` | yes | yes | yes |
 | Create a manual appointment (and a client) | `appointments.services.create_manual_appointment_with_client` | — | yes | planned |
-| No-show, late-arrival, late-cancellation penalty | `finance.services.create_no_show_penalty_for_appointment`, `create_late_arrival_penalty_for_appointment`, `create_late_cancel_penalty_for_appointment`; offers from `finance.selectors.penalty_offer_for_appointment` | yes | yes | planned |
-| Apply debts to an appointment | `finance.services.apply_penalties_to_appointment`; choices from `finance.selectors.debts_applicable_to_appointment` | all at once (refused if the list changed after the confirmation) | yes | planned |
-| Mark applied penalties paid | `finance.services.settle_active_penalty_applications_for_appointment` | yes | yes | planned |
+| No-show, late-arrival, late-cancellation penalty | `finance.services.create_no_show_penalty_for_appointment`, `create_late_arrival_penalty_for_appointment`, `create_late_cancel_penalty_for_appointment`; offers from `finance.selectors.penalty_offer_for_appointment` | yes | yes | yes |
+| Apply debts to an appointment | `finance.services.apply_penalties_to_appointment`; choices from `finance.selectors.debts_applicable_to_appointment`; the confirmation carries `finance.selectors.penalties_fingerprint` of the debts shown | all at once (refused if the list changed after the confirmation) | yes | all at once (`409 debts_changed` if the list changed) |
+| Mark applied penalties paid | `finance.services.settle_active_penalty_applications_for_appointment` | yes | yes | yes |
 | Mark a penalty paid or waive it | `finance.services.mark_penalty_paid`, `waive_penalty` | — | yes | planned |
-| Waive a penalty the corrected status no longer supports | `finance.services.waive_penalty_no_longer_matching_status`; offers from `finance.selectors.penalties_no_longer_matching_status` (`appointment_actions.outdated_penalties`) | yes (button carries the penalty id) | yes | planned |
+| Waive a penalty the corrected status no longer supports | `finance.services.waive_penalty_no_longer_matching_status`; offers from `finance.selectors.penalties_no_longer_matching_status` (`appointment_actions.outdated_penalties`) | yes (button carries the penalty id) | yes | yes |
 | Clients: create without Telegram, edit, merge | `clients.services.create_manual_client_profile`, `update_client_profile`, `merge_manual_client_into_telegram_client` | — | yes | planned |
 | Reply to a client | `messaging.services.create_master_reply_to_client` | yes | yes | planned |
 | Resend a failed notification | `notifications.services.resend_failed_notification` | yes | yes | planned |
-| Schedule: windows, blocked time, templates, copy | `schedule.services` (`create_availability_window`, `update_availability_window`, `delete_availability_window`, `create_blocked_time`, `apply_availability_template`, `copy_schedule_day`, `copy_schedule_week`, ...) | — | yes | planned |
-| Schedule conflicts | `schedule.selectors.upcoming_schedule_conflicts_for_partner`; `schedule.services.acknowledge_schedule_conflicts`, `reopen_schedule_conflicts`, `request_schedule_conflict_reschedules` | — | yes | planned |
+| Schedule: windows, blocked time, templates, copy | `schedule.services` (`create_availability_window`, `update_availability_window`, `delete_availability_window`, `create_blocked_time`, `delete_blocked_time`, `apply_availability_template`, `copy_schedule_day`, `copy_schedule_week`, ...); a window change that uncovers confirmed bookings is confirmed first (`schedule.selectors.availability_window_change_conflicts`); lookups `availability_window_for_partner`, `blocked_time_for_partner`, `availability_template_for_partner` | — | yes | yes (no template editing; local date and `HH:MM` times) |
+| Schedule conflicts | `schedule.selectors.upcoming_schedule_conflicts_for_partner`; `schedule.services.acknowledge_schedule_conflicts`, `reopen_schedule_conflicts`, `request_schedule_conflict_reschedules` | — | yes | yes |
 | Catalog | `catalog.services` (`create_service_category`, `update_service_category`, `create_service`, `update_service`) | — | yes | planned |
 | Settings: booking, notifications, reminders, penalties, partner, language | `schedule.services.update_schedule_settings`, `notifications.services.update_partner_notification_settings`, `replace_partner_reminder_rules`, `finance.services.update_penalty_settings`, `partners.services.update_partner_settings` | language only | yes | planned |
 | Bot content overrides | `bot.services.set_partner_template_override`, `reset_partner_template_override`, `validate_partner_template_override` | — | yes | planned |

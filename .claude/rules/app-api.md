@@ -15,13 +15,24 @@ paths:
   (`apps/app_api/init_data.py`), сессия — подписанный токен на 12 часов
   (`apps/app_api/sessions.py`), каждый запрос заново проверяет партнёра, бот и его Telegram id.
 - Роли: клиент — `actors.client_profile`, мастер — `actors.master_user` (его `user` передаётся в
-  сервисы). Чужие объекты отдавать как 404, не 403.
+  сервисы; роль есть, только пока у пользователя есть доступ к партнёру —
+  `user_can_access_partner`, проверка на каждом запросе, как в боте). Чужие объекты отдавать как 404, не 403.
 - Ошибки — `{code, message, fields}`; `code` стабильный, его переводит клиент. Новые коды
   записывать в `MINI_APP_PLAN.md` > Error codes.
 - Новый эндпоинт: сервис или селектор уже есть (или сначала добавляется с тестом), тест на
   чужого партнёра и на чужую роль, колонка Mini App в Channel Parity.
 - Эндпоинт, который создаёт запись или предложение, идёт через `idempotency.run_idempotent`
   (заголовок `Idempotency-Key`, ключи в Redis) и возвращает `Status(код, тело)`.
+- Мастер: эндпоинты в `apps/app_api/master.py` и `master_schedule.py`, каждый сначала вызывает
+  `master_actor` и передаёт этого `User` в сервисы. Что показать на карточке записи — только
+  `appointment_actions`; ответ на предложение или запрос клиента и отзыв предложения сверяют id с
+  живым предложением, долги добавляются только с `penalties_fingerprint` показанного списка;
+  устаревшее — `409` (`proposal_outdated`, `request_outdated`, `debts_changed`), приложение
+  перезагружает карточку. Не более `proposals.MAX_PROPOSED_TIMES` вариантов времени, как в боте.
+- Расписание мастера принимает местную дату и `HH:MM` партнёра (как форма календаря админки) и
+  работает с ресурсом `master.calendar_resource` (ресурс по умолчанию). Изменение или удаление
+  окна, которое оставит подтверждённые записи вне рабочего времени, — `409 confirm_conflicts`, пока
+  не придёт `confirm_conflicts` (список — `availability_window_change_conflicts`).
 - Окна поиска дат — только `booking_horizon`, `client_reschedule_horizon`,
   `booking_month_window`; все даты и слоты сразу — `per_page=None` у селекторов `client_booking`.
 - Схема OpenAPI для генерации клиента: `python manage.py export_app_api_schema`; результат

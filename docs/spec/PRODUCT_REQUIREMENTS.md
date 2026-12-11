@@ -1,8 +1,8 @@
 # BoteraMaster Product Requirements
 
 Status: finalized MVP product requirements on 2026-08-20, extended with approved behavior through
-the Pilot Wiring and Pilot Acceptance milestones and the 2026-12-10 gap closure. Last checked
-against the implementation on 2026-12-11.
+the Pilot Wiring and Pilot Acceptance milestones, the 2026-12-10 gap closure, and the Mini App
+(2026-12-11). Last checked against the implementation on 2026-12-11.
 
 This document describes product requirements for the BoteraMaster MVP. It is based on `docs/spec/MVP_SPEC_OVERVIEW.md`. It is not an implementation plan and does not choose a final technical architecture.
 
@@ -573,6 +573,34 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   workspace shows the current state (or the updated debt list) instead of acting.
 - Business configuration remains admin-only in MVP. The Telegram workspace is an operational
   surface, not a second settings panel.
+
+### Telegram Mini App
+
+Built on 2026-12-11 (`MINI_APP_PLAN.md`); clients and masters cannot open it yet, because the
+bot's `web_app` buttons and the hosting come with the release phase.
+
+- The Mini App opens inside the partner's own bot and works only for that partner. Clients and
+  the linked master sign in with Telegram; nothing else is asked.
+- A client can book (services, date, time, comment, and the phone when the partner requires
+  it), see future bookings and history, cancel under the same late-cancellation rules as in the
+  bot, move a confirmed booking, answer the master's proposal (accept, decline, or choose another
+  time), and change their name, phone, and language.
+- The master sees the requests and conflicts that need attention and a calendar by day, week, or
+  month with working hours, blocked time, and appointments. On an appointment the master can do
+  what the bot and admin allow at that moment: confirm or decline a request, mark the visit done
+  or a no-show, cancel, propose up to five free times, propose changes to services, prices,
+  durations, or the comment (saved at once for a client the bot cannot reach), withdraw a
+  proposal, answer a client's reschedule request, charge the offered penalty, add the client's
+  debts, mark added debts paid, correct a final status with a reason, waive a penalty the
+  corrected status no longer supports, and keep a private note.
+- The master can add, move, and delete working hours (seeing which confirmed bookings a change
+  would leave outside working hours before saving), add and remove blocked time, apply a weekly
+  template to a date range, copy a day or a week, and handle schedule conflicts (keep as is, ask
+  clients to choose another time, reopen).
+- Messaging, broadcasts, settings, catalog, clients, finance, bot content, manual appointments,
+  and template editing stay in the bot and admin.
+- Texts are in Ukrainian, Russian, and English: a client sees their profile language, the master
+  the partner language. Times are shown in the partner's time zone.
 
 ### Multilingual Content
 

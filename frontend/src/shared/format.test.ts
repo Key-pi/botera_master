@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDuration, formatLocalDate, formatMoney, formatTime, groupByMonth } from "./format";
+import {
+  addDays,
+  formatDuration,
+  formatLocalDate,
+  formatMoney,
+  formatTime,
+  groupByMonth,
+  localDateInput,
+  localTimeInput,
+  moneyInputValue,
+  parseMoneyInput,
+  weekday,
+} from "./format";
 
 describe("format", () => {
   it("shows kopecks as hryvnias", () => {
@@ -29,5 +41,28 @@ describe("format", () => {
       ["2026-12", 2],
       ["2027-01", 1],
     ]);
+  });
+
+  it("reads money typed in hryvnias as kopecks and back", () => {
+    expect(parseMoneyInput("450")).toBe(45_000);
+    expect(parseMoneyInput("450,5")).toBe(45_050);
+    expect(parseMoneyInput(" 1 200.05 ")).toBe(120_005);
+    expect(parseMoneyInput("4.505")).toBeNull();
+    expect(parseMoneyInput("-1")).toBeNull();
+    expect(moneyInputValue(45_000)).toBe("450");
+    expect(moneyInputValue(45_005)).toBe("450.05");
+  });
+
+  it("does calendar arithmetic on local dates", () => {
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2027-03-28", 1)).toBe("2027-03-29");
+    expect(weekday("2026-12-14")).toBe(0);
+    expect(weekday("2026-12-13")).toBe(6);
+  });
+
+  it("gives the partner-local date and time of a stored time", () => {
+    // 22:30 UTC on the 31st is already the 1st in Kyiv.
+    expect(localDateInput("2026-12-31T22:30:00+00:00", "Europe/Kyiv")).toBe("2027-01-01");
+    expect(localTimeInput("2026-12-31T22:30:00+00:00", "Europe/Kyiv")).toBe("00:30");
   });
 });

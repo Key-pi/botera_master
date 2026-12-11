@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { botIdFromLocation } from "../platform/telegram";
-import { routesFromStartParam } from "./navigation";
+import { initialMode, routesFromStartParam } from "./navigation";
 
 describe("entry", () => {
   it("reads the partner bot id from /app/<bot id>/", () => {
@@ -15,5 +15,15 @@ describe("entry", () => {
     expect(routes.at(-1)).toEqual({ name: "appointment", id: "01234567-89ab-cdef-0123-456789abcdef" });
     expect(routesFromStartParam("book").at(-1)).toEqual({ name: "book" });
     expect(routesFromStartParam("anything else")).toEqual([{ name: "home" }]);
+  });
+
+  it("opens the master's appointment card and picks the side by the link", () => {
+    const routes = routesFromStartParam("m_0123456789abcdef0123456789abcdef");
+    expect(routes.at(-1)).toEqual({ name: "masterAppointment", id: "01234567-89ab-cdef-0123-456789abcdef" });
+    expect(initialMode(["master"], null)).toBe("master");
+    expect(initialMode(["client"], "m_0123456789abcdef0123456789abcdef")).toBe("client");
+    expect(initialMode(["client", "master"], "a_0123456789abcdef0123456789abcdef")).toBe("client");
+    expect(initialMode(["client", "master"], "cal")).toBe("master");
+    expect(initialMode(["client", "master"], null)).toBe("master");
   });
 });

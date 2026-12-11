@@ -6,6 +6,7 @@ import { Button, ErrorView, Loading, Notice, Screen } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useNavigation } from "../shared/navigation";
 import { useSession } from "../shared/session";
+import { ModeSwitch } from "./ModeSwitch";
 
 export function Home() {
   const { t } = useI18n();
@@ -19,6 +20,7 @@ export function Home() {
 
   return (
     <Screen title={me.partner.name}>
+      <ModeSwitch />
       <Button onClick={() => push({ name: "book" })}>{t("home.book")}</Button>
       <h2 className="section-title">{t("home.upcoming")}</h2>
       {upcoming.isPending ? <Loading /> : null}

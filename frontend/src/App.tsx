@@ -5,14 +5,21 @@ import { api, call, setSessionToken, type Me } from "./api/client";
 import { ErrorView, Loading, Notice, Screen } from "./components/ui";
 import { I18nContext, normalizeLanguage, translate, type I18n } from "./i18n";
 import type { Platform } from "./platform";
-import { NavigationProvider, routesFromStartParam, useNavigation } from "./shared/navigation";
-import { SessionContext, type Session } from "./shared/session";
+import { initialMode, NavigationProvider, routesFromStartParam, useNavigation } from "./shared/navigation";
+import { SessionContext, useSession, type Mode, type Session } from "./shared/session";
 import { AppointmentDetail } from "./screens/AppointmentDetail";
 import { Appointments } from "./screens/Appointments";
 import { Booking } from "./screens/Booking";
 import { Home } from "./screens/Home";
 import { Profile } from "./screens/Profile";
 import { Alternative, Reschedule } from "./screens/Reschedule";
+import { ChangeEditor } from "./screens/master/ChangeEditor";
+import { Conflicts } from "./screens/master/Conflicts";
+import { MasterAppointmentScreen } from "./screens/master/MasterAppointmentScreen";
+import { CalendarStateProvider, MasterHome } from "./screens/master/MasterHome";
+import { MasterList } from "./screens/master/MasterList";
+import { ProposeTimes } from "./screens/master/ProposeTimes";
+import { BlockedView, ScheduleForm, ScheduleTools, WindowEdit } from "./screens/master/ScheduleScreens";
 
 export function App({ platform }: { platform: Platform }) {
   const initData = platform.initData();
@@ -33,12 +40,18 @@ export function App({ platform }: { platform: Platform }) {
     },
   });
   const [me, setMe] = useState<Me | null>(null);
+  const [mode, setMode] = useState<Mode | null>(null);
   useEffect(() => {
-    if (login.data) setMe(login.data);
-  }, [login.data]);
+    if (!login.data) return;
+    setMe(login.data);
+    setMode((current) => current ?? initialMode(login.data.roles, platform.startParam()));
+  }, [login.data, platform]);
   useEffect(() => platform.ready(), [platform]);
 
-  const language = normalizeLanguage(me?.language ?? navigator.language.slice(0, 2));
+  // A client sees their profile language, a master the partner language (MINI_APP_PLAN.md).
+  const language = normalizeLanguage(
+    (mode === "master" ? me?.partner.language : me?.language) ?? navigator.language.slice(0, 2),
+  );
   const i18n = useMemo<I18n>(
     () => ({ language, t: (key, params) => translate(language, key, params) }),
     [language],
@@ -57,24 +70,32 @@ export function App({ platform }: { platform: Platform }) {
         <ErrorView error={login.error} />
       </Screen>
     );
-  } else if (!me) {
+  } else if (!me || !mode) {
     content = (
       <Screen>
         <Loading />
       </Screen>
     );
-  } else if (!me.roles.includes("client")) {
-    content = (
-      <Screen title={me.partner.name}>
-        <Notice>{i18n.t("app.masterSoon")}</Notice>
-      </Screen>
-    );
   } else {
-    const session: Session = { platform, me, timeZone: me.partner.timezone, refreshMe: setMe };
+    const session: Session = {
+      platform,
+      me,
+      mode,
+      setMode,
+      timeZone: me.partner.timezone,
+      refreshMe: setMe,
+    };
     content = (
       <SessionContext.Provider value={session}>
-        <NavigationProvider platform={platform} initial={routesFromStartParam(platform.startParam())}>
-          <CurrentScreen />
+        {/* A new stack per side: switching sides starts from that side's home. */}
+        <NavigationProvider
+          key={mode}
+          platform={platform}
+          initial={routesFromStartParam(mode === initialMode(me.roles, platform.startParam()) ? platform.startParam() : null)}
+        >
+          <CalendarStateProvider>
+            <CurrentScreen />
+          </CalendarStateProvider>
         </NavigationProvider>
       </SessionContext.Provider>
     );
@@ -84,9 +105,10 @@ export function App({ platform }: { platform: Platform }) {
 
 function CurrentScreen() {
   const { route } = useNavigation();
+  const { mode } = useSession();
   switch (route.name) {
     case "home":
-      return <Home />;
+      return mode === "master" ? <MasterHome /> : <Home />;
     case "book":
       return <Booking />;
     case "appointments":
@@ -99,5 +121,23 @@ function CurrentScreen() {
       return <Alternative proposalId={route.proposalId} appointmentId={route.appointmentId} />;
     case "profile":
       return <Profile />;
+    case "masterList":
+      return <MasterList key={route.period} period={route.period} />;
+    case "masterAppointment":
+      return <MasterAppointmentScreen key={route.id} id={route.id} />;
+    case "masterTimes":
+      return <ProposeTimes id={route.id} />;
+    case "masterChange":
+      return <ChangeEditor id={route.id} />;
+    case "scheduleForm":
+      return <ScheduleForm kind={route.kind} date={route.date} />;
+    case "windowEdit":
+      return <WindowEdit id={route.id} start={route.start} end={route.end} />;
+    case "blockedView":
+      return <BlockedView id={route.id} start={route.start} end={route.end} reason={route.reason} />;
+    case "scheduleTools":
+      return <ScheduleTools date={route.date} />;
+    case "conflicts":
+      return <Conflicts />;
   }
 }

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from datetime import timezone as datetime_timezone
@@ -160,6 +161,18 @@ PENALTY_APPLICATION_BLOCKED_STATUSES = frozenset(
         Appointment.Status.NO_SHOW,
     }
 )
+
+
+def penalties_fingerprint(penalties) -> str:
+    """Short digest of a set of penalties, for confirmations that must not go stale.
+
+    A channel shows the debts it will add together with this digest; when the master
+    confirms, the channel compares the digest of the current debts first, so a list
+    that changed in between is shown again instead of being applied (bot and Mini App).
+    """
+
+    joined = ",".join(sorted(penalty.id.hex for penalty in penalties))
+    return hashlib.sha256(joined.encode()).hexdigest()[:8]
 
 
 def debts_applicable_to_appointment(*, appointment: Appointment) -> QuerySet[Penalty]:

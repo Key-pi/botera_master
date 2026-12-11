@@ -75,3 +75,63 @@ export function groupByMonth<T extends { date: string }>(items: T[]): [string, T
   }
   return [...groups.entries()];
 }
+
+/** "YYYY-MM-DD" plus whole days (calendar arithmetic on local dates, no time zone). */
+export function addDays(value: string, days: number): string {
+  const date = new Date(`${value}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Monday-based weekday of a "YYYY-MM-DD" date: 0 is Monday. */
+export function weekday(value: string): number {
+  return (new Date(`${value}T12:00:00Z`).getUTCDay() + 6) % 7;
+}
+
+export function formatDayNumber(value: string): string {
+  return String(Number(value.slice(8, 10)));
+}
+
+export function formatWeekdayShort(index: number, language: string): string {
+  // 2024-01-01 was a Monday.
+  return new Intl.DateTimeFormat(locale(language), { weekday: "short", timeZone: "UTC" }).format(
+    new Date(Date.UTC(2024, 0, 1 + index, 12)),
+  );
+}
+
+/** Hryvnias typed by the master ("450", "450,50") to kopecks; null when not a valid amount. */
+export function parseMoneyInput(value: string): number | null {
+  const normalized = value.trim().replace(/\s/g, "").replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
+  const [whole = "0", fraction = ""] = normalized.split(".");
+  return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+}
+
+/** Kopecks to the text shown in a money input ("450" or "450.50"). */
+export function moneyInputValue(amountMinor: number): string {
+  const whole = Math.floor(amountMinor / 100);
+  const rest = amountMinor % 100;
+  return rest ? `${whole}.${String(rest).padStart(2, "0")}` : String(whole);
+}
+
+/** Partner-local "HH:MM" of an ISO time. */
+export function localTimeInput(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone,
+  }).format(new Date(iso));
+}
+
+/** Partner-local "YYYY-MM-DD" of an ISO time. */
+export function localDateInput(iso: string, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone,
+  }).formatToParts(new Date(iso));
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}

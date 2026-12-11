@@ -8,6 +8,7 @@ actor passed to services, which re-check tenant access themselves.
 from __future__ import annotations
 
 from apps.accounts.models import User
+from apps.accounts.selectors import user_can_access_partner
 from apps.app_api.errors import AppApiError
 from apps.app_api.sessions import AppSession
 from apps.bot.selectors import master_telegram_contact_for_user
@@ -45,7 +46,13 @@ def master_user(session: AppSession, *, required: bool = True) -> User | None:
         partner=session.partner,
         telegram_user_id=session.telegram_identity.telegram_user_id,
     )
-    if contact is None or contact.user is None:
+    # The linked user must still own the partner: reads call no service, so a deactivated
+    # user or a revoked membership is refused here, as the bot's workspace refuses it.
+    if (
+        contact is None
+        or contact.user is None
+        or not user_can_access_partner(contact.user, session.partner)
+    ):
         if required:
             raise AppApiError(status=403, code="not_a_master", message="Not a linked master.")
         return None
