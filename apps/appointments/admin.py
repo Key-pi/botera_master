@@ -87,6 +87,7 @@ from apps.finance.services import (
     create_late_cancel_penalty_for_appointment,
     create_no_show_penalty_for_appointment,
     settle_active_penalty_applications_for_appointment,
+    waive_penalty_no_longer_matching_status,
 )
 from apps.schedule.models import BookingResource, PartnerScheduleSettings
 from core.admin import PartnerScopedAdminMixin
@@ -385,6 +386,11 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 self.admin_site.admin_view(self.private_note_view),
                 name="appointments_appointment_private_note",
             ),
+            path(
+                "<path:object_id>/penalties/<uuid:penalty_id>/waive-outdated/",
+                self.admin_site.admin_view(self.waive_outdated_penalty_view),
+                name="appointments_appointment_waive_outdated_penalty",
+            ),
         ]
         return custom_urls + super().get_urls()
 
@@ -549,6 +555,17 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 bool(actions and actions.can_change_directly),
                 "admin:appointments_appointment_direct_change",
             ),
+            "outdated_penalties": tuple(
+                {
+                    "reason_label": penalty.get_reason_display(),
+                    "amount_label": _money_label(penalty.amount, penalty.currency),
+                    "waive_url": reverse(
+                        "admin:appointments_appointment_waive_outdated_penalty",
+                        args=[object_id, penalty.id],
+                    ),
+                }
+                for penalty in (actions.outdated_penalties if actions else ())
+            ),
             "message_client_action_url": (
                 reverse(
                     "admin:messaging_conversationmessage_reply",
@@ -622,6 +639,36 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                     _("This appointment has no unpaid applied penalties."),
                     level=messages.WARNING,
                 )
+        return HttpResponseRedirect(change_url)
+
+    def waive_outdated_penalty_view(self, request, object_id, penalty_id):
+        """Waive a penalty the corrected status no longer supports (POST only)."""
+
+        appointment = self._changeable_appointment(request, object_id)
+        change_url = reverse("admin:appointments_appointment_change", args=[appointment.id])
+        if request.method != "POST":
+            return HttpResponseRedirect(change_url)
+        penalty = next(
+            (
+                outdated
+                for outdated in appointment_actions(appointment).outdated_penalties
+                if outdated.id == penalty_id
+            ),
+            None,
+        )
+        if penalty is None:
+            self.message_user(
+                request,
+                _("This penalty no longer needs a decision."),
+                level=messages.WARNING,
+            )
+            return HttpResponseRedirect(change_url)
+        try:
+            waive_penalty_no_longer_matching_status(actor=request.user, penalty=penalty)
+        except ValidationError as exc:
+            self.message_user(request, "; ".join(exc.messages), level=messages.ERROR)
+        else:
+            self.message_user(request, _("The penalty was waived."))
         return HttpResponseRedirect(change_url)
 
     def _changeable_appointment(self, request, object_id) -> Appointment:
@@ -1451,3 +1498,8 @@ def _partner_datetime(value, timezone_name: str) -> str:
     if value is None:
         return "-"
     return to_partner_time(value, timezone_name).strftime("%Y-%m-%d %H:%M %Z")
+
+
+def _money_label(amount: int, currency: str) -> str:
+    money = Money(amount=amount, currency=currency)
+    return f"{money.to_major_decimal()} {money.currency}"

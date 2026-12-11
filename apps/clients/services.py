@@ -65,12 +65,15 @@ def resolve_client_profile_for_telegram_identity(
     *,
     partner: Partner,
     telegram_identity: TelegramIdentity,
+    marks_reachable: bool = True,
 ) -> ClientProfile:
     """Return the partner-scoped profile for incoming Telegram activity.
 
-    Incoming activity proves the bot channel works again for this partner, so
+    Incoming bot activity proves the bot channel works again for this partner, so
     delivery-unreachable markers are cleared here rather than on the shared
-    Telegram identity.
+    Telegram identity. A Mini App can be opened without the bot being able to
+    write to the user, so the App API passes ``marks_reachable`` from Telegram's
+    ``allows_write_to_pm``.
     """
 
     default_name = _display_name_from_identity(telegram_identity)
@@ -94,7 +97,7 @@ def resolve_client_profile_for_telegram_identity(
             if not profile.language:
                 profile.language = default_language
                 update_fields.append("language")
-        if profile.bot_unreachable:
+        if marks_reachable and profile.bot_unreachable:
             profile.bot_unreachable = False
             profile.last_delivery_failure_code = ""
             profile.last_delivery_failure_at = None

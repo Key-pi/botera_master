@@ -65,10 +65,13 @@ from apps.bot.master import (
 from apps.bot.master_change import (
     MASTER_CHANGE_CALLBACK_PREFIX,
     MasterChangeDraft,
+    StaleMasterChangeButton,
     apply_master_change_input,
     build_master_change_action_failed_reply,
     master_change_result_from_callback,
+    master_change_stale_button_text,
 )
+from apps.bot.master_parity import MASTER_WORKSPACE_INPUT_CORRECTION, correct_status_reply
 from apps.bot.master_reschedule import (
     MASTER_RESCHEDULE_CALLBACK_PREFIX,
     BotMasterRescheduleReply,
@@ -231,6 +234,12 @@ class MasterWorkspaceLateArrivalFlowState(StatesGroup):
     waiting_for_text = State()
 
 
+class MasterWorkspaceCorrectionFlowState(StatesGroup):
+    """Ephemeral input state for the reason of a final-status correction."""
+
+    waiting_for_text = State()
+
+
 class MasterWorkspacePrivateNoteFlowState(StatesGroup):
     """Ephemeral input state for one appointment-only private note."""
 
@@ -332,6 +341,7 @@ MASTER_WORKSPACE_MESSAGE_PERIOD_STATE_KEY = "master_workspace_message_period"
 MASTER_WORKSPACE_MESSAGE_PAGE_STATE_KEY = "master_workspace_message_page"
 FAILED_NOTIFICATION_SOURCE_STATE_KEY = "failed_notification_source_id"
 MASTER_CHANGE_STATE_KEY = "master_change"
+MASTER_WORKSPACE_CORRECTION_TARGET_STATE_KEY = "master_workspace_correction_target"
 
 
 def build_partner_router() -> Router:
@@ -915,6 +925,47 @@ def build_partner_router() -> Router:
                 await state.clear()
         await message.answer(reply.text, reply_markup=reply.reply_markup)
 
+    @router.message(MasterWorkspaceCorrectionFlowState.waiting_for_text)
+    async def master_workspace_correction_handler(
+        message: Message,
+        partner: Partner,
+        state: FSMContext,
+    ) -> None:
+        if message.from_user is None:
+            await state.clear()
+            return
+        contact = await sync_to_async(master_telegram_contact_for_user)(
+            partner=partner,
+            telegram_user_id=message.from_user.id,
+        )
+        data = await state.get_data()
+        message_context = _master_workspace_message_state_values(data)
+        target_status = str(data.get(MASTER_WORKSPACE_CORRECTION_TARGET_STATE_KEY) or "")
+        if contact is None or contact.user is None or message_context is None or not target_status:
+            await state.clear()
+            reply = await sync_to_async(_invalid_master_message_action_reply)(partner=partner)
+            await message.answer(reply.text)
+            return
+        appointment_id, return_period, return_page = message_context
+        try:
+            reply = await sync_to_async(correct_status_reply)(
+                partner=partner,
+                actor=contact.user,
+                appointment_id=appointment_id,
+                target_status=target_status,
+                reason=message.text or "",
+                return_period=return_period,
+                return_page=return_page,
+            )
+        except ValidationError:
+            await state.clear()
+            reply = await sync_to_async(_invalid_master_message_action_reply)(partner=partner)
+            await message.answer(reply.text)
+            return
+        if not reply.wait_for_text:
+            await state.clear()
+        await message.answer(reply.text, reply_markup=reply.reply_markup)
+
     @router.message(MasterChangeFlowState.waiting_for_text)
     async def master_change_text_handler(
         message: Message,
@@ -975,6 +1026,11 @@ def build_partner_router() -> Router:
                 data=callback.data or "",
                 draft=draft,
             )
+        except StaleMasterChangeButton:
+            # A button from an older draft message: keep the current draft untouched.
+            text = await sync_to_async(master_change_stale_button_text)(partner=partner)
+            await callback.answer(text[:200], show_alert=True)
+            return
         except ValidationError:
             await state.clear()
             reply = await sync_to_async(build_master_change_action_failed_reply)(partner=partner)
@@ -1177,17 +1233,20 @@ def build_partner_router() -> Router:
         if reply.wait_for_text and reply.appointment_id is not None:
             if getattr(reply, "input_mode", "") == MASTER_WORKSPACE_INPUT_PRIVATE_NOTE:
                 await state.set_state(MasterWorkspacePrivateNoteFlowState.waiting_for_text)
+            elif getattr(reply, "input_mode", "") == MASTER_WORKSPACE_INPUT_CORRECTION:
+                await state.set_state(MasterWorkspaceCorrectionFlowState.waiting_for_text)
             elif getattr(reply, "input_mode", "") == MASTER_WORKSPACE_INPUT_LATE_ARRIVAL:
                 await state.set_state(MasterWorkspaceLateArrivalFlowState.waiting_for_text)
             else:
                 await state.set_state(MasterWorkspaceMessageFlowState.waiting_for_text)
-            await state.set_data(
-                {
-                    MASTER_WORKSPACE_MESSAGE_APPOINTMENT_STATE_KEY: reply.appointment_id.hex,
-                    MASTER_WORKSPACE_MESSAGE_PERIOD_STATE_KEY: reply.return_period,
-                    MASTER_WORKSPACE_MESSAGE_PAGE_STATE_KEY: reply.return_page,
-                }
-            )
+            state_data = {
+                MASTER_WORKSPACE_MESSAGE_APPOINTMENT_STATE_KEY: reply.appointment_id.hex,
+                MASTER_WORKSPACE_MESSAGE_PERIOD_STATE_KEY: reply.return_period,
+                MASTER_WORKSPACE_MESSAGE_PAGE_STATE_KEY: reply.return_page,
+            }
+            if getattr(reply, "input_value", ""):
+                state_data[MASTER_WORKSPACE_CORRECTION_TARGET_STATE_KEY] = reply.input_value
+            await state.set_data(state_data)
         await callback.message.edit_text(reply.text, reply_markup=reply.reply_markup)
         await callback.answer()
 

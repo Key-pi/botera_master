@@ -30,6 +30,19 @@ from apps.appointments.services import (
 )
 from apps.bot.master import master_booking_request_markup
 from apps.bot.master_change import master_change_start_callback
+from apps.bot.master_parity import (
+    answer_client_request_reply,
+    apply_debts_reply,
+    build_apply_debts_confirmation_reply,
+    build_correction_reason_prompt_reply,
+    build_correction_targets_reply,
+    build_waive_outdated_penalty_confirmation_reply,
+    correction_status_from_token,
+    detail_parity_lines,
+    detail_parity_rows,
+    waive_outdated_penalty_reply,
+    withdraw_master_proposal_reply,
+)
 from apps.bot.master_reschedule import master_reschedule_start_callback
 from apps.finance.models import Penalty
 from apps.finance.selectors import (
@@ -84,6 +97,7 @@ class BotMasterWorkspaceReply:
     return_period: str = ""
     return_page: int = 1
     input_mode: str = ""
+    input_value: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -310,6 +324,9 @@ def build_master_appointment_detail_reply(
         text = f"{text}\n{_label('private_note', language)}: {private_note}"
     if reason:
         text = f"{text}\n{_label('reason', language)}: {reason}"
+    parity_lines = detail_parity_lines(appointment=appointment, actions=actions, language=language)
+    if parity_lines:
+        text = "\n".join([text, "", *parity_lines])
     text = telegram_safe_appointment_text(text)
     rows: list[list[InlineKeyboardButton]] = []
     if appointment.status == Appointment.Status.REQUESTED:
@@ -317,6 +334,7 @@ def build_master_appointment_detail_reply(
             master_booking_request_markup(
                 appointment_id=appointment.id,
                 language=language,
+                can_propose_time=actions.can_propose_time,
             ).inline_keyboard
         )
     else:
@@ -435,6 +453,15 @@ def build_master_appointment_detail_reply(
                 )
             ]
         )
+    rows.extend(
+        detail_parity_rows(
+            appointment=appointment,
+            actions=actions,
+            language=language,
+            return_period=return_period,
+            return_page=return_page,
+        )
+    )
     rows.append(
         [
             InlineKeyboardButton(
@@ -1378,6 +1405,66 @@ def master_workspace_reply_from_callback_data(
         if parts[1] == "penalty":
             return build_master_no_show_penalty_confirmation_reply(**kwargs)
         return create_master_no_show_penalty_reply(**kwargs)
+    if len(parts) == 5 and parts[1] in {"rqok", "rqno", "pxc"}:
+        # These carry the proposal id, not the appointment id.
+        kwargs = {
+            "partner": partner,
+            "actor": actor,
+            "proposal_id": _parse_uuid(parts[2]),
+            "return_period": parts[3],
+            "return_page": _parse_page(parts[4]),
+        }
+        _validate_period(kwargs["return_period"])
+        if parts[1] == "pxc":
+            return withdraw_master_proposal_reply(**kwargs)
+        return answer_client_request_reply(accept=parts[1] == "rqok", **kwargs)
+    if len(parts) == 6 and parts[1] == "debtgo":
+        period = parts[4]
+        _validate_period(period)
+        return apply_debts_reply(
+            partner=partner,
+            actor=actor,
+            appointment_id=_parse_uuid(parts[2]),
+            fingerprint=parts[3],
+            return_period=period,
+            return_page=_parse_page(parts[5]),
+        )
+    if len(parts) == 5 and parts[1] in {"pwv", "pwvgo"}:
+        # These carry the penalty id.
+        kwargs = {
+            "partner": partner,
+            "actor": actor,
+            "penalty_id": _parse_uuid(parts[2]),
+            "return_period": parts[3],
+            "return_page": _parse_page(parts[4]),
+        }
+        _validate_period(kwargs["return_period"])
+        if parts[1] == "pwv":
+            return build_waive_outdated_penalty_confirmation_reply(**kwargs)
+        return waive_outdated_penalty_reply(**kwargs)
+    if len(parts) == 5 and parts[1] in {"debt", "fix"}:
+        kwargs = {
+            "partner": partner,
+            "actor": actor,
+            "appointment_id": _parse_uuid(parts[2]),
+            "return_period": parts[3],
+            "return_page": _parse_page(parts[4]),
+        }
+        _validate_period(kwargs["return_period"])
+        if parts[1] == "debt":
+            return build_apply_debts_confirmation_reply(**kwargs)
+        return build_correction_targets_reply(**kwargs)
+    if len(parts) == 6 and parts[1] == "fixto":
+        period = parts[4]
+        _validate_period(period)
+        return build_correction_reason_prompt_reply(
+            partner=partner,
+            actor=actor,
+            appointment_id=_parse_uuid(parts[2]),
+            target_status=correction_status_from_token(parts[3]),
+            return_period=period,
+            return_page=_parse_page(parts[5]),
+        )
     if len(parts) == 5 and parts[1] in {"lcpen", "lcpengo"}:
         kwargs = {
             "partner": partner,

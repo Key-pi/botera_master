@@ -363,7 +363,7 @@ def test_master_telegram_flow_builds_and_sends_change_proposal(change_context):
     assert len(draft.lines) == 1
 
     listing = master_change_result_from_callback(
-        partner=partner, actor=owner, data="ac:a:1", draft=draft
+        partner=partner, actor=owner, data=f"ac:a:{draft.key}:1", draft=draft
     )
     add_callback = next(
         row[0].callback_data
@@ -377,7 +377,7 @@ def test_master_telegram_flow_builds_and_sends_change_proposal(change_context):
     assert all(len(cb.encode()) <= 64 for cb in (entry, add_callback))
 
     prompt = master_change_result_from_callback(
-        partner=partner, actor=owner, data="ac:p:1", draft=added.draft
+        partner=partner, actor=owner, data=f"ac:p:{added.draft.key}:1", draft=added.draft
     )
     assert prompt.reply.wait_for_text is True
     invalid = apply_master_change_input(
@@ -391,7 +391,7 @@ def test_master_telegram_flow_builds_and_sends_change_proposal(change_context):
     assert priced.draft.lines[1].duration_minutes == 45
 
     comment_prompt = master_change_result_from_callback(
-        partner=partner, actor=owner, data="ac:c", draft=priced.draft
+        partner=partner, actor=owner, data=f"ac:c:{priced.draft.key}", draft=priced.draft
     )
     commented = apply_master_change_input(
         partner=partner, actor=owner, draft=comment_prompt.draft, text="-"
@@ -399,7 +399,7 @@ def test_master_telegram_flow_builds_and_sends_change_proposal(change_context):
     assert commented.draft.client_comment == ""
 
     sent = master_change_result_from_callback(
-        partner=partner, actor=owner, data="ac:g", draft=commented.draft
+        partner=partner, actor=owner, data=f"ac:g:{commented.draft.key}", draft=commented.draft
     )
 
     assert sent.draft is None
@@ -427,17 +427,19 @@ def test_master_telegram_flow_keeps_one_line_and_reports_no_change(change_contex
     )
 
     removed = master_change_result_from_callback(
-        partner=partner, actor=owner, data="ac:-:0", draft=started.draft
+        partner=partner, actor=owner, data=f"ac:-:{started.draft.key}:0", draft=started.draft
     )
     assert len(removed.draft.lines) == 1
     assert "хоча б одна послуга" in removed.reply.text
 
     unchanged = master_change_result_from_callback(
-        partner=partner, actor=owner, data="ac:g", draft=removed.draft
+        partner=partner, actor=owner, data=f"ac:g:{removed.draft.key}", draft=removed.draft
     )
     assert unchanged.draft is not None
     assert "нічого не змінили" in unchanged.reply.text
     assert not AppointmentProposal.objects.filter(appointment=context["appointment"]).exists()
 
     with pytest.raises(ValidationError):
-        master_change_result_from_callback(partner=partner, actor=owner, data="ac:g", draft=None)
+        master_change_result_from_callback(
+            partner=partner, actor=owner, data=f"ac:g:{removed.draft.key}", draft=None
+        )

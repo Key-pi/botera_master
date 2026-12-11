@@ -2,7 +2,7 @@
 
 Status: finalized MVP product requirements on 2026-08-20, extended with approved behavior through
 the Pilot Wiring and Pilot Acceptance milestones and the 2026-12-10 gap closure. Last checked
-against the implementation on 2026-12-10.
+against the implementation on 2026-12-11.
 
 This document describes product requirements for the BoteraMaster MVP. It is based on `docs/spec/MVP_SPEC_OVERVIEW.md`. It is not an implementation plan and does not choose a final technical architecture.
 
@@ -183,7 +183,7 @@ Superuser can:
 - Appointment list MVP filters should stay limited to practical operational filters: date/period, status, client search, service/category, penalty presence/unpaid penalty, and requested/near-fit markers.
 - MVP income report should be simple day/week/month reporting with service revenue, penalties as a separate combined line, and total.
 - MVP reporting should also show expected revenue from future `confirmed` appointments separately from actual revenue.
-- Actual revenue is calculated from `completed` appointments using the current appointment state; paid/settled penalties applied to those appointments are included.
+- Actual revenue is calculated from `completed` appointments using the current appointment state. Since 2026-12-11 penalty money counts as actual revenue on the partner-local date it was marked paid, whether it was paid through an appointment or directly, and even if that appointment is cancelled later: the money was received.
 - Expected revenue is calculated from future `confirmed` appointments and includes only penalties already applied to those appointments, not all unpaid client penalties.
 - If a `completed` appointment is corrected and its amount changes, reports recalculate from the appointment's current corrected state.
 - Reports must use the partner's timezone for day/week/month boundaries.
@@ -531,7 +531,12 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   completion, and no-show require an explicit confirmation click and use the same appointment
   services, audit, reminder invalidation, and client-notification flow as the admin workspace.
 - Completion and no-show become available only after the appointment starts. Final-status
-  correction remains in the audited admin correction flow rather than a Telegram quick action.
+  correction is available in admin and, since 2026-12-10, in the workspace: the master chooses the
+  new status and must send a reason, which goes to the Activity Log (the same service and audit as
+  admin). A correction to completed or no-show, like the ordinary transition, is possible only
+  once the appointment has started; a future final appointment can move between the cancelled
+  statuses or back to confirmed. Admin also takes an optional message to the client; the
+  workspace sends the standard correction notice without one.
 - Appointment details show the combined amount of penalties already applied to that appointment.
   The master may explicitly mark all still-active applications as paid through a separate
   confirmation action; completing the appointment alone never marks them paid automatically.
@@ -553,7 +558,19 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   move the appointment or reserve a slot: the old confirmed time remains until the client accepts
   one option, and acceptance performs the existing fresh availability/overlap check.
 - Manual clients without a Telegram link and currently unreachable bot clients do not receive a
-  Telegram reschedule-proposal action; those appointments remain manageable through admin.
+  Telegram reschedule-proposal action (neither "Propose another time" on a request nor a
+  reschedule proposal); those appointments remain manageable through admin and through the
+  workspace's direct change below.
+- Since 2026-12-10 the workspace also offers, when the shared rules allow them: accepting or
+  declining a client's reschedule request (also as buttons on the request notification);
+  withdrawing the master's pending proposal; changing services, price, duration, and comment
+  directly for a client the bot cannot reach (saved at once and audited; time changes stay in
+  admin; offered only while no proposal waits); and adding all of the client's unpaid debts to the
+  appointment after a confirmation.
+- A button acts only on what its message showed. Accept/decline answers that exact client
+  request, withdraw removes that exact proposal, a change-draft button belongs to its draft, and
+  the debt confirmation applies only the debts it listed. If that changed in the meantime, the
+  workspace shows the current state (or the updated debt list) instead of acting.
 - Business configuration remains admin-only in MVP. The Telegram workspace is an operational
   surface, not a second settings panel.
 
@@ -773,11 +790,16 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - When master marks `no_show` and penalties are enabled, the system suggests creating a no-show penalty using the default amount.
 - For late-arrival penalty, master manually marks lateness, enters minutes and optional reason, and the system suggests the default late-arrival penalty if the lateness exceeds the configured threshold.
 - If penalties are enabled, the client personal area shows active unpaid penalties separately from appointment history.
-- The master chooses which unpaid penalties to apply to the current appointment.
+- The master chooses which unpaid penalties to apply to the current appointment in admin; the
+  Telegram workspace applies all applicable unpaid penalties at once after a confirmation.
 - Master separately marks whether a penalty is paid.
 - Penalty payment/waiver is managed from the client penalty/debt context, while appointments show applied penalties that affected their total.
 - Implemented (2026-12-10): the admin appointment card can also mark all penalties applied to that appointment as paid in one step, like the master's Telegram card; it can withdraw the master's pending proposal and link to messaging the client.
 - Master can manually waive/remove a penalty.
+- Since 2026-12-11: when a status correction leaves an unsettled incident penalty that the new
+  status no longer supports (for example, no-show corrected to completed), the admin card and the
+  Telegram appointment details offer to waive it. Nothing is waived automatically; the offer
+  disappears once the penalty is waived or paid, or the status supports it again.
 - Client does not need penalty-specific messaging in MVP; the general "contact master" action is enough.
 - Client-facing price display should be detailed: service price, penalties, and final total.
 - Penalties appear as one separate combined line in income/revenue reports.

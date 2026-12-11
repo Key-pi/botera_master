@@ -448,6 +448,10 @@ def test_finance_report_uses_partner_timezone_and_separates_penalties_and_expens
         penalties=[completed_penalty],
     )[0]
     settle_penalty_application(actor=context["owner"], application=completed_application)
+    # Penalty money counts on the local date it was marked paid: 01:00 on 2 January in Kyiv.
+    Penalty.objects.filter(id=completed_penalty.id).update(
+        paid_at=datetime(2026, 1, 1, 23, 0, tzinfo=datetime_timezone.utc)
+    )
     transition_appointment_status(
         actor=context["owner"],
         appointment=completed,
@@ -492,3 +496,55 @@ def test_finance_report_uses_partner_timezone_and_separates_penalties_and_expens
     assert report.expense_amount == expense.amount
     assert report.net_actual_amount == 45000
     assert Expense.objects.filter(id=expense.id).exists()
+
+
+@pytest.mark.django_db
+def test_paid_penalties_count_on_the_paid_date_even_if_the_visit_is_cancelled_later(
+    finance_context,
+):
+    context = finance_context
+    future_start = timezone.now() + timedelta(days=3)
+    appointment = _confirmed(context, future_start)
+    settled_penalty = create_penalty(
+        actor=context["owner"],
+        partner=context["partner"],
+        client_profile=context["client"],
+        reason=Penalty.Reason.NO_SHOW,
+        amount=4_000,
+    )
+    application = apply_penalties_to_appointment(
+        actor=context["owner"],
+        appointment=appointment,
+        penalties=[settled_penalty],
+    )[0]
+    settle_penalty_application(actor=context["owner"], application=application)
+    transition_appointment_status(
+        actor=context["owner"],
+        appointment=appointment,
+        new_status=Appointment.Status.CANCELLED_BY_MASTER,
+    )
+    paid_directly = create_penalty(
+        actor=context["owner"],
+        partner=context["partner"],
+        client_profile=context["client"],
+        reason=Penalty.Reason.LATE_ARRIVAL,
+        amount=1_500,
+    )
+    mark_penalty_paid(actor=context["owner"], penalty=paid_directly)
+    create_penalty(
+        actor=context["owner"],
+        partner=context["partner"],
+        client_profile=context["client"],
+        reason=Penalty.Reason.LATE_CANCEL,
+        amount=9_900,
+    )
+    today = timezone.localdate()
+
+    report = finance_report_for_partner(
+        partner=context["partner"],
+        start_date=today - timedelta(days=1),
+        end_date=today + timedelta(days=1),
+    )
+
+    assert report.actual_penalty_revenue_amount == 5_500
+    assert report.actual_service_revenue_amount == 0

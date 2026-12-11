@@ -19,6 +19,7 @@ from apps.appointments.integration_events import (
 from apps.appointments.models import Appointment, AppointmentProposal
 from apps.appointments.proposals import (
     AppointmentProposalOptionInput,
+    appointment_allows_time_proposal,
     create_appointment_proposal,
     propose_appointment_times,
 )
@@ -1330,6 +1331,10 @@ def _validate_requested_alternative_access(
         raise ValidationError({"appointment": "Appointment is not available to this partner."})
     if appointment.status != Appointment.Status.REQUESTED:
         raise ValidationError({"appointment": "Appointment is no longer requested."})
+    if not appointment_allows_time_proposal(appointment):
+        raise ValidationError(
+            {"appointment": "The bot cannot reach this client; new times cannot be proposed."}
+        )
 
 
 def _validate_master_reschedule_access(
@@ -1346,6 +1351,10 @@ def _validate_master_reschedule_access(
         raise ValidationError({"appointment": "Only a confirmed appointment can be moved."})
     if appointment.start_at <= now:
         raise ValidationError({"appointment": "Past appointments cannot be moved."})
+    if not appointment_allows_time_proposal(appointment, now=now):
+        raise ValidationError(
+            {"appointment": "The bot cannot reach this client; new times cannot be proposed."}
+        )
 
 
 def _validate_client_requested_alternative_selection(

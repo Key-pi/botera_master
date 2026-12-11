@@ -29,6 +29,7 @@
 | Что ещё не сделано | `docs/spec/IMPLEMENTATION_PLAN.md` > Known Gaps After Pilot Acceptance |
 | Решения, которых ждём от пользователя | `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance |
 | Принятые решения | `docs/discovery/DECISION_LOG.md` |
+| План мини-аппа и что уже построено (API: `apps/app_api`) | `docs/spec/MINI_APP_PLAN.md` |
 | Тексты бота (uk/ru/en) | `apps/bot/content.py` (реестр, 161 ключ) |
 | Какой сервис вызывать из канала (бот, админка, мини-апп) | `docs/spec/ARCHITECTURE_DECISIONS.md` > Channel Parity |
 | Права владельца партнёра в админке | `apps/accounts/permissions.py` |
@@ -51,8 +52,8 @@
   `test_operations_scripts.py`, `test_production_ingress.py` (запускают `.sh`, WinError 193).
   `.mo` не коммитятся: тестовая сессия сама компилирует устаревшие каталоги
   (`tests/conftest.py`, `tests/po_compile.py`), gettext для тестов не нужен. Всё остальное
-  должно проходить; на Linux на 2026-12-10 проходят все 528 тестов, 3 пропуска — тесты, которым
-  нужен Docker CLI.
+  должно проходить. На 2026-12-11 собирается 571 тест; на Linux с Docker CLI проходят все, без
+  `docker` в PATH три пропускаются (`skipif`, они вызывают `scripts/compose.sh … config`).
 - Полный набор на PostgreSQL (advisory locks, `select_for_update`) — только в Docker, и всегда с
   явным модулем настроек: контейнер экспортирует `core.settings.local`, а pytest-django ставит
   переменную окружения выше `pyproject.toml`.
@@ -81,8 +82,9 @@
 
 ## Ловушки, о которых легко забыть
 
-- Платформенная диагностика пишется через `apps/audit/emitters.py`; повторы за час
-  схлопываются в `metadata.occurrences`. Какие коды пишутся, а какие нет — в
+- Платформенная диагностика пишется через `record_platform_diagnostic`, обычно через хелперы
+  `apps/audit/emitters.py` (раннер пишет свои коды напрямую); большинство повторов за час
+  схлопывается в `metadata.occurrences`. Какие коды пишутся, а какие нет — в
   `DIAGNOSTICS_TAXONOMY.md` > Implementation Status. Итоги доставки по-прежнему в
   `DeliveryAttempt`, `*.failure_code`, `BotInstance.last_error_code`.
 - Деньги в базе — целые копейки; формы для партнёра принимают и показывают гривны.

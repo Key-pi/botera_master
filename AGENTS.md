@@ -77,6 +77,8 @@ The approved top-level Django app direction is:
 - `finance`
 - `audit`
 - `integrations`
+- `app_api` (JSON API for the Telegram Mini App and later the store apps; an adapter over the
+  owner services with no models of its own; approved 2026-12-11)
 
 Per-app conventions:
 
@@ -151,8 +153,8 @@ paths. Other agents must read the matching file before editing that area.
 | Integrations outbox | `.claude/rules/integrations.md` | `apps/integrations/**` |
 
 Additional Claude Code guidance, not part of the approved rules, lives in
-`.claude/rules/models-and-migrations.md`, `admin-and-views.md`, `tests.md`, and
-`docs.md`.
+`.claude/rules/models-and-migrations.md`, `admin-and-views.md`, `tests.md`, `docs.md`,
+and `app-api.md` (`apps/app_api/**`, `frontend/**`).
 
 ## Tests and definition of done
 

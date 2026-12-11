@@ -11,7 +11,19 @@ No blocking open questions remain. All approved MVP milestones are implemented.
 
 ## Decisions Needed After Pilot Acceptance
 
-None. The questions raised by the 2026-11-14 audit were answered on 2026-12-10 (see below).
+The questions raised by the 2026-11-14 audit were answered on 2026-12-10 (see below).
+
+Open questions for the Telegram Mini App (`docs/spec/MINI_APP_PLAN.md`), each with the phase that
+needs the answer:
+
+- Before the client screens (phase 3): whether partners can edit Mini App texts the way they
+  edit bot content. Default in the plan: no, fixed `uk`/`ru`/`en` texts.
+- Before the release (phase 5): one environment switch for every partner, or a per-partner
+  switch (a model field and migration).
+- Before the store apps (phase 6): one Botera app or a branded app per partner (Apple accepts
+  template apps only from the content provider, guideline 4.2.6); the login method without
+  Telegram; in-app account deletion, which Apple requires and which reopens the deferred
+  self-service client deletion; push notifications as a delivery channel.
 
 ## Implementation Design Details
 
@@ -35,8 +47,14 @@ Still open:
 
 - 2026-12-10: Client-visible appointment change proposals exist both in admin and in the master
   Telegram workspace.
+- 2026-12-11: Mini App idempotency keys for create endpoints live in the shared Redis cache
+  (`CACHES` is configured in phase 3); no model (user decision).
+- 2026-12-11: After a status correction, a penalty the new status no longer supports is offered
+  for waiving in admin and in the Telegram workspace (user decision).
+- 2026-12-11: Paid penalties count as actual revenue on the date they were marked paid, also when
+  the appointment is cancelled later (decided by Claude at the user's request).
 - 2026-12-10: Clients the bot cannot reach get direct, audited appointment changes in admin; the
-  reason is optional.
+  reason is optional. The Telegram workspace offers the same change without a time change.
 - 2026-12-10: Manual clients are linked by merging them into the phone-matched Telegram profile
   after the master confirms; the Telegram profile stays.
 - 2026-12-10: Owners can edit or delete a future availability window; appointments left outside

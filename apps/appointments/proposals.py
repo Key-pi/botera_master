@@ -33,6 +33,7 @@ from apps.appointments.services import (
     service_item_snapshot,
     service_snapshot_comparable,
     stale_appointment_notifications_after_commit,
+    validate_client_visible_text,
 )
 from apps.audit.services import record_audit_event
 
@@ -77,6 +78,8 @@ def create_appointment_proposal(
         raise ValidationError({"type": "Unknown appointment proposal type."})
     if not options:
         raise ValidationError({"options": "At least one proposal option is required."})
+    message = validate_client_visible_text(message, field="message")
+    reason = validate_client_visible_text(reason, field="reason")
 
     expires_at = expires_at or timezone.now() + PROPOSAL_DEFAULT_LIFETIME
     _validate_aware_datetime(expires_at, "expires_at")
@@ -680,7 +683,10 @@ def _create_proposal_option(
         is_near_fit=option_input.is_near_fit,
         sort_order=option_input.sort_order or default_sort_order,
         changes_client_comment=option_input.client_comment is not None,
-        client_comment=(option_input.client_comment or "").strip(),
+        client_comment=validate_client_visible_text(
+            option_input.client_comment or "",
+            field="client_comment",
+        ),
     )
     if option_input.service_items is not None or option_input.service_snapshots is not None:
         AppointmentProposalOptionItem.objects.bulk_create(
@@ -750,7 +756,6 @@ def _apply_option_to_appointment(
         "end_at",
         "source",
         "service_total_amount",
-        "penalties_total_amount",
         "total_amount",
         "currency",
         "updated_at",
@@ -759,8 +764,9 @@ def _apply_option_to_appointment(
     appointment.end_at = end_at
     appointment.source = Appointment.Source.PROPOSAL
     appointment.service_total_amount = option.service_total_amount
-    appointment.penalties_total_amount = option.penalties_total_amount
-    appointment.total_amount = option.total_amount
+    # Applied debts belong to finance and may have changed after the proposal was
+    # sent, so the locked appointment keeps its current penalty total.
+    appointment.total_amount = option.service_total_amount + appointment.penalties_total_amount
     appointment.currency = option.currency
     appointment.is_near_fit = option.is_near_fit
     update_fields.append("is_near_fit")

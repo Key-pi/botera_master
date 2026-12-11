@@ -2,9 +2,7 @@
 
 Status: finalized MVP domain model on 2026-08-20, not final database schema. Concepts here are
 implemented; exact persistence is in `SCHEMA_DRAFT.md` and the Django models. Last checked against
-the implementation on 2026-12-10.
-
-Last reviewed: 2026-08-20.
+the implementation on 2026-12-11.
 
 This document describes MVP domain concepts, responsibilities, lifecycles, states, and business invariants. It does not define database tables, Django models, migrations, or final architecture.
 
@@ -41,7 +39,7 @@ Partner admin workspace:
 - Superuser admin can remain Django-admin-like/pragmatic in MVP, with dedicated operational views/filters for health, setup-required partners, and problems/incidents.
 - Income reporting in MVP should support simple day/week/month views with service revenue, penalties as one separate combined line, and total.
 - Reporting should distinguish actual revenue from `completed` appointments and expected revenue from future `confirmed` appointments.
-- Actual revenue is calculated from `completed` appointments using the current appointment state, including paid/settled penalties applied to those appointments.
+- Actual revenue is calculated from `completed` appointments using the current appointment state, plus penalties on the date they were marked paid (through an appointment or directly, also when the appointment is cancelled later; 2026-12-11).
 - Expected revenue is calculated from future `confirmed` appointments and includes only penalties already applied to those appointments.
 - If a `completed` appointment is corrected and its amount changes, reports recalculate from the appointment's current corrected state.
 - Reporting periods use the partner's timezone.
@@ -659,7 +657,8 @@ Rules:
 - No-show penalty is suggested when master marks an appointment `no_show` and penalties are enabled.
 - Late-arrival penalty is suggested when master manually marks lateness above the configured threshold.
 - If penalties are enabled, client personal area shows active unpaid penalties separately from appointment history.
-- The master chooses which unpaid penalties to apply to the current appointment.
+- The master chooses which unpaid penalties to apply to the current appointment in admin; the
+  Telegram workspace applies all applicable unpaid penalties at once after a confirmation.
 - Applying a penalty to an appointment increases that appointment's total.
 - Penalty payment/waiver is managed as part of the client penalty/debt record, while the appointment can show which penalties were applied to its total.
 - Penalty-specific client messaging is not required in MVP; the general contact-master action is enough.

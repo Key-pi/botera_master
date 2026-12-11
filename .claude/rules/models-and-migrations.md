@@ -13,7 +13,10 @@ paths:
   `apps/*/migrations/**` спрашивают подтверждение (`.claude/settings.json`).
 - Данные партнёра наследуются от `core.database.models.PartnerBoundModel`, где `partner`
   обязателен. Платформенные записи без партнёра — только для явно платформенных сущностей
-  (`PlatformDiagnostic`, `WorkerHeartbeat`, `IntegrationEvent`, `TelegramIdentity`).
+  (`PlatformDiagnostic` с необязательным `partner`, `WorkerHeartbeat`, `IntegrationEvent`,
+  `TelegramIdentity`, `SystemTemplate`). Настройки и бот один-к-одному (`BotInstance`,
+  `Partner*Settings`) и `PartnerMembership` ссылаются на `Partner` напрямую; дочерние строки
+  (позиции услуг, варианты предложений, окна шаблонов) берут партнёра у родителя.
 - Деньги: `PositiveIntegerField` в копейках плюс поле `currency`. Время хранится aware UTC;
   локальное время партнёра — только для отображения и правил расписания.
 - Enum — `TextChoices` внутри модели. Новое значение статуса обновляет `SCHEMA_DRAFT.md`, а если

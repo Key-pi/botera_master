@@ -4,7 +4,7 @@ Status: approved implementation plan after `IMPLEMENTATION_PLAN_APPROVED` on
 2026-10-08; all explicitly approved MVP milestones, including Pilot Acceptance
 And Release Hardening, are implemented. Requirements that the code does not yet
 meet are listed under **Known Gaps After Pilot Acceptance**.
-Last updated: 2026-12-10.
+Last updated: 2026-12-11.
 
 This document translates the approved MVP specification into an implementation sequence. It does not create or approve future application code, migrations, dependencies, AGENTS.md changes, or project skills by itself.
 
@@ -622,8 +622,11 @@ Exit criteria:
 
 Found by the documentation/code consistency audit on 2026-11-14 and rechecked
 on 2026-12-10. Every item found by both audits was closed on 2026-12-10 after
-explicit user approval (see `docs/discovery/DECISION_LOG.md`). No known gaps
-remain; add new items here when an audit finds them.
+explicit user approval (see `docs/discovery/DECISION_LOG.md`). The independent
+code and documentation audit on 2026-12-11 found two places where the code did not
+meet the documents (a deactivated Telegram account reported as a block; "Propose
+another time" shown for a client the bot cannot reach); both were fixed the same day.
+No known gaps remain; add new items here when an audit finds them.
 
 ## Approval Checklist Review
 

@@ -1,6 +1,6 @@
 # BoteraMaster Architecture Decisions
 
-Status: finalized architecture-decision backlog, last updated on 2026-09-09; the decisions below
+Status: finalized architecture-decision backlog, last updated on 2026-12-11; the decisions below
 are implemented. The deferred list was reconciled with the implementation on 2026-11-14 and
 2026-12-10; the Channel Parity section (2026-12-10) maps each operation to its service for the
 bot, admin, and the planned Mini App.
@@ -388,12 +388,22 @@ This document records approved architecture-preparation decisions and deferred t
 - Adding new keys later is allowed when the key has system defaults, placeholder allowlist, sample validation context, and editable/system-only classification.
 - Exact default localized copy wording is a seed/copywriting task and does not reopen the registry decision.
 
+### AD-016 App API For The Mini App
+
+Added 2026-12-11. The Mini App and later the store apps talk to `apps/app_api`, a Django Ninja
+API under `/api/app/v1/` in the existing `web` process. It owns no models and no rules: it
+authenticates, resolves the actor (client profile or master contact user), calls the owner
+services and selectors, and maps errors to `{code, message, fields}`. Login validates Telegram
+`initData` with the partner bot's token; the session is a signed, stateless token (12 hours)
+that names the partner, the bot's Telegram id, and the user, and is checked against the current
+partner and bot on every request. Details and error codes: `MINI_APP_PLAN.md`.
+
 ## Channel Parity: Bot, Admin, Mini App
 
 Added 2026-12-10. BoteraMaster has three channels: the partner's Telegram bot (client
 flows and the master workspace), the Django admin with the partner web views (dashboard,
 calendar, conflicts, finance, Bot workspace), and a planned Telegram Mini App for both
-masters and clients. A business operation behaves the same in every channel because every
+masters and clients (`MINI_APP_PLAN.md`). A business operation behaves the same in every channel because every
 channel is a thin adapter over the same owner services and selectors.
 
 Rules for every channel, the Mini App included:
@@ -414,12 +424,24 @@ Rules for every channel, the Mini App included:
   `propose_appointment_times`).
 - A new rule goes into the owner service or selector first, with a test, and every channel
   then calls it. Record the rule in this table.
+- Limits live in the services, not in one adapter: client-visible texts are at most 1,000
+  characters (`appointments.services.MAX_CLIENT_VISIBLE_TEXT_LENGTH`), money fits the
+  PostgreSQL integer (`MAX_APPOINTMENT_AMOUNT`), and a service line lasts at most 24 hours
+  (`catalog.models.MAX_SERVICE_DURATION_MINUTES`). Forms and bot input may check earlier, with
+  the same values. The limits apply to values the master sets or changes; an unchanged stored
+  comment or catalog value never blocks an unrelated change.
+- A button that acts on something that can be replaced carries that thing's id, not only the
+  appointment id: proposal answers carry the proposal id, a change draft carries its draft key,
+  and a debt confirmation carries a digest of the debts it showed. A stale button then shows
+  the current state (or, for a draft, an alert that keeps the current draft) instead of acting
+  on something the master never saw. Totals shown with a proposal use the appointment's
+  current debts, as acceptance does.
 
 ### Client operations
 
 | Operation | Service or selector | Bot | Admin | Mini App |
 | --- | --- | --- | --- | --- |
-| Identify the client | `clients.services.resolve_client_profile_for_telegram_identity` | yes | — | planned |
+| Identify the client | `clients.services.upsert_telegram_identity`, `resolve_client_profile_for_telegram_identity` (the bot calls both through `bot.services.resolve_client_profile_from_telegram_user`) | yes | — | yes (login, `apps.app_api.auth`) |
 | Browse categories and services | `client_booking.booking_category_page`, `booking_services_page` | yes | — | planned |
 | Booking summary (price, duration) | `client_booking.build_booking_summary` | yes | — | planned |
 | Months, dates, and free slots | `client_booking.available_booking_months`, `available_booking_dates`, `available_booking_slots` | yes | — | planned |
@@ -433,27 +455,30 @@ Rules for every channel, the Mini App included:
 | Choose another time after offered alternatives | `client_booking.available_client_requested_alternative_dates`, `available_client_requested_alternative_slots`, `select_client_requested_alternative_time` | yes | — | planned |
 | Edit name, phone, extra text, language | `clients.services.update_client_profile_name_from_telegram`, `update_client_profile_phone_from_telegram`, `clear_client_profile_phone_from_telegram`, `update_client_profile_extra_text_from_telegram`, `update_client_profile_language` | yes | — | planned |
 | Marketing opt-out | `clients.services.set_marketing_opt_out` | yes | read-only | planned |
+| Outstanding penalties | `finance.selectors.outstanding_penalties_for_client` | yes | yes | planned |
 | Message the master | `messaging.services.create_client_message_to_master` | yes | — | planned |
 
 ### Master operations
 
 | Operation | Service or selector | Bot | Admin | Mini App |
 | --- | --- | --- | --- | --- |
-| Working lists: requests, today, tomorrow, upcoming | `appointments.selectors.partner_appointment_list` | yes | dashboard, changelist | planned |
+| Home screen with today's work and requests | `partners.selectors.partner_dashboard_snapshot` | workspace home | dashboard | planned |
+| Working lists: requests, today, tomorrow, upcoming | `appointments.selectors.partner_appointment_list` | yes | changelist filters | planned |
 | Actions available for an appointment | `appointments.actions.appointment_actions` | yes | yes | planned |
 | Confirm or decline a request; complete; no-show; cancel | `appointments.services.transition_appointment_status` (confirming calls `confirm_requested_appointment`) | yes | yes | planned |
-| Correct a final status | `appointments.services.correct_final_appointment_status` | — | yes | planned |
-| Propose new times (one rule: any future time without a confirmed overlap) | `proposals.propose_appointment_times` | yes | yes | planned |
+| Correct a final status (completed/no-show only after the start) | `appointments.services.correct_final_appointment_status`; targets from `appointment_actions.correction_targets` | yes (reason; no client message) | yes (reason and optional client message) | planned |
+| Propose new times (one rule: any future time without a confirmed overlap) | `proposals.propose_appointment_times`; the bot reaches it through `client_booking.create_requested_alternative_proposal` / `create_master_reschedule_proposal` and lists free slots with `available_requested_alternative_dates`/`_slots` and `available_master_reschedule_dates`/`_slots` | yes | yes | planned |
 | Propose services, price, duration, comment changes | `proposals.create_appointment_change_proposal` | yes | yes | planned |
-| Change directly for a client the bot cannot reach | `direct_changes.change_appointment_directly` | — | yes | planned |
-| Withdraw a pending proposal | `proposals.cancel_appointment_proposal` | — | yes | planned |
-| Answer a client's reschedule request | `proposals.accept_appointment_proposal_option_as_partner`, `decline_appointment_proposal_as_partner` | — | yes | planned |
+| Change directly for a client the bot cannot reach (only while no proposal waits) | `direct_changes.change_appointment_directly`; offered by `appointment_allows_direct_change` | services, price, duration, comment (not time) | yes | planned |
+| Withdraw a pending proposal | `proposals.cancel_appointment_proposal` | yes (button carries the proposal id) | yes | planned |
+| Answer a client's reschedule request | `proposals.accept_appointment_proposal_option_as_partner`, `decline_appointment_proposal_as_partner`; `appointments.actions.pending_client_request` | yes (buttons carry the request id) | proposal changelist actions | planned |
 | Private note | `appointments.services.update_appointment_private_master_note` | yes | yes | planned |
 | Create a manual appointment (and a client) | `appointments.services.create_manual_appointment_with_client` | — | yes | planned |
 | No-show, late-arrival, late-cancellation penalty | `finance.services.create_no_show_penalty_for_appointment`, `create_late_arrival_penalty_for_appointment`, `create_late_cancel_penalty_for_appointment`; offers from `finance.selectors.penalty_offer_for_appointment` | yes | yes | planned |
-| Apply debts to an appointment | `finance.services.apply_penalties_to_appointment` | — | yes | planned |
+| Apply debts to an appointment | `finance.services.apply_penalties_to_appointment`; choices from `finance.selectors.debts_applicable_to_appointment` | all at once (refused if the list changed after the confirmation) | yes | planned |
 | Mark applied penalties paid | `finance.services.settle_active_penalty_applications_for_appointment` | yes | yes | planned |
 | Mark a penalty paid or waive it | `finance.services.mark_penalty_paid`, `waive_penalty` | — | yes | planned |
+| Waive a penalty the corrected status no longer supports | `finance.services.waive_penalty_no_longer_matching_status`; offers from `finance.selectors.penalties_no_longer_matching_status` (`appointment_actions.outdated_penalties`) | yes (button carries the penalty id) | yes | planned |
 | Clients: create without Telegram, edit, merge | `clients.services.create_manual_client_profile`, `update_client_profile`, `merge_manual_client_into_telegram_client` | — | yes | planned |
 | Reply to a client | `messaging.services.create_master_reply_to_client` | yes | yes | planned |
 | Resend a failed notification | `notifications.services.resend_failed_notification` | yes | yes | planned |
@@ -462,9 +487,10 @@ Rules for every channel, the Mini App included:
 | Catalog | `catalog.services` (`create_service_category`, `update_service_category`, `create_service`, `update_service`) | — | yes | planned |
 | Settings: booking, notifications, reminders, penalties, partner, language | `schedule.services.update_schedule_settings`, `notifications.services.update_partner_notification_settings`, `replace_partner_reminder_rules`, `finance.services.update_penalty_settings`, `partners.services.update_partner_settings` | language only | yes | planned |
 | Bot content overrides | `bot.services.set_partner_template_override`, `reset_partner_template_override`, `validate_partner_template_override` | — | yes | planned |
-| Bot token, launch, pause, master contacts | `bot.services.set_bot_token`, `activate_partner_bot`, `set_bot_status`, `create_master_contact_link`, `update_master_contact` | — | yes | planned |
+| Bot token, launch, pause, connection check, master contacts | `bot.services.set_bot_token`, `activate_partner_bot`, `set_bot_status`, `check_bot_connection`, `create_master_contact_link`, `bind_master_contact_from_start_payload`, `update_master_contact` | binding through the signed `/start` link | yes | planned |
 | Broadcasts | `broadcasts.services` (`create_broadcast_campaign`, `update_broadcast_campaign`, `queue_broadcast_campaign`, `cancel_broadcast_campaign`, templates) | — | yes | planned |
 | Finance report and expenses | `finance.selectors.finance_report_for_partner`; `finance.services.create_expense`, `update_expense`, `delete_expense` | — | yes | planned |
+| Activity history of an appointment or client | `audit.selectors.recent_audit_events_for_targets`, `audit.presentation.local_activity_rows` | — | yes | planned |
 
 A dash means the channel does not offer the operation yet; adding it there means calling
 the listed service, not writing a new one. Audit events, notifications, and integration

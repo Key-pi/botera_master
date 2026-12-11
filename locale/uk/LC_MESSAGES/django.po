@@ -5682,3 +5682,12 @@ msgstr "Сума послуг"
 
 msgid "Confirmation mode at booking"
 msgstr "Режим підтвердження під час запису"
+
+msgid "This penalty no longer needs a decision."
+msgstr "Цей штраф уже не потребує рішення."
+
+msgid "The penalty was waived."
+msgstr "Штраф списано."
+
+msgid "The %(reason)s penalty of %(amount)s no longer matches the corrected appointment status. Waive it?"
+msgstr "Штраф «%(reason)s» на %(amount)s уже не відповідає виправленому статусу запису. Списати його?"

@@ -9,7 +9,8 @@ paths:
   advisory lock — пустая операция (`acquire_booking_resource_advisory_lock_if_supported`), а
   `select_for_update` не блокирует. Поэтому всё, что касается конкурентности, подтверждается
   только полным прогоном на PostgreSQL (`core.settings.postgres_test`). Отдельной пометки для
-  таких тестов нет; три известных пропуска — тесты, которым нужен Docker CLI.
+  таких тестов нет. Три теста пропускаются, только если `docker` нет в PATH
+  (`skipif shutil.which("docker") is None`; они вызывают `scripts/compose.sh … config`).
 - В контейнере модуль настроек передаётся явно (`env DJANGO_SETTINGS_MODULE=...`), иначе
   подхватится `core.settings.local`.
 - Приоритет покрытия — из `AGENTS.md` > Tests and definition of done: изоляция партнёров, токены,

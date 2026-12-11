@@ -9,7 +9,7 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.appointments.models import Appointment
 from apps.finance.models import Expense, PartnerPenaltySettings, Penalty
-from apps.finance.selectors import active_unpaid_penalties_for_client
+from apps.finance.selectors import debts_applicable_to_appointment
 from apps.finance.services import validate_expense_input
 from core.money import MAX_MAJOR_AMOUNT, Money
 
@@ -36,9 +36,10 @@ class AppointmentPenaltyAdminForm(forms.Form):
 
     def __init__(self, *args, appointment: Appointment, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        self.fields["penalties"].queryset = active_unpaid_penalties_for_client(
-            appointment.client_profile
-        ).filter(currency=appointment.currency)
+        # Same rule as the master bot and apply_penalties_to_appointment.
+        self.fields["penalties"].queryset = debts_applicable_to_appointment(
+            appointment=appointment,
+        )
 
 
 class ClientPenaltyActionAdminForm(forms.Form):

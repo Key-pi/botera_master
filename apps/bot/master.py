@@ -18,6 +18,7 @@ from apps.appointments.client_booking import (
     create_requested_alternative_proposal,
 )
 from apps.appointments.models import Appointment
+from apps.appointments.proposals import appointment_allows_time_proposal
 from apps.appointments.selectors import appointment_for_partner_by_id
 from apps.appointments.services import (
     confirm_requested_appointment,
@@ -54,29 +55,37 @@ def master_booking_request_markup(
     *,
     appointment_id: UUID,
     language: str,
+    can_propose_time: bool = True,
 ) -> InlineKeyboardMarkup:
-    """Build compact actions for an actionable requested appointment."""
+    """Build compact actions for an actionable requested appointment.
 
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text=_label("confirm", language),
-                    callback_data=_callback("confirm", appointment_id),
-                ),
-                InlineKeyboardButton(
-                    text=_label("decline", language),
-                    callback_data=_callback("decline", appointment_id),
-                ),
-            ],
+    Callers pass ``can_propose_time`` from the shared rule
+    (``appointment_allows_time_proposal``), so the bot hides "Propose another time"
+    exactly when admin does (for example, the client blocked the bot).
+    """
+
+    rows = [
+        [
+            InlineKeyboardButton(
+                text=_label("confirm", language),
+                callback_data=_callback("confirm", appointment_id),
+            ),
+            InlineKeyboardButton(
+                text=_label("decline", language),
+                callback_data=_callback("decline", appointment_id),
+            ),
+        ]
+    ]
+    if can_propose_time:
+        rows.append(
             [
                 InlineKeyboardButton(
                     text=_label("propose", language),
                     callback_data=_callback("propose", appointment_id),
                 )
-            ],
-        ]
-    )
+            ]
+        )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def build_master_booking_request_reply(
@@ -92,6 +101,7 @@ def build_master_booking_request_reply(
         reply_markup=master_booking_request_markup(
             appointment_id=appointment.id,
             language=partner.default_language,
+            can_propose_time=appointment_allows_time_proposal(appointment),
         ),
     )
 
@@ -494,6 +504,7 @@ def build_master_booking_request_action_failed_reply(
         markup = master_booking_request_markup(
             appointment_id=appointment.id,
             language=partner.default_language,
+            can_propose_time=appointment_allows_time_proposal(appointment),
         )
     return BotMasterReply(
         text=_render(

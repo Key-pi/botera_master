@@ -1118,7 +1118,12 @@ def _appointment_change_proposal_reply(
             "date": new_start.date().isoformat(),
             "time": new_start.strftime("%H:%M"),
             "services": new_services,
-            "total": _money_with_currency(option.total_amount, option.currency),
+            # Debts belong to finance and can change after the proposal was sent;
+            # acceptance keeps the current ones, so the screen shows them too.
+            "total": _money_with_currency(
+                option.service_total_amount + appointment.penalties_total_amount,
+                option.currency,
+            ),
             "proposal_expires_at": expiry_local.strftime("%Y-%m-%d %H:%M"),
         },
     )

@@ -16,13 +16,15 @@ from apps.appointments.models import Appointment
 from apps.appointments.proposals import AppointmentProposalOptionInput
 from apps.appointments.services import (
     MAX_APPOINTMENT_PRIVATE_NOTE_LENGTH,
+    MAX_CLIENT_VISIBLE_TEXT_LENGTH,
     AppointmentServiceItemInput,
     available_appointment_status_targets,
 )
-from apps.catalog.models import DEFAULT_CURRENCY, Service
+from apps.catalog.models import DEFAULT_CURRENCY, MAX_SERVICE_DURATION_MINUTES, Service
 from apps.clients.models import ClientProfile
 from apps.partners.models import Partner
 from apps.schedule.models import BookingResource
+from core.money import MAX_MAJOR_AMOUNT
 from core.timezones import get_zone
 
 
@@ -56,6 +58,7 @@ class ManualAppointmentAdminForm(forms.Form):
         help_text=_("A new manual client needs at least a name or phone."),
     )
     client_comment = forms.CharField(
+        max_length=MAX_CLIENT_VISIBLE_TEXT_LENGTH,
         required=False,
         widget=forms.Textarea(attrs={"rows": 3}),
     )
@@ -176,6 +179,7 @@ class AppointmentStatusAdminForm(forms.Form):
 
     new_status = forms.ChoiceField(label=_("New status"))
     reason = forms.CharField(
+        max_length=MAX_CLIENT_VISIBLE_TEXT_LENGTH,
         required=False,
         widget=forms.Textarea(attrs={"rows": 3}),
         help_text=_(
@@ -279,6 +283,7 @@ class AppointmentChangeProposalAdminForm(AppointmentChangeAdminForm):
 
     reason = None
     message = forms.CharField(
+        max_length=MAX_CLIENT_VISIBLE_TEXT_LENGTH,
         label=_("Message to the client"),
         required=False,
         widget=forms.Textarea(attrs={"rows": 3}),
@@ -337,11 +342,13 @@ class AppointmentProposalAdminForm(forms.Form):
     """Collect client-visible metadata for a master-created time proposal."""
 
     message = forms.CharField(
+        max_length=MAX_CLIENT_VISIBLE_TEXT_LENGTH,
         required=False,
         widget=forms.Textarea(attrs={"rows": 3}),
         help_text=_("Optional message shown to the client with the proposed times."),
     )
     reason = forms.CharField(
+        max_length=MAX_CLIENT_VISIBLE_TEXT_LENGTH,
         required=False,
         widget=forms.Textarea(attrs={"rows": 3}),
         help_text=_(
@@ -459,6 +466,7 @@ class ManualAppointmentServiceItemForm(forms.Form):
     price = forms.DecimalField(
         required=False,
         min_value=Decimal("0"),
+        max_value=MAX_MAJOR_AMOUNT,
         max_digits=12,
         decimal_places=2,
         label=_("Price / override, UAH"),
@@ -467,6 +475,7 @@ class ManualAppointmentServiceItemForm(forms.Form):
     duration_minutes = forms.IntegerField(
         required=False,
         min_value=1,
+        max_value=MAX_SERVICE_DURATION_MINUTES,
         label=_("Duration / override, minutes"),
         help_text=_("Leave blank to use the catalog duration."),
     )

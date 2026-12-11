@@ -3,7 +3,7 @@
 Status: specification layer for the implemented MVP. Discovery was approved with
 `DISCOVERY_APPROVED`, the implementation plan with `IMPLEMENTATION_PLAN_APPROVED` on
 2026-10-08, and the Pilot Acceptance milestone was completed on 2026-11-11. The documents were
-reconciled with the code on 2026-11-14.
+reconciled with the code on 2026-11-14, 2026-12-10, and 2026-12-11.
 
 This folder describes product behavior, architecture, data, and operations. Application code,
 migrations, and project rules live outside it (`apps/`, `core/`, `AGENTS.md`). When a document
@@ -27,6 +27,13 @@ Use these for day-to-day work. `AGENTS.md` lists the same set as canonical.
 - `DIAGNOSTICS_TAXONOMY.md` - platform-diagnostic taxonomy and its implementation status.
 - `ECOSYSTEM_GUARDRAILS_DRAFT.md` - draft cross-product guardrails; not a final
   TableOS/Partnership/Discovery architecture.
+
+## Plans
+
+Approved direction for work that is not built yet. Not a description of current behavior.
+
+- `MINI_APP_PLAN.md` - Telegram Mini App for clients and masters (2026-12-10): first scope, API,
+  authentication, frontend stack, bot entry points, and the later App Store / Google Play path.
 
 ## Historical Documents
 
