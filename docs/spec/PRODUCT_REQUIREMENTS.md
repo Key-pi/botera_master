@@ -632,8 +632,13 @@ Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
   take (confirm or decline, change, penalties, note, message the client). Changing the bot's
   language needs the salon settings right. The Mini App works the same way: a member opens the
   master side with their rights, picks whose calendar to see among the masters they may open
-  (the owner sees every master), and sees only the tabs and actions the role allows. Request
-  routing follows in the next part of phase 3 (`SALONS_PLAN.md`).
+  (the owner sees every master), and sees only the tabs and actions the role allows.
+- Who is notified in a salon: the owner keeps getting every work notification (a copy). A team
+  member also gets the notifications about bookings their role covers: requests (with the right
+  to decide them), bookings made, cancelled or moved by clients, answers to proposals, failed
+  deliveries to clients, and penalty notices. Reminders before a booking go to the master who
+  does it; the owner gets them only for calendars without a joined master. Each person's
+  morning digest lists only what they may see. Client messages still go to the owner.
 - Planned: the owner (salon or solo master) runs the business from the Mini App too, see
   `MINI_APP_PLAN.md` > Phases; its screens follow the same rights.
 

@@ -561,7 +561,10 @@ flow.
    client**, and **View client** actions; raw Telegram errors must not appear in
    the message.
 10. Verify the master receives partner-facing notifications, or readiness clearly
-   reports the missing master contact.
+   reports the missing master contact. In a salon, also verify a team member who joined
+   (Team page) gets requests and reminders for their own calendar; a member's copy has
+   `team_member` set on the scheduled notification, and a failed copy does not appear in the
+   owner's failed notifications.
 
 ```bash
 ./scripts/compose.sh dev exec web python manage.py check_bot_connection \

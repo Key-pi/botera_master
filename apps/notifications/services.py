@@ -43,6 +43,7 @@ from apps.notifications.models import (
 )
 from apps.notifications.selectors import active_reminder_rules_for_partner, due_notifications
 from apps.team.access import ensure_appointment_permission, ensure_team_permission
+from apps.team.routing import TEAM_COPY_RIGHTS, owner_gets, team_recipients
 from core.security.masking import mask_sensitive_text
 from core.timezones import get_zone
 
@@ -1274,6 +1275,7 @@ def dispatch_notification(
     if (
         final_status == ScheduledNotification.Status.SENT
         and prepared.type == ScheduledNotification.Type.STALE_REQUESTED
+        and prepared.team_member_id is None
     ):
         prepared.refresh_from_db()
         if prepared.appointment and prepared.appointment.status == Appointment.Status.REQUESTED:
@@ -1613,7 +1615,8 @@ def _apply_delivery_failure(
 
     if terminal or notification.attempt_count >= notification.max_attempts:
         notification.status = ScheduledNotification.Status.FAILED
-        notification.failed_visible_to_partner = True
+        # A team member's copy that cannot be sent is not a delivery problem for the owner.
+        notification.failed_visible_to_partner = notification.team_member_id is None
         if not terminal:
             emit_notification_retries_exhausted(notification=notification)
         if (
@@ -1695,7 +1698,12 @@ def _upsert_scheduled_notification(
 ) -> ScheduledNotification:
     if timezone.is_naive(due_at):
         raise ValidationError({"due_at": "Datetime must be timezone-aware."})
-    notification, _created = ScheduledNotification.objects.get_or_create(
+    copies = _team_copies(partner=partner, type=type, appointment=appointment, penalty=penalty)
+    primary_member = None
+    if copies and not owner_gets(partner=partner, notification_type=type, appointment=appointment):
+        # A reminder of a joined master's booking goes to that master instead of the owner.
+        primary_member, copies = copies[0], copies[1:]
+    notification, created = ScheduledNotification.objects.get_or_create(
         idempotency_key=idempotency_key,
         defaults={
             "partner": partner,
@@ -1710,12 +1718,44 @@ def _upsert_scheduled_notification(
             "max_attempts": DEFAULT_NOTIFICATION_MAX_ATTEMPTS,
             "stale_sequence": stale_sequence,
             "source_notification": source_notification,
+            "team_member": primary_member,
             # Count retention from the later of creation and due time so a far-future
             # reminder is never eligible for cleanup before it can be delivered.
             "retain_until": max(now, due_at) + timedelta(days=NOTIFICATION_RETAIN_DAYS),
         },
     )
+    if created:
+        for member in copies:
+            ScheduledNotification.objects.get_or_create(
+                idempotency_key=f"{idempotency_key}:team:{member.id}",
+                defaults={
+                    "partner": partner,
+                    "appointment": appointment,
+                    "appointment_proposal": appointment_proposal,
+                    "penalty": penalty,
+                    "client_profile": client_profile,
+                    "reminder_rule": reminder_rule,
+                    "type": type,
+                    "due_at": due_at,
+                    "status": ScheduledNotification.Status.QUEUED,
+                    "max_attempts": DEFAULT_NOTIFICATION_MAX_ATTEMPTS,
+                    "stale_sequence": stale_sequence,
+                    "source_notification": source_notification,
+                    "team_member": member,
+                    "retain_until": max(now, due_at) + timedelta(days=NOTIFICATION_RETAIN_DAYS),
+                },
+            )
     return notification
+
+
+def _team_copies(*, partner, type: str, appointment, penalty) -> list:
+    """Salon team members who get this master notification too (``team.routing``)."""
+
+    if type not in TEAM_COPY_RIGHTS:
+        return []
+    return team_recipients(
+        partner=partner, notification_type=type, appointment=appointment, penalty=penalty
+    )
 
 
 def _notification_type_for_reminder_rule(rule: ReminderRule) -> str:

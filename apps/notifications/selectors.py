@@ -71,6 +71,9 @@ def due_notifications(
             "penalty__source_appointment",
             "reminder_rule",
             "source_notification",
+            "team_member__role",
+            "team_member__user",
+            "team_member__telegram_identity",
         )
         .order_by("due_at", "created_at")
     )

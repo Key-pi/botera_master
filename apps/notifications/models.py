@@ -256,6 +256,16 @@ class ScheduledNotification(PartnerBoundModel, RetainUntilModel):
         blank=True,
         verbose_name=_("penalty"),
     )
+    # Salon team (phase 3): a copy for this team member's Telegram; empty: the owner's contact
+    # for master notifications (``team.routing``), or the client for client notifications.
+    team_member = models.ForeignKey(
+        "team.TeamMember",
+        on_delete=models.CASCADE,
+        related_name="scheduled_notifications",
+        null=True,
+        blank=True,
+        verbose_name=_("team member"),
+    )
     reminder_rule = models.ForeignKey(
         "notifications.ReminderRule",
         on_delete=models.SET_NULL,

@@ -860,6 +860,12 @@ Key fields:
 - `reminder_rule`: set for reminder types
 - `source_notification`: set only for a `failed_delivery_to_master` marker and points to the
   exhausted client reminder or client appointment proposal it represents
+- `team_member` (salons phase 3, migration `notifications.0016`): empty for the owner's master
+  notification and for client notifications; set on a salon team member's copy
+  (`team.routing`). A copy has the owner's idempotency key plus `:team:<member id>`, is re-checked
+  against the member's role at delivery (skipped if it no longer applies), does not continue the
+  stale-request series, and a failed copy is not `failed_visible_to_partner`. A reminder before
+  a booking whose calendar has a joined master is that master's row instead of the owner's
 - `type`: see the type list below
 - `due_at`
 - `status`: queued, sending, sent, failed, skipped, cancelled, stale (`sending` is the short

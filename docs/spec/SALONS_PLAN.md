@@ -69,7 +69,7 @@ Team and roles (user, 2026-12-11: "а вообще я думаю лучше сд
 | new `team.Role` and `team.TeamMember` (built, phase 3) | a role's rights; a person with a role, an optional own calendar, a platform user, and a linked Telegram account (replaces the planned `BookingResource.user` and the `master` contact role) |
 | new `schedule.MasterService` (built) | `partner`, `booking_resource`, `service`, `is_offered`, `price_amount` and `duration_minutes` (empty: the service's own); unique per (`booking_resource`, `service`). Rows are exceptions: without a row a master performs the service at catalog terms, so a new service or master needs no setup |
 | `PartnerScheduleSettings`: `booking_flow` (`service_first` / `master_first`), `offer_any_master` | built with defaults that keep today's flow; edited and used from phase 2 |
-| notification recipients (phase 3, part 3) | requests go to the booking's master and the people whose rights cover it, with a copy to the owner; the exact model change is decided with that part |
+| `ScheduledNotification.team_member` (built, phase 3 part 4) | a team member's copy of a master notification; empty for the owner's |
 | `AvailabilityTemplate`: optional `booking_resource` | a template can belong to one master or be shared |
 
 Every model change goes to `SCHEMA_DRAFT.md`, every new rule to a service or selector with tests and
@@ -100,7 +100,8 @@ a Channel Parity row, as for the rest of the product.
 3. Team in Telegram: (1) roles, team members, invitation links, and the Team admin pages (built);
    (2) the team workspace in the bot by rights, with permission checks in the appointment,
    proposal, penalty, messaging and working-hours services (built); (3) the team in the Mini
-   App (built); (4) routing of requests and booking notifications to the people whose rights cover them.
+   App (built); (4) routing of requests and booking notifications to the people whose rights cover
+   them (built).
 4. Owner overview: admin day view with a column per master, moving bookings between masters,
    reports by master, the Mini App owner view with a master filter.
 5. Pilot with one salon.
@@ -206,6 +207,21 @@ Phase 3, 2026-12-11 (part 3, the team in the Mini App; `tests/test_team_app.py`)
 - The app shows a strip of masters above the calendar (several calendars), hides tabs the role
   cannot use, and hides adding or editing hours on calendars the role cannot change. The owner
   gets the same strip, so the owner's Mini App now shows every master's calendar.
+
+Phase 3, 2026-12-11 (part 4, who is notified; `tests/test_team_routing.py`):
+
+- The owner keeps every master notification, as before (the copy the user chose). A team member
+  who joined gets a copy when their role covers the booking: requests and stale-request
+  reminders with the requests right; bookings made, cancelled or moved by clients and proposal
+  answers with the bookings right (moves: the manage right); failed client deliveries with the
+  messaging right; penalty notices with the penalty right.
+- A reminder before a booking goes to that booking's own master when they joined; the owner gets
+  reminders only for calendars without a joined master.
+- The morning digest goes to the owner (everything) and to each member who may see bookings,
+  with only their calendars; an empty member digest is not sent.
+- Copies are checked again when sent: a role changed in between is respected. A member's failed
+  copy is not shown to the owner as a delivery problem and does not mark the owner's contact.
+- Client messages to the master (conversations) still go to the owner only.
 
 ## Not In Scope Yet
 

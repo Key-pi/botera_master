@@ -50,6 +50,7 @@ from apps.messaging.models import ConversationMessage
 from apps.notifications.models import ScheduledNotification
 from apps.notifications.services import DeliveryResult
 from apps.schedule.selectors import partner_has_several_masters
+from apps.team.routing import member_can, member_still_receives
 from core.money import Money
 from core.security.masking import mask_sensitive_text
 from core.timezones import get_zone, to_partner_time
@@ -84,11 +85,13 @@ def deliver_scheduled_notification(notification: ScheduledNotification) -> Deliv
             failure_code=result.failure_code,
             channel="notification",
         )
-    if result.success and _is_master_notification(notification):
+    # The owner's delivery contact; a team member's copy says nothing about it.
+    owners_copy = _is_master_notification(notification) and notification.team_member_id is None
+    if result.success and owners_copy:
         contact = primary_master_telegram_contact(notification.partner)
         if contact is not None:
             mark_master_contact_reachable(contact=contact)
-    if result.terminal and _is_master_notification(notification):
+    if result.terminal and owners_copy:
         contact = primary_master_telegram_contact(notification.partner)
         if contact is not None:
             mark_master_contact_delivery_failure(
@@ -421,8 +424,8 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
     if notification.type == ScheduledNotification.Type.MASTER_BOOKING_REQUEST:
         if notification.appointment is None:
             return None
-        contact = primary_master_telegram_contact(notification.partner)
-        if contact is None:
+        chat_id = _master_chat_id(notification)
+        if chat_id is None:
             return None
         try:
             reply = build_master_booking_request_reply(
@@ -435,7 +438,7 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
             return None
         return TelegramPayload(
             token=token,
-            chat_id=contact.telegram_identity.telegram_user_id,
+            chat_id=chat_id,
             text=reply.text,
             reply_markup=reply.reply_markup,
         )
@@ -480,8 +483,8 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
             or notification.appointment is None
         ):
             return None
-        contact = primary_master_telegram_contact(notification.partner)
-        if contact is None:
+        chat_id = _master_chat_id(notification)
+        if chat_id is None:
             return None
         context = _appointment_template_context(notification.appointment) | {
             "failure_reason": business_delivery_failure_reason(
@@ -501,14 +504,14 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         )
         return TelegramPayload(
             token=token,
-            chat_id=contact.telegram_identity.telegram_user_id,
+            chat_id=chat_id,
             text=template.body,
             reply_markup=(
                 failed_delivery_to_master_markup(
                     source_notification_id=source.id,
                     language=notification.partner.default_language,
                 )
-                if contact.user_id
+                if _recipient_can_act(notification)
                 else None
             ),
         )
@@ -744,6 +747,15 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
     if notification.type == ScheduledNotification.Type.MASTER_MORNING_DIGEST:
         digest_date = _digest_local_date(notification)
         appointments = _appointments_for_digest(notification.partner, digest_date)
+        member = notification.team_member
+        if member is not None:
+            appointments = tuple(
+                item
+                for item in appointments
+                if member_can(member, "bookings.view", item.booking_resource_id)
+            )
+            if not appointments:
+                return None
         with_master = partner_has_several_masters(notification.partner)
         key = (
             "reminder.master_morning_digest"
@@ -822,8 +834,8 @@ def _master_notification_payload(
     context: dict,
     reply_markup: InlineKeyboardMarkup | None = None,
 ) -> TelegramPayload | None:
-    contact = primary_master_telegram_contact(notification.partner)
-    if contact is None:
+    chat_id = _master_chat_id(notification)
+    if chat_id is None:
         return None
     template = render_content_template(
         partner=notification.partner,
@@ -833,10 +845,32 @@ def _master_notification_payload(
     )
     return TelegramPayload(
         token=token,
-        chat_id=contact.telegram_identity.telegram_user_id,
+        chat_id=chat_id,
         text=template.body,
         reply_markup=reply_markup,
     )
+
+
+def _master_chat_id(notification: ScheduledNotification) -> int | None:
+    """The owner's delivery contact, or the team member a copy is for (re-checked now)."""
+
+    if notification.team_member_id:
+        if not member_still_receives(notification):
+            return None
+        return notification.team_member.telegram_identity.telegram_user_id
+    contact = primary_master_telegram_contact(notification.partner)
+    if contact is None:
+        return None
+    return contact.telegram_identity.telegram_user_id
+
+
+def _recipient_can_act(notification: ScheduledNotification) -> bool:
+    """Buttons only for someone the bot can recognise as staff (a member, or a linked owner)."""
+
+    if notification.team_member_id:
+        return True
+    contact = primary_master_telegram_contact(notification.partner)
+    return contact is not None and contact.user_id is not None
 
 
 def _token_for_partner(partner) -> str:
