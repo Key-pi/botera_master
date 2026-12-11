@@ -389,6 +389,8 @@ def test_start_in_the_bot_reads_settings_off_the_event_loop(ctx, monkeypatch):
             text="Вітаємо",
             client_language="uk",
             master_contact_bound=False,
+            team_member_id="",
+            team_invite_failed=False,
         ),
     )
     router = build_partner_router()

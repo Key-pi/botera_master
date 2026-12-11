@@ -25,6 +25,7 @@ urlpatterns = [
     path("partner/bot/", include("apps.bot.urls")),
     path("partner/calendar/", include("apps.schedule.urls")),
     path("partner/finance/", include("apps.finance.urls")),
+    path("partner/team/", include("apps.team.urls")),
     path("partner/", include("apps.partners.urls")),
     path("", RedirectView.as_view(pattern_name="partners:dashboard", permanent=False)),
 ]

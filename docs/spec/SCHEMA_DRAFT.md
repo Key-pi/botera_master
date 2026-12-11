@@ -65,8 +65,8 @@ Rules:
   (`apps/accounts/permissions.py`), synchronized by `sync_partner_owner_access`.
 
 MVP partner role:
-- one partner role: owner/master.
-- complex staff roles are post-MVP.
+- one partner role: owner/master. The owner keeps the web admin; the salon's other people are
+  team members with roles (`team.TeamMember`, below), not memberships.
 
 ### BookingResource
 
@@ -115,6 +115,51 @@ masters and new services need no setup.
 Unique per (`booking_resource`, `service`). Written only by `schedule.services.set_master_service_terms`
 (audit event `schedule.master_services_updated`, which records the changed service ids); read by
 `schedule.selectors.master_service_terms` and `masters_for_services`.
+
+### Role (`team`)
+
+Salons phase 3 (2026-12-11, migration `team.0001`): a named set of rights the owner gives to team
+members. The rights catalog is code (`apps/team/permissions.py`): `bookings.view`,
+`bookings.requests`, `bookings.manage`, `bookings.message`, `schedule.hours`, `clients.view`,
+`finance.penalties`, `finance.reports` (each granted for the member's `own` calendar or `all`
+masters), and `salon.services`, `salon.masters`, `salon.broadcasts`, `salon.settings` (all or
+nothing). An action right brings `bookings.view` at the same scope.
+
+| Field | Notes |
+| --- | --- |
+| `partner` | the salon |
+| `name` | up to 64 characters, unique per salon (case-insensitive in the service) |
+| `preset` | `administrator` or `master` for the roles every salon starts with (unique per salon), empty for own roles |
+| `permissions` | JSON `{code: "own" \| "all"}`, normalized by `team.permissions.normalize_grants` |
+| `sort_order` | list order |
+
+Presets are created by `team.services.ensure_preset_roles` (Administrator: every bookings right,
+hours, clients and penalties for all masters; Master: bookings rights, hours and clients for the own
+calendar) and stay editable; they cannot be deleted, nor can a role with members. Written by
+`create_role`, `update_role`, `delete_role` (audit `team.role_*`).
+
+### TeamMember (`team`)
+
+A person who works for the salon in the bot and the Mini App (user decision 2026-12-11: roles,
+not fixed rights).
+
+| Field | Notes |
+| --- | --- |
+| `partner` | the salon |
+| `name` | up to 120 characters |
+| `role` | `team.Role`, protect |
+| `booking_resource` | own calendar (a master), optional; one active member per calendar |
+| `user` | one-to-one platform user without admin access (`is_staff` false, unusable password), created with the member; the actor in the audit trail |
+| `telegram_identity` | set when the member opens the invitation; unique per salon |
+| `linked_at` | when Telegram was linked |
+| `invite_nonce_fingerprint`, `invite_expires_at` | the one current invitation (7 days, single use); cleared on use or when the member is switched off |
+| `is_active` | switched-off members have no access |
+
+Rights are checked by `team.access.team_access_for_user` / `ensure_team_permission` (the owner has
+every right; a member's role applies at once; a suspended salon is read-only). Written by
+`add_team_member`, `update_team_member`, `disconnect_team_member_telegram`, `create_team_invite`,
+`accept_team_invite` (audit `team.member_*`, `team.invite_created`). The owner's own Telegram
+contact (`PartnerTelegramContact`) cannot join as a member.
 
 ### BotInstance
 
@@ -279,7 +324,7 @@ Rules:
 - common navigation and system/service errors are system-only localized. Shared navigation
   labels (`common.*`) and system errors (`error.*`) are system-only registry keys, read with
   `common_label` / `system_text`; labels used by a single screen stay as uk/ru/en dicts inside
-  the adapter. The registry has 178 keys, 95 of them editable.
+  the adapter. The registry has 180 keys, 95 of them editable.
 - unique per (`key`, `language`).
 
 ### PartnerTemplateOverride

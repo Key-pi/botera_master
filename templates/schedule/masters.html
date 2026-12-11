@@ -28,7 +28,7 @@
 <div class="salon-masters">
   <div>
     <h1>{% translate "Masters" %}{% if selected_partner %} · {{ selected_partner.name }}{% endif %}</h1>
-    <p class="salon-help">{% translate "Each master has an own calendar, working hours, and services. Bookings added in the calendar can go to any master; clients book the first master until choosing a master arrives in the bot and the app." %}</p>
+    <p class="salon-help">{% translate "Each master has an own calendar, working hours, and services. With more than one working master, clients choose a master in the bot and the Mini App. To let a master work in the bot, add them to the Team." %}</p>
   </div>
 
   {% if selected_partner %}
@@ -36,6 +36,7 @@
       <a href="{% url 'partners:dashboard' %}?partner={{ selected_partner.pk }}">{% translate "Dashboard" %}</a>
       <a href="{% url 'schedule:calendar' %}?partner={{ selected_partner.pk }}">{% translate "Calendar" %}</a>
       <a href="{% url 'schedule:masters' %}?partner={{ selected_partner.pk }}" aria-current="page">{% translate "Masters" %}</a>
+      <a href="{% url 'team:team' %}?partner={{ selected_partner.pk }}">{% translate "Team" %}</a>
       <a href="{% url 'admin:catalog_service_changelist' %}?partner__id__exact={{ selected_partner.pk }}">{% translate "Catalog" %}</a>
       <a href="{% url 'bot:workspace' %}?partner={{ selected_partner.pk }}">{% translate "Bot" %}</a>
     </nav>

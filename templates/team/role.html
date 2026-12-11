@@ -1,0 +1,43 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block extrastyle %}{{ block.super }}{% include "team/_style.html" %}{% endblock %}
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="salon-team">
+  <div>
+    <h1>{% if role %}{{ role.name }}{% else %}{% translate "New role" %}{% endif %} · {{ selected_partner.name }}</h1>
+    <p class="salon-help"><a href="{% url 'team:team' %}?partner={{ selected_partner.pk }}">{% translate "All the team" %}</a>{% if role %} · {% blocktranslate count counter=member_count %}{{ counter }} person has this role{% plural %}{{ counter }} people have this role{% endblocktranslate %}{% endif %}</p>
+  </div>
+  {% include "team/_nav.html" with nav_team=True %}
+
+  <form class="salon-card" method="post">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}<p class="salon-errors">{{ error }}</p>{% endfor %}
+    <div class="salon-field">
+      <label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+      {{ form.name }}
+      {% for error in form.name.errors %}<span class="salon-errors">{{ error }}</span>{% endfor %}
+    </div>
+    <p class="salon-help">{% translate "“Own calendar” covers only the person's own bookings and hours; without an own calendar it gives nothing. Seeing bookings comes with any action on them." %}</p>
+    <table class="salon-table salon-perms">
+      {% for area, fields in form.permission_rows %}
+        <tr><th colspan="2">{{ area }}</th></tr>
+        {% for permission, field in fields %}
+          <tr>
+            <td>{% if permission.scoped %}{{ field.label }}{% else %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{% endif %}</td>
+            <td>{{ field }}{% for error in field.errors %}<span class="salon-errors">{{ error }}</span>{% endfor %}</td>
+          </tr>
+        {% endfor %}
+      {% endfor %}
+    </table>
+    <p class="salon-actions">
+      <button class="default" type="submit" name="action" value="save">{% translate "Save" %}</button>
+      {% if role and not role.preset %}
+        <button type="submit" name="action" value="delete">{% translate "Delete role" %}</button>
+      {% endif %}
+    </p>
+  </form>
+</div>
+{% endblock %}

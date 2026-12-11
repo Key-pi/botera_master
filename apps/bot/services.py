@@ -76,6 +76,9 @@ class StartCommandResult:
     client_language: str = ""
     master_contact_id: str = ""
     master_contact_bound: bool = False
+    # A team invitation was opened: the member's id, or empty with ``team_invite_failed``.
+    team_member_id: str = ""
+    team_invite_failed: bool = False
 
 
 def set_bot_token(*, actor: User, partner: Partner, raw_token: str) -> BotInstance:
@@ -172,6 +175,30 @@ def handle_start_command(
             telegram_identity=identity,
             master_contact_id=str(contact.id),
             master_contact_bound=True,
+        )
+
+    from apps.team.services import TEAM_INVITE_PREFIX, accept_team_invite
+
+    if start_payload.startswith(f"{TEAM_INVITE_PREFIX}_"):
+        try:
+            member = accept_team_invite(
+                partner=partner, start_payload=start_payload, telegram_identity=identity
+            )
+        except ValidationError:
+            text = render_content_template(
+                partner=partner, key="team.invite_invalid", language=partner.default_language
+            ).body
+            return StartCommandResult(
+                text=text, telegram_identity=identity, team_invite_failed=True
+            )
+        text = render_content_template(
+            partner=partner,
+            key="team.joined",
+            language=partner.default_language,
+            context={"partner_name": partner.name, "role_name": member.role.name},
+        ).body
+        return StartCommandResult(
+            text=text, telegram_identity=identity, team_member_id=str(member.id)
         )
 
     profile = resolve_client_profile_for_telegram_identity(

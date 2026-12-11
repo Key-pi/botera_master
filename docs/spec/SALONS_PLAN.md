@@ -43,20 +43,33 @@ Defaults proposed by Claude in this plan (change any of them before its phase st
 - A client's reschedule keeps the master. The owner can move a booking to another master in admin.
 - One location. Branches are a later question.
 - Masters do not log in to the admin, but every action needs an actor for the audit trail and
-  for permission checks. Each master therefore gets a platform user without admin access
-  (`is_staff` false, no owner group), created when the master is added, and linked to the
-  master's Telegram account through a signed invitation link (the same mechanism as today's
-  master link). Services check that such a user acts only on appointments of their own master.
+  for permission checks. Each team member therefore gets a platform user without admin access
+  (`is_staff` false, unusable password), created when the member is added, and linked to the
+  member's Telegram account through a signed invitation link. Services check the member's rights.
+
+Team and roles (user, 2026-12-11: "а вообще я думаю лучше сделать права доступа", "что бы можно
+было назначать, кто что может, роли были"; answers to Claude's questions the same day):
+
+- Instead of fixed master rights, the owner gives each person a role. A role is a set of rights;
+  rights about bookings, working hours, clients and finance are granted for the person's own
+  calendar or for every master; salon rights (services and prices, masters, broadcasts, settings)
+  are all or nothing. The catalog is in `apps/team/permissions.py`.
+- Every salon starts with Administrator and Master roles; the owner can change them and add own
+  roles.
+- Roles apply in the bot and the Mini App. The web admin stays the owner's.
+- A person may have no own calendar (a front desk who books clients and confirms requests).
+- Requests go to the booking's master by default, and the owner gets a copy (user's choice); who
+  else gets them follows from the rights.
 
 ## Data Model (proposed)
 
 | Change | Notes |
 | --- | --- |
-| `BookingResource`: new `description` (built; short, shown to clients); `user` (the master's platform user, phase 3); `photo` later | sort order and active already exist; `type` stays as it is |
+| `BookingResource`: new `description` (built; short, shown to clients); `photo` later | sort order and active already exist; `type` stays as it is |
+| new `team.Role` and `team.TeamMember` (built, phase 3) | a role's rights; a person with a role, an optional own calendar, a platform user, and a linked Telegram account (replaces the planned `BookingResource.user` and the `master` contact role) |
 | new `schedule.MasterService` (built) | `partner`, `booking_resource`, `service`, `is_offered`, `price_amount` and `duration_minutes` (empty: the service's own); unique per (`booking_resource`, `service`). Rows are exceptions: without a row a master performs the service at catalog terms, so a new service or master needs no setup |
 | `PartnerScheduleSettings`: `booking_flow` (`service_first` / `master_first`), `offer_any_master` | built with defaults that keep today's flow; edited and used from phase 2 |
-| `PartnerNotificationSettings`: `requests_handled_by` (`master` / `admins` / `master_and_admins`) | who gets new requests and booking notifications and may confirm or decline; the owner can always act in admin |
-| `PartnerTelegramContact.role` gains `master`, with a `booking_resource` link | a master's contact sees and acts on that master's calendar only; `owner_master` and `admin_recipient` see every master |
+| notification recipients (phase 3, part 3) | requests go to the booking's master and the people whose rights cover it, with a copy to the owner; the exact model change is decided with that part |
 | `AvailabilityTemplate`: optional `booking_resource` | a template can belong to one master or be shared |
 
 Every model change goes to `SCHEMA_DRAFT.md`, every new rule to a service or selector with tests and
@@ -84,9 +97,10 @@ a Channel Parity row, as for the rest of the product.
    Booking channels keep working unchanged on the first master.
 2. Client booking in the bot and the Mini App with both orders and "any master"; the master on
    every client surface and in client notifications.
-3. Masters in Telegram: invitation links, master users, master-scoped workspace in the bot and the
-   Mini App, permission checks in the appointment and schedule services, `requests_handled_by`
-   routing of notifications and confirmations.
+3. Team in Telegram: (1) roles, team members, invitation links, and the Team admin pages (built);
+   (2) the team workspace in the bot and the Mini App by rights, with permission checks in the
+   appointment and schedule services; (3) routing of requests and booking notifications to the
+   people whose rights cover them.
 4. Owner overview: admin day view with a column per master, moving bookings between masters,
    reports by master, the Mini App owner view with a master filter.
 5. Pilot with one salon.
@@ -157,6 +171,17 @@ Phase 2, 2026-12-11 (part 3, messages; done):
 - The line is the editable content key `appointment.master_line` ("Майстер: {master_name}"), so a
   barbershop can say "Барбер". The bot's booking steps use it too.
 - A solo master's messages are unchanged.
+
+Phase 3, 2026-12-11 (part 1, team and roles; `tests/test_team.py`):
+
+- New app `team`: `Role` and `TeamMember` (migration `team.0001`), the rights catalog and presets
+  (`team.permissions`), access checks (`team.access`), and services for roles, members and
+  invitations (`team.services`).
+- Admin: the Team page (`/partner/team/`) with people and roles, a page per person (role, own
+  calendar, invitation link, disconnect Telegram, switch off), and a page per role with the
+  rights; a Team link in every workspace menu; a master's page shows who works on that calendar.
+- Bot: `/start team_…` links the person's Telegram (`team.joined`, `team.invite_invalid`, system
+  texts); the owner's own Telegram cannot join as a member. The team workspace is part 2.
 
 ## Not In Scope Yet
 

@@ -620,8 +620,17 @@ Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
   and the bot's booking lists and details show the master. The line is partner content
   (`appointment.master_line`, "Майстер: {master_name}" by default), so a salon can call masters
   differently.
+- Team and roles (2026-12-11, user: "что бы можно было назначать, кто что может, роли были"):
+  the owner adds people on the Team page, each with a role and optionally an own calendar (a
+  master); someone without a calendar, such as a front desk, is allowed. A role is a set of rights
+  with checkboxes; bookings, hours, clients and finance rights apply to the own calendar or to
+  every master. Every salon starts with the roles Administrator and Master, which the owner can
+  change, and can add own roles. A person joins by opening the invitation link in the salon's bot.
+  Roles apply in the bot and the Mini App; the web admin stays the owner's. Changes apply at once.
+  The team workspace in the bot and the Mini App and request routing follow in the next parts of
+  phase 3 (`SALONS_PLAN.md`).
 - Planned: the owner (salon or solo master) runs the business from the Mini App too, see
-  `MINI_APP_PLAN.md` > Phases.
+  `MINI_APP_PLAN.md` > Phases; its screens follow the same rights.
 
 ### Telegram Mini App
 
@@ -687,7 +696,7 @@ Mini App), separately for clients and for the master; both are off by default (u
 - The confirmed conceptual schema is `SystemTemplate(key, language)` plus `PartnerTemplateOverride(partner, key, language)`.
 - System templates define default text/label, content type, allowed placeholders, and whether the template is required.
 - Partner overrides are optional and language-specific.
-- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (178 keys on 2026-12-11, 95 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
+- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (180 keys on 2026-12-11, 95 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
 - Partner should have broad control over bot content in MVP, including as many user-facing bot messages and button labels as is practical for the initial release.
 - MVP editable content should include booking flow, reminders, cancellation/reschedule, client profile, broadcast buttons, contact master, penalties, and no-show related messages/buttons.
 - MVP editable content key groups start with: start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.

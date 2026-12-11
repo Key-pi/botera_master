@@ -8,6 +8,7 @@
     <p class="salon-help">
       <a href="{% url 'schedule:masters' %}?partner={{ selected_partner.pk }}">{% translate "All masters" %}</a>
       · <a href="{% url 'schedule:calendar' %}?partner={{ selected_partner.pk }}&amp;resource={{ master.pk }}">{% translate "Calendar and working hours" %}</a>
+      · {% if team_member %}<a href="{% url 'team:member_detail' team_member.pk %}">{% blocktranslate with name=team_member.name role=team_member.role.name %}In the team: {{ name }}, {{ role }}{% endblocktranslate %}</a>{% else %}<a href="{% url 'team:team' %}?partner={{ selected_partner.pk }}">{% translate "Not in the team yet" %}</a>{% endif %}
     </p>
   </div>
 

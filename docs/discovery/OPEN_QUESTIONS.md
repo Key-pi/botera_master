@@ -24,7 +24,9 @@ reschedule keeps the master, one location); each may change before its phase sta
 - Owner side in the Mini App (planned 2026-12-11, `MINI_APP_PLAN.md` > Phases): which sections
   come first (proposed: masters and their services, then clients, then finance, then booking
   and bot settings); what stays web-only (proposed: bot token and content texts, broadcasts,
-  data imports); whether it is one app with an owner tab or a separate entry button.
+  data imports); whether it is one app with an owner tab or a separate entry button. Since
+  2026-12-11 these screens follow team roles (`team.permissions`), so an administrator with a
+  salon right can use them too.
 - Before the store apps (phase 6): one Botera app or a branded app per partner (Apple accepts
   template apps only from the content provider, guideline 4.2.6); the login method without
   Telegram; in-app account deletion, which Apple requires and which reopens the deferred

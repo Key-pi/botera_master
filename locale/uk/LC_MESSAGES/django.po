@@ -6044,8 +6044,8 @@ msgstr "Послуги збережено."
 msgid "Unknown action."
 msgstr "Невідома дія."
 
-msgid "Each master has an own calendar, working hours, and services. Bookings added in the calendar can go to any master; clients book the first master until choosing a master arrives in the bot and the app."
-msgstr "У кожного майстра свій календар, робочий час і послуги. Записи, додані в календарі, можуть бути до будь-якого майстра; клієнти записуються до першого майстра, доки вибір майстра не з'явиться в боті й застосунку."
+msgid "Each master has an own calendar, working hours, and services. With more than one working master, clients choose a master in the bot and the Mini App. To let a master work in the bot, add them to the Team."
+msgstr "У кожного майстра свій календар, робочий час і послуги. Коли працює більше одного майстра, клієнти обирають майстра в боті й міні-застосунку. Щоб майстер працював у боті, додайте його до команди."
 
 msgid "first master"
 msgstr "перший майстер"
@@ -6112,3 +6112,204 @@ msgstr "Пропонувати будь-якого вільного майстр
 
 msgid "Clients can skip choosing and see every free time; the first free master in the salon's order gets the booking."
 msgstr "Клієнт може не обирати майстра й побачити весь вільний час; запис отримує перший вільний майстер за порядком салону."
+
+msgid "Team"
+msgstr "Команда"
+
+msgid "People who work for the salon in the bot and the Mini App. Each person has a role that says what they may do; a master also has an own calendar. The web admin stays yours."
+msgstr "Люди, які працюють на салон у боті й міні-застосунку. У кожного є роль, яка визначає, що він може робити; у майстра ще й свій календар. Веб-адмінка лишається вашою."
+
+msgid "Role"
+msgstr "Роль"
+
+msgid "Own calendar"
+msgstr "Свій календар"
+
+msgid "switched off"
+msgstr "вимкнено"
+
+msgid "Joined"
+msgstr "Приєднався"
+
+msgid "Not joined yet"
+msgstr "Ще не приєднався"
+
+msgid "Nobody yet. A solo master needs no team."
+msgstr "Поки нікого. Соло-майстру команда не потрібна."
+
+msgid "Add a person"
+msgstr "Додати людину"
+
+msgid "Roles"
+msgstr "Ролі"
+
+msgid "A role is a set of rights. Rights about bookings, hours, clients and finance apply to the person's own calendar or to every master."
+msgstr "Роль — це набір прав. Права на записи, години, клієнтів і фінанси діють для власного календаря людини або для всіх майстрів."
+
+msgid "New role"
+msgstr "Нова роль"
+
+msgid "All the team"
+msgstr "Уся команда"
+
+msgid "Disconnect Telegram"
+msgstr "Від'єднати Telegram"
+
+msgid "Create a link and send it to this person. They open it in Telegram, and the salon's bot recognises them from then on."
+msgstr "Створіть посилання й надішліть цій людині. Вона відкриє його в Telegram, і бот салону відтоді її впізнаватиме."
+
+msgid "New invitation link (another phone)"
+msgstr "Нове посилання-запрошення (інший телефон)"
+
+msgid "Create invitation link"
+msgstr "Створити посилання-запрошення"
+
+msgid "Details"
+msgstr "Дані"
+
+#, python-format
+msgid "Joined in the salon's bot on %(date)s."
+msgstr "Приєднався в боті салону %(date)s."
+
+#, python-format
+msgid "Valid until %(date)s; it works once."
+msgstr "Дійсне до %(date)s; спрацьовує один раз."
+
+#, python-format
+msgid "What “%(role)s” may do"
+msgstr "Що може «%(role)s»"
+
+msgid "“Own calendar” covers only the person's own bookings and hours; without an own calendar it gives nothing. Seeing bookings comes with any action on them."
+msgstr "«Свій календар» — лише власні записи й години людини; без свого календаря це право нічого не дає. Бачити записи можна з будь-якою дією над ними."
+
+msgid "Delete role"
+msgstr "Видалити роль"
+
+msgid "Not in the team yet"
+msgstr "Ще не в команді"
+
+#, python-format
+msgid "In the team: %(name)s, %(role)s"
+msgstr "У команді: %(name)s, %(role)s"
+
+msgid "Bookings and requests"
+msgstr "Записи й заявки"
+
+msgid "Working hours"
+msgstr "Робочі години"
+
+msgid "Clients and finance"
+msgstr "Клієнти й фінанси"
+
+msgid "Salon"
+msgstr "Салон"
+
+msgid "See bookings and requests"
+msgstr "Бачити записи й заявки"
+
+msgid "Confirm or decline requests and propose other times"
+msgstr "Підтверджувати чи відхиляти заявки й пропонувати інший час"
+
+msgid "Add, move and cancel bookings; mark visits and lateness"
+msgstr "Додавати, переносити й скасовувати записи; відмічати візити й запізнення"
+
+msgid "Message clients about their bookings"
+msgstr "Писати клієнтам щодо їхніх записів"
+
+msgid "Working hours and blocked time"
+msgstr "Робочий час і блокування"
+
+msgid "Client cards"
+msgstr "Картки клієнтів"
+
+msgid "Income and reports"
+msgstr "Доходи й звіти"
+
+msgid "Services and prices"
+msgstr "Послуги й ціни"
+
+msgid "Masters and their services"
+msgstr "Майстри та їхні послуги"
+
+msgid "Bot, booking and notification settings"
+msgstr "Налаштування бота, запису й сповіщень"
+
+msgid "preset"
+msgstr "готова роль"
+
+msgid "permissions"
+msgstr "права"
+
+msgid "order"
+msgstr "порядок"
+
+msgid "team role"
+msgstr "роль у команді"
+
+msgid "team roles"
+msgstr "ролі в команді"
+
+msgid "own calendar"
+msgstr "свій календар"
+
+msgid "joined in Telegram at"
+msgstr "приєднався в Telegram"
+
+msgid "invitation fingerprint"
+msgstr "відбиток запрошення"
+
+msgid "invitation expires at"
+msgstr "запрошення діє до"
+
+msgid "team member"
+msgstr "учасник команди"
+
+msgid "team members"
+msgstr "учасники команди"
+
+msgid "Every master"
+msgstr "Усі майстри"
+
+msgid "No own calendar (for example, a front desk)"
+msgstr "Без свого календаря (наприклад, адміністратор на рецепції)"
+
+msgid "A master's calendar: their bookings, requests and hours."
+msgstr "Календар майстра: його записи, заявки й години."
+
+msgid "Works in the team"
+msgstr "Працює в команді"
+
+msgid "Added. Send them the invitation link."
+msgstr "Додано. Надішліть людині посилання-запрошення."
+
+msgid "Team member not found."
+msgstr "Учасника команди не знайдено."
+
+msgid "Saved. The new rights apply at once."
+msgstr "Збережено. Нові права діють одразу."
+
+msgid "Invitation link created. It works once, for 7 days."
+msgstr "Посилання створено. Воно спрацьовує один раз і діє 7 днів."
+
+msgid "Telegram disconnected."
+msgstr "Telegram від'єднано."
+
+msgid "Role not found."
+msgstr "Роль не знайдено."
+
+msgid "Role deleted."
+msgstr "Роль видалено."
+
+msgid "Role saved. Its members' rights apply at once."
+msgstr "Роль збережено. Права її учасників діють одразу."
+
+#, python-format
+msgid "%(counter)s person has this role"
+msgid_plural "%(counter)s people have this role"
+msgstr[0] "%(counter)s людина має цю роль"
+msgstr[1] "%(counter)s людини мають цю роль"
+msgstr[2] "%(counter)s людей мають цю роль"
+msgstr[3] "%(counter)s людини мають цю роль"
+
+msgid "No access"
+msgstr "Немає доступу"

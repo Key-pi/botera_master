@@ -252,6 +252,8 @@ def test_start_router_sends_client_navigation_with_welcome(monkeypatch):
             text="Добро пожаловать в бот Pilot Partner.",
             client_language="ru",
             master_contact_bound=False,
+            team_member_id="",
+            team_invite_failed=False,
         ),
     )
     monkeypatch.setattr(

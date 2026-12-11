@@ -402,6 +402,9 @@ def build_partner_router() -> Router:
                 language_code=user.language_code or "",
                 start_payload=payload,
             )
+            if result.team_member_id or result.team_invite_failed:
+                await message.answer(result.text)
+                return
             if result.master_contact_bound:
                 contact = await sync_to_async(master_telegram_contact_for_user)(
                     partner=partner,

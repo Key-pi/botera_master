@@ -52,6 +52,7 @@ from apps.schedule.services import (
     set_master_service_terms,
     update_master,
 )
+from apps.team.selectors import team_member_for_calendar
 from core.timezones import get_zone
 
 CONFLICT_MODE_ACTIVE = "active"
@@ -785,6 +786,7 @@ def master_detail(request, master_id):
         "title": master.name,
         "selected_partner": partner,
         "master": master,
+        "team_member": team_member_for_calendar(master),
         "master_form": master_form,
         "services_form": services_form,
     }

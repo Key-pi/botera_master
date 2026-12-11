@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "apps.audit.apps.AuditConfig",
     "apps.integrations.apps.IntegrationsConfig",
     "apps.app_api.apps.AppApiConfig",
+    "apps.team.apps.TeamConfig",
 ]
 
 MIDDLEWARE = [

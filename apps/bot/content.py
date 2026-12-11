@@ -173,6 +173,21 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         editable=False,
     ),
     _definition(
+        "team.joined",
+        uk="Вітаємо в команді {partner_name}! Ваша роль: {role_name}.",
+        ru="Добро пожаловать в команду {partner_name}! Ваша роль: {role_name}.",
+        en="Welcome to the {partner_name} team! Your role: {role_name}.",
+        placeholders=("partner_name", "role_name"),
+        editable=False,
+    ),
+    _definition(
+        "team.invite_invalid",
+        uk="Це запрошення недійсне або застаріло. Попросіть власника надіслати нове посилання.",
+        ru="Это приглашение недействительно или устарело. Попросите владельца прислать новую ссылку.",
+        en="This invitation is invalid or has expired. Ask the owner for a new link.",
+        editable=False,
+    ),
+    _definition(
         "admin.master_contact_linked",
         uk="Telegram майстра підключено. Сюди надходитимуть робочі сповіщення.",
         ru="Telegram мастера подключен. Сюда будут приходить рабочие уведомления.",
