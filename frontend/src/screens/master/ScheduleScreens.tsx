@@ -14,6 +14,7 @@ import {
 } from "../../shared/format";
 import { useNavigation } from "../../shared/navigation";
 import { useSession } from "../../shared/session";
+import { useCalendarState } from "./MasterHome";
 
 /** After any schedule change the calendar, counts, and conflicts are stale. */
 function useScheduleChanged() {
@@ -32,10 +33,14 @@ export function ScheduleForm({ kind, date }: { kind: "availability" | "blocked";
   const [start, setStart] = useState(kind === "availability" ? "10:00" : "13:00");
   const [end, setEnd] = useState(kind === "availability" ? "18:00" : "14:00");
   const [reason, setReason] = useState("");
+  const { master } = useCalendarState();
   const save = useMutation({
     mutationFn: () => {
       const body = { date: day, start_time: start, end_time: end };
-      const params = { header: { "Idempotency-Key": key.current } };
+      const params = {
+        header: { "Idempotency-Key": key.current },
+        query: { master: master ?? undefined },
+      };
       return kind === "availability"
         ? call(api.POST("/api/app/v1/master/schedule/windows", { params, body }))
         : call(api.POST("/api/app/v1/master/schedule/blocked", { params, body: { ...body, reason: reason.trim() } }));
@@ -276,6 +281,8 @@ export function ScheduleTools({ date }: { date: string }) {
   const [scope, setScope] = useState<"day" | "week">("day");
   const [source, setSource] = useState(date);
   const [target, setTarget] = useState(addDays(date, 1));
+  const { master } = useCalendarState();
+  const query = { master: master ?? undefined };
 
   const done = (message: string) => {
     platform.haptic("success");
@@ -286,7 +293,7 @@ export function ScheduleTools({ date }: { date: string }) {
     mutationFn: (templateId: string) =>
       call(
         api.POST("/api/app/v1/master/schedule/templates/{template_id}/apply", {
-          params: { path: { template_id: templateId } },
+          params: { path: { template_id: templateId }, query },
           body: { start_date: from, end_date: to },
         }),
       ),
@@ -297,6 +304,7 @@ export function ScheduleTools({ date }: { date: string }) {
     mutationFn: () =>
       call(
         api.POST("/api/app/v1/master/schedule/copy", {
+          params: { query },
           body: { scope, source_date: source, target_date: target },
         }),
       ),

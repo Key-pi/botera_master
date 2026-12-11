@@ -532,6 +532,12 @@
       },
       "CalendarOut": {
         "properties": {
+          "can_edit_hours": {
+            "default": true,
+            "description": "The signed-in person may change this calendar's working hours",
+            "title": "Can Edit Hours",
+            "type": "boolean"
+          },
           "days": {
             "items": {
               "$ref": "#/components/schemas/CalendarDayOut"
@@ -541,6 +547,17 @@
           },
           "focus_date": {
             "title": "Focus Date",
+            "type": "string"
+          },
+          "master_id": {
+            "default": "",
+            "description": "The calendar shown (a salon master)",
+            "title": "Master Id",
+            "type": "string"
+          },
+          "master_name": {
+            "default": "",
+            "title": "Master Name",
             "type": "string"
           },
           "next_date": {
@@ -1567,6 +1584,17 @@
             "title": "Roles",
             "type": "array"
           },
+          "staff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With the master role: who this is in the team and their rights"
+          },
           "text_overrides": {
             "additionalProperties": {
               "additionalProperties": {
@@ -2078,6 +2106,78 @@
         "title": "SlotsOut",
         "type": "object"
       },
+      "StaffMasterOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_own": {
+            "description": "The signed-in team member's own calendar",
+            "title": "Is Own",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "is_own"
+        ],
+        "title": "StaffMasterOut",
+        "type": "object"
+      },
+      "StaffOut": {
+        "properties": {
+          "is_owner": {
+            "title": "Is Owner",
+            "type": "boolean"
+          },
+          "masters": {
+            "description": "Calendars this person may open (bookings or working hours)",
+            "items": {
+              "$ref": "#/components/schemas/StaffMasterOut"
+            },
+            "title": "Masters",
+            "type": "array"
+          },
+          "own_master_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Master Id"
+          },
+          "permissions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Rights as {code: \"own\" | \"all\"} (apps/team/permissions.py); the owner has all",
+            "title": "Permissions",
+            "type": "object"
+          },
+          "role_name": {
+            "description": "The team role's name; empty for the owner",
+            "title": "Role Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "is_owner",
+          "role_name",
+          "permissions",
+          "masters"
+        ],
+        "title": "StaffOut",
+        "type": "object"
+      },
       "StartAtIn": {
         "properties": {
           "start_at": {
@@ -2208,6 +2308,17 @@
             },
             "title": "Roles",
             "type": "array"
+          },
+          "staff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With the master role: who this is in the team and their rights"
           },
           "text_overrides": {
             "additionalProperties": {
@@ -5806,6 +5917,22 @@
               ],
               "title": "Date"
             }
+          },
+          {
+            "in": "query",
+            "name": "master",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Master"
+            }
           }
         ],
         "responses": {
@@ -6283,6 +6410,22 @@
       "post": {
         "operationId": "apps_app_api_master_schedule_create_blocked",
         "parameters": [
+          {
+            "in": "query",
+            "name": "master",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Master"
+            }
+          },
           {
             "in": "header",
             "name": "Idempotency-Key",
@@ -6895,7 +7038,24 @@
     "/api/app/v1/master/schedule/copy": {
       "post": {
         "operationId": "apps_app_api_master_schedule_copy_schedule",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "master",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Master"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -7094,6 +7254,22 @@
               "title": "Template Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "master",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Master"
+            }
           }
         ],
         "requestBody": {
@@ -7194,6 +7370,22 @@
       "post": {
         "operationId": "apps_app_api_master_schedule_create_window",
         "parameters": [
+          {
+            "in": "query",
+            "name": "master",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Master"
+            }
+          },
           {
             "in": "header",
             "name": "Idempotency-Key",

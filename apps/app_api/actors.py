@@ -1,8 +1,9 @@
 """Resolve who acts in an App API request, the same way the bot does.
 
-A client is the partner-scoped ``ClientProfile`` of the Telegram identity. A master
-is an active ``PartnerTelegramContact`` with a linked user; ``contact.user`` is the
-actor passed to services, which re-check tenant access themselves.
+A client is the partner-scoped ``ClientProfile`` of the Telegram identity. Staff (the
+``master`` role) are the owner's linked ``PartnerTelegramContact`` or an active salon team
+member who joined (``team.TeamMember``); their user is the actor passed to services, which
+check the actor's rights (``team.access``) themselves. Reads check them here.
 """
 
 from __future__ import annotations
@@ -19,6 +20,8 @@ from apps.bot.selectors import (
 )
 from apps.clients.models import ClientProfile
 from apps.clients.selectors import client_profile_for_telegram_identity
+from apps.team.access import TeamAccess, team_access_for_user
+from apps.team.selectors import team_member_for_telegram
 
 ROLE_CLIENT = "client"
 ROLE_MASTER = "master"
@@ -81,9 +84,22 @@ def linked_master_user(session: AppSession) -> User | None:
     # The linked user must still own the partner: reads call no service, so a deactivated
     # user or a revoked membership is refused here, as the bot's workspace refuses it.
     if (
-        contact is None
-        or contact.user is None
-        or not user_can_access_partner(contact.user, session.partner)
+        contact is not None
+        and contact.user is not None
+        and user_can_access_partner(contact.user, session.partner)
     ):
-        return None
-    return contact.user
+        return contact.user
+    member = team_member_for_telegram(
+        partner=session.partner,
+        telegram_user_id=session.telegram_identity.telegram_user_id,
+    )
+    return member.user if member is not None else None
+
+
+def staff_access(session: AppSession) -> TeamAccess:
+    """The signed-in staff member's rights (the owner has every right)."""
+
+    access = team_access_for_user(master_user(session), session.partner)
+    if access is None:
+        raise AppApiError(status=403, code="not_a_master", message="Not a linked master.")
+    return access

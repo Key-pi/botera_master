@@ -375,6 +375,7 @@ a lost response the app reloads the booking. `PATCH profile` saves all fields or
 | 403 | `not_a_client` / `not_a_master` | The signed-in user has no such role at this partner |
 | 403 | `mini_app_disabled` | The partner has not switched the Mini App on for this role |
 | 403 | `no_role` | Neither role (should not happen after login) |
+| 403 | `no_calendar` | A salon team member's role opens no calendar |
 | 400 | `idempotency_key_required` | A create request without a valid `Idempotency-Key` |
 | 403 | `forbidden` | Access refused by a service |
 | 404 | `not_found` | Missing, or belongs to another client or partner |
@@ -434,6 +435,20 @@ appointment already has may keep a service hidden since, as in the bot. Buttons 
 something replaceable send its id (proposals) or the digest of what was shown (debts); a stale one
 gets `409` and the app reloads the card. Messaging the client, resending failed notifications,
 manual appointments, and penalty payment outside an appointment stay in the bot and admin.
+
+Salon team, 2026-12-11 (salons phase 3 part 3, `tests/test_team_app.py`): the `master` role
+also belongs to an active salon team member who joined in the bot (`actors.linked_master_user`;
+they never become a client at login). `/me` returns `staff` (owner or not, role name, rights
+as `{code: own|all}`, own calendar, and the calendars this person may open). The master
+endpoints work by rights: counts and lists cover the calendars the role may see, another
+calendar's booking or proposal reads as 404, a booking card offers only the actions the role
+allows, and penalties need the penalty right. `GET /master/calendar?master=<id>` shows one
+master's calendar (default: own calendar, else the salon's first master); without the bookings
+right it shows hours only, and `can_edit_hours` says whether the person may change them.
+Schedule writes (`windows`, `blocked`, template apply, copy) take the same `master` query.
+The app shows a strip of masters above the calendar when there are several, hides Requests and
+Bookings without the bookings right and Schedule without the hours right, and the bot offers
+members the app button.
 
 Phase 4, master screens, 2026-12-11 (`frontend/src/screens/master/`): home with the counts of
 requests and conflicts and the calendar by day, week, or month (windows, blocked time,

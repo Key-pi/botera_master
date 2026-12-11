@@ -33,6 +33,24 @@ class ClientOut(Schema):
     missing_booking_fields: list[str]
 
 
+class StaffMasterOut(Schema):
+    id: str
+    name: str
+    is_own: bool = Field(description="The signed-in team member's own calendar")
+
+
+class StaffOut(Schema):
+    is_owner: bool
+    role_name: str = Field(description="The team role's name; empty for the owner")
+    permissions: dict[str, str] = Field(
+        description='Rights as {code: "own" | "all"} (apps/team/permissions.py); the owner has all'
+    )
+    own_master_id: str | None = None
+    masters: list[StaffMasterOut] = Field(
+        description="Calendars this person may open (bookings or working hours)"
+    )
+
+
 class MeOut(Schema):
     roles: list[str]
     language: str
@@ -49,6 +67,9 @@ class MeOut(Schema):
     tint_background: bool = Field(
         default=False,
         description="Give the page background a light tint of the main color",
+    )
+    staff: StaffOut | None = Field(
+        default=None, description="With the master role: who this is in the team and their rights"
     )
 
 

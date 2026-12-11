@@ -55,12 +55,10 @@ from apps.finance.services import (
     settle_active_penalty_applications_for_appointment,
 )
 from apps.messaging.services import create_master_reply_to_client
-from apps.notifications.selectors import failed_notifications_visible_to_partner
 from apps.partners.models import SUPPORTED_PARTNER_LANGUAGES, Partner
-from apps.partners.selectors import partner_dashboard_snapshot
 from apps.partners.services import update_partner_settings
-from apps.schedule.selectors import upcoming_schedule_conflicts_for_partner
 from apps.team.access import TeamAccess, ensure_team_permission
+from apps.team.selectors import staff_workspace_counts
 from core.money import Money
 from core.timezones import to_partner_time
 
@@ -145,7 +143,7 @@ def build_master_workspace_reply(
     """Render the operational landing screen for a verified master contact."""
 
     access = _staff_access(actor, partner)
-    counts = _workspace_counts(partner=partner, access=access, now=now)
+    counts = staff_workspace_counts(partner=partner, access=access, now=now)
     language = partner.default_language
     text = _render(
         partner=partner,
@@ -164,15 +162,12 @@ def build_master_workspace_reply(
         return menu_label(partner=partner, menu=MASTER_MENU, item=item, language=language)
 
     buttons = {
-        # The master Mini App is the owner's until the team's Mini App lands (salons phase 3).
         "open_app": mini_app_button(
             partner=partner,
             audience=MINI_APP_AUDIENCE_MASTER,
             language=language,
             route="cal",
-        )
-        if access.is_owner
-        else None,
+        ),
         "requests": InlineKeyboardButton(
             text=f"{label('requests')} ({counts.requests})",
             callback_data=_list_callback(PERIOD_REQUESTS, 1),
@@ -1607,52 +1602,6 @@ def _appointments_for_period(
         period=_PERIOD_TO_PARTNER_LIST[period],
         now=now,
         booking_resource_ids=booking_resource_ids,
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class _WorkspaceCounts:
-    requests: int
-    today: int
-    tomorrow: int
-    failed: int
-    conflicts: int
-
-
-def _workspace_counts(*, partner: Partner, access: TeamAccess, now) -> _WorkspaceCounts:
-    """The landing screen's numbers, over the calendars the actor may see."""
-
-    current_time = now or timezone.now()
-    ids = access.resource_ids("bookings.view")
-    if ids is None:
-        snapshot = partner_dashboard_snapshot(partner=partner, now=current_time)
-        return _WorkspaceCounts(
-            requests=snapshot.pending_request_count,
-            today=snapshot.today_appointment_count,
-            tomorrow=snapshot.tomorrow_appointment_count,
-            failed=snapshot.failed_notification_count,
-            conflicts=snapshot.schedule_conflict_count,
-        )
-
-    def count(period: str) -> int:
-        return _appointments_for_period(
-            partner=partner, period=period, now=current_time, booking_resource_ids=ids
-        ).count()
-
-    return _WorkspaceCounts(
-        requests=count(PERIOD_REQUESTS),
-        today=count(PERIOD_TODAY),
-        tomorrow=count(PERIOD_TOMORROW),
-        failed=failed_notifications_visible_to_partner(partner)
-        .filter(appointment__booking_resource_id__in=ids)
-        .count(),
-        conflicts=sum(
-            1
-            for conflict in upcoming_schedule_conflicts_for_partner(
-                partner=partner, now=current_time
-            )
-            if conflict.appointment.booking_resource_id in ids
-        ),
     )
 
 

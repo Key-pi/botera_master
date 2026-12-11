@@ -20,13 +20,14 @@ from django.utils import timezone
 from ninja import Header, Router, Status
 
 from apps.accounts.models import User
-from apps.app_api.actors import master_user
+from apps.app_api.actors import master_user, staff_access
 from apps.app_api.common import (
     dates_out,
     parse_date,
     parse_datetime,
     parse_uuids,
     proposal_out,
+    selected_calendar,
     slots_out,
     uuid_or_404,
 )
@@ -93,16 +94,17 @@ from apps.finance.services import (
     settle_active_penalty_applications_for_appointment,
     waive_penalty_no_longer_matching_status,
 )
-from apps.partners.selectors import partner_dashboard_snapshot
 from apps.schedule.selectors import (
     CALENDAR_VIEW_WEEK,
     CALENDAR_VIEWS,
-    active_booking_resources_for_partner,
     partner_calendar_snapshot,
 )
+from apps.team.selectors import staff_workspace_counts
 from core.timezones import get_zone
 
 router = Router(tags=["master"])
+# A calendar opens with either right; without bookings.view it shows no bookings.
+CALENDAR_CODES = ("bookings.view", "schedule.hours")
 ERRORS = {400: ErrorOut, 401: ErrorOut, 403: ErrorOut, 404: ErrorOut, 409: ErrorOut, 422: ErrorOut}
 LIST_PAGE_SIZE = 20
 WORKING_LISTS = (
@@ -122,15 +124,16 @@ WORKING_LISTS = (
     summary="Counts for the master's home: today, tomorrow, requests, conflicts",
 )
 def summary(request):
-    master_actor(request)
-    snapshot = partner_dashboard_snapshot(partner=request.auth.partner)
+    access = staff_access(request.auth)
+    partner = request.auth.partner
+    counts = staff_workspace_counts(partner=partner, access=access)
     return {
-        "today": snapshot.today.isoformat(),
-        "today_count": snapshot.today_appointment_count,
-        "tomorrow_count": snapshot.tomorrow_appointment_count,
-        "request_count": snapshot.pending_request_count,
-        "conflict_count": snapshot.schedule_conflict_count,
-        "failed_notification_count": snapshot.failed_notification_count,
+        "today": timezone.localdate(timezone=get_zone(partner.timezone)).isoformat(),
+        "today_count": counts.today,
+        "tomorrow_count": counts.tomorrow,
+        "request_count": counts.requests,
+        "conflict_count": counts.conflicts,
+        "failed_notification_count": counts.failed,
     }
 
 
@@ -139,16 +142,21 @@ def summary(request):
     response={200: CalendarOut, **ERRORS},
     summary="Day, week, or month of the calendar (windows, blocked time, appointments)",
 )
-def calendar(request, view: str = CALENDAR_VIEW_WEEK, date: str | None = None):
-    master_actor(request)
+def calendar(
+    request, view: str = CALENDAR_VIEW_WEEK, date: str | None = None, master: str | None = None
+):
+    access = staff_access(request.auth)
     partner = request.auth.partner
     if view not in CALENDAR_VIEWS:
         raise ValidationError({"view": "Use day, week, or month."})
     local_today = timezone.localdate(timezone=get_zone(partner.timezone))
     selected = parse_date(date) if date else local_today
+    booking_resource = selected_calendar(request, master, codes=CALENDAR_CODES)
+    # Working hours without the right to see bookings: the calendar shows no bookings.
+    shows_bookings = access.can("bookings.view", booking_resource_id=booking_resource.id)
     snapshot = partner_calendar_snapshot(
         partner=partner,
-        booking_resource=calendar_resource(partner),
+        booking_resource=booking_resource,
         selected_date=selected,
         view=view,
     )
@@ -162,6 +170,9 @@ def calendar(request, view: str = CALENDAR_VIEW_WEEK, date: str | None = None):
         "previous_date": snapshot.previous_period_start.isoformat(),
         "next_date": snapshot.next_period_start.isoformat(),
         "today_date": local_today.isoformat(),
+        "master_id": str(booking_resource.id),
+        "master_name": booking_resource.name,
+        "can_edit_hours": access.can("schedule.hours", booking_resource_id=booking_resource.id),
         "days": [
             {
                 "date": day.day.isoformat(),
@@ -169,6 +180,7 @@ def calendar(request, view: str = CALENDAR_VIEW_WEEK, date: str | None = None):
                 "entries": [
                     calendar_entry_out(entry, now=now, conflicted=conflicted)
                     for entry in day.entries
+                    if shows_bookings or entry.kind != "appointment"
                 ],
             }
             for day in snapshot.days
@@ -185,11 +197,15 @@ def calendar(request, view: str = CALENDAR_VIEW_WEEK, date: str | None = None):
     summary="Working list: requests, today, tomorrow, or upcoming",
 )
 def appointment_list(request, period: str = PARTNER_LIST_REQUESTS, page: int = 1):
-    master_actor(request)
+    access = staff_access(request.auth)
     if period not in WORKING_LISTS:
         raise ValidationError({"period": "Use requests, today, tomorrow, or upcoming."})
     paginator = Paginator(
-        partner_appointment_list(partner=request.auth.partner, period=period),
+        partner_appointment_list(
+            partner=request.auth.partner,
+            period=period,
+            booking_resource_ids=access.resource_ids("bookings.view"),
+        ),
         LIST_PAGE_SIZE,
     )
     page_obj = paginator.get_page(page)
@@ -207,8 +223,7 @@ def appointment_list(request, period: str = PARTNER_LIST_REQUESTS, page: int = 1
     summary="One appointment with the actions available now",
 )
 def appointment_detail(request, appointment_id: str):
-    master_actor(request)
-    return appointment_detail_out(_appointment(request, appointment_id))
+    return _reloaded_detail(request, _appointment(request, appointment_id))
 
 
 @router.post(
@@ -581,20 +596,21 @@ def waive_outdated_penalty(request, penalty_id: str):
 # Output and lookup helpers --------------------------------------------------------
 
 
-def calendar_resource(partner):
-    """The calendar the Mini App shows: the default active resource, as admin does."""
+def appointment_detail_out(appointment: Appointment, access=None) -> dict:
+    """The card; with ``access`` (a team member) only the actions the role allows."""
 
-    resources = tuple(active_booking_resources_for_partner(partner))
-    resource = next((item for item in resources if item.is_default), None) or (
-        resources[0] if resources else None
-    )
-    if resource is None:
-        raise ValidationError({"calendar": "The partner has no active calendar."})
-    return resource
-
-
-def appointment_detail_out(appointment: Appointment) -> dict:
     actions = appointment_actions(appointment)
+    resource_id = appointment.booking_resource_id
+
+    def allowed(code: str) -> bool:
+        return access is None or access.can(code, booking_resource_id=resource_id)
+
+    can_decide = allowed("bookings.requests")
+    can_manage = allowed("bookings.manage")
+    can_penalize = allowed("finance.penalties")
+    status_allowed = (
+        can_decide if appointment.status == Appointment.Status.REQUESTED else can_manage
+    )
     profile = appointment.client_profile
     identity = profile.telegram_identity
     offers = []
@@ -628,7 +644,7 @@ def appointment_detail_out(appointment: Appointment) -> dict:
             "phone": profile.phone,
             "telegram_username": identity.username if identity is not None else "",
             "has_telegram": identity is not None,
-            "reachable": actions.can_message_client,
+            "reachable": actions.can_message_client and allowed("bookings.message"),
         },
         "lines": [
             {
@@ -653,24 +669,36 @@ def appointment_detail_out(appointment: Appointment) -> dict:
         "actions": {
             "status_targets": (
                 []
-                if appointment.status in FINAL_APPOINTMENT_STATUSES
+                if appointment.status in FINAL_APPOINTMENT_STATUSES or not status_allowed
                 else list(actions.status_targets)
             ),
-            "correction_targets": list(actions.correction_targets),
-            "can_propose_time": actions.can_propose_time,
-            "can_propose_changes": actions.can_propose_changes,
-            "can_change_directly": actions.can_change_directly,
-            "can_edit_private_note": actions.can_edit_private_note,
-            "penalty_offers": offers,
-            "applied_penalty_amount": actions.active_penalty_amount,
-            "applicable_debts": [_penalty_out(item) for item in actions.applicable_debts],
-            "debts_fingerprint": (
-                penalties_fingerprint(actions.applicable_debts) if actions.applicable_debts else ""
+            "correction_targets": list(actions.correction_targets) if can_manage else [],
+            "can_propose_time": actions.can_propose_time and status_allowed,
+            "can_propose_changes": actions.can_propose_changes and can_manage,
+            "can_change_directly": actions.can_change_directly and can_manage,
+            "can_edit_private_note": actions.can_edit_private_note and can_manage,
+            "penalty_offers": offers if can_penalize else [],
+            "applied_penalty_amount": actions.active_penalty_amount if can_penalize else 0,
+            "applicable_debts": (
+                [_penalty_out(item) for item in actions.applicable_debts] if can_penalize else []
             ),
-            "outdated_penalties": [_penalty_out(item) for item in actions.outdated_penalties],
+            "debts_fingerprint": (
+                penalties_fingerprint(actions.applicable_debts)
+                if actions.applicable_debts and can_penalize
+                else ""
+            ),
+            "outdated_penalties": (
+                [_penalty_out(item) for item in actions.outdated_penalties]
+                if can_penalize
+                else []
+            ),
         },
         "master_proposal": proposal_out(actions.pending_master_proposal, appointment=appointment),
-        "client_request": proposal_out(actions.pending_client_request, appointment=appointment),
+        "client_request": (
+            proposal_out(actions.pending_client_request, appointment=appointment)
+            if can_manage
+            else None
+        ),
     }
 
 
@@ -679,25 +707,37 @@ def master_actor(request) -> User:
 
 
 def _appointment(request, appointment_id: str) -> Appointment:
+    """A booking the signed-in staff member may see; anyone else's reads as not found."""
+
+    access = staff_access(request.auth)  # a client is refused before any lookup
     appointment = appointment_for_partner_by_id(
         partner=request.auth.partner,
         appointment_id=uuid_or_404(appointment_id),
     )
-    if appointment is None:
+    if appointment is None or not access.can(
+        "bookings.view", booking_resource_id=appointment.booking_resource_id
+    ):
         raise Http404
     return appointment
 
 
 def _reloaded_detail(request, appointment: Appointment) -> dict:
-    return appointment_detail_out(_appointment(request, str(appointment.id)))
+    access = staff_access(request.auth)
+    return appointment_detail_out(
+        _appointment(request, str(appointment.id)),
+        access=None if access.is_owner else access,
+    )
 
 
 def _proposal(request, proposal_id: str):
+    access = staff_access(request.auth)
     proposal = appointment_proposal_for_partner_by_id(
         partner=request.auth.partner,
         proposal_id=uuid_or_404(proposal_id),
     )
-    if proposal is None:
+    if proposal is None or not access.can(
+        "bookings.view", booking_resource_id=proposal.appointment.booking_resource_id
+    ):
         raise Http404
     return proposal
 

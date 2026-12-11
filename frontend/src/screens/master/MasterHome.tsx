@@ -28,6 +28,7 @@ import {
 } from "../../shared/format";
 import { useNavigation } from "../../shared/navigation";
 import { useSession } from "../../shared/session";
+import { staffOf, type Staff } from "../../shared/staff";
 import { ModeSwitch } from "../ModeSwitch";
 
 type View = "day" | "week" | "month";
@@ -40,8 +41,11 @@ export function masterStatusKey(status: string): MessageKey {
 interface CalendarState {
   view: View;
   date: string | null;
+  /** The salon master whose calendar is shown; null: the default (own calendar, else the first). */
+  master: string | null;
   setView: (view: View) => void;
   setDate: (date: string | null) => void;
+  setMaster: (master: string | null) => void;
 }
 
 const CalendarStateContext = createContext<CalendarState | null>(null);
@@ -50,11 +54,15 @@ const CalendarStateContext = createContext<CalendarState | null>(null);
 export function CalendarStateProvider({ children }: { children: ReactNode }) {
   const [view, setView] = useState<View>("day");
   const [date, setDate] = useState<string | null>(null);
-  const value = useMemo(() => ({ view, date, setView, setDate }), [view, date]);
+  const [master, setMaster] = useState<string | null>(null);
+  const value = useMemo(
+    () => ({ view, date, master, setView, setDate, setMaster }),
+    [view, date, master],
+  );
   return <CalendarStateContext.Provider value={value}>{children}</CalendarStateContext.Provider>;
 }
 
-function useCalendarState(): CalendarState {
+export function useCalendarState(): CalendarState {
   const state = useContext(CalendarStateContext);
   if (!state) throw new Error("useCalendarState outside CalendarStateProvider");
   return state;
@@ -65,15 +73,20 @@ export function MasterHome() {
   const { language, t } = useI18n();
   const { me } = useSession();
   const { push, switchTab } = useNavigation();
-  const { view, date, setView, setDate } = useCalendarState();
+  const { view, date, master, setView, setDate, setMaster } = useCalendarState();
+  const staff = staffOf(me);
   const summary = useQuery({
     queryKey: ["master", "summary"],
     queryFn: () => call(api.GET("/api/app/v1/master/summary")),
   });
   const calendar = useQuery({
-    queryKey: ["master", "calendar", view, date],
+    queryKey: ["master", "calendar", view, date, master],
     queryFn: () =>
-      call(api.GET("/api/app/v1/master/calendar", { params: { query: { view, date: date ?? undefined } } })),
+      call(
+        api.GET("/api/app/v1/master/calendar", {
+          params: { query: { view, date: date ?? undefined, master: master ?? undefined } },
+        }),
+      ),
   });
 
   const openDay = (day: string) => {
@@ -122,6 +135,13 @@ export function MasterHome() {
       ) : null}
       {counts?.failed_notification_count ? (
         <Notice kind="error">{t("master.failedNotifications", { count: counts.failed_notification_count })}</Notice>
+      ) : null}
+      {staff.masters.length > 1 ? (
+        <MasterStrip
+          masters={staff.masters}
+          value={master ?? calendar.data?.master_id ?? null}
+          onChange={setMaster}
+        />
       ) : null}
       <div className="view-bar">
         <Segmented
@@ -197,6 +217,7 @@ function CalendarView({
             entries={day.entries}
             isToday={day.is_today}
             showHeader={calendar.view === "week"}
+            canEditHours={calendar.can_edit_hours ?? true}
             onOpenDay={onOpenDay}
           />
         ))
@@ -210,12 +231,15 @@ function DaySection({
   entries,
   isToday,
   showHeader,
+  canEditHours,
   onOpenDay,
 }: {
   date: string;
   entries: CalendarEntry[];
   isToday: boolean;
   showHeader: boolean;
+  /** The person may change this calendar's hours (their role; salons). */
+  canEditHours: boolean;
   onOpenDay: (date: string) => void;
 }) {
   const { language, t } = useI18n();
@@ -233,9 +257,9 @@ function DaySection({
       ) : null}
       {!entries.length && !showHeader ? <p className="tl-empty">{t("master.emptyDay")}</p> : null}
       {entries.map((entry) => (
-        <EntryRow key={`${entry.kind}-${entry.id}-${date}`} entry={entry} />
+        <EntryRow key={`${entry.kind}-${entry.id}-${date}`} entry={entry} canEdit={canEditHours} />
       ))}
-      {!showHeader ? (
+      {!showHeader && canEditHours ? (
         <div className="row">
           <Button
             variant="secondary"
@@ -254,7 +278,7 @@ function DaySection({
 }
 
 /** One line of the day: time on the left, then a booking, working hours, or blocked time. */
-function EntryRow({ entry }: { entry: CalendarEntry }) {
+function EntryRow({ entry, canEdit }: { entry: CalendarEntry; canEdit: boolean }) {
   const { language, t } = useI18n();
   const { timeZone, platform } = useSession();
   const { push } = useNavigation();
@@ -290,8 +314,9 @@ function EntryRow({ entry }: { entry: CalendarEntry }) {
     );
   }
   const label = entry.kind === "availability" ? t("master.window") : t("master.blocked");
+  const editable = entry.editable && canEdit;
   const open = () => {
-    if (!entry.editable) return;
+    if (!editable) return;
     platform.haptic("light");
     if (entry.kind === "availability") {
       push({ name: "windowEdit", id: entry.id, start: entry.start_at, end: entry.end_at });
@@ -305,7 +330,7 @@ function EntryRow({ entry }: { entry: CalendarEntry }) {
       <button
         type="button"
         className={`tl-item tl-${entry.kind}`}
-        disabled={!entry.editable}
+        disabled={!editable}
         onClick={open}
         aria-label={`${label} ${localTimeInput(entry.start_at, timeZone)}`}
       >
@@ -356,6 +381,36 @@ function MonthGrid({ calendar, onOpenDay }: { calendar: Calendar; onOpenDay: (da
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** A salon's masters as a strip of chips: whose calendar is shown (only the ones allowed). */
+function MasterStrip({
+  masters,
+  value,
+  onChange,
+}: {
+  masters: Staff["masters"];
+  value: string | null;
+  onChange: (id: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="master-strip" role="radiogroup" aria-label={t("master.calendarOf")}>
+      {masters.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          role="radio"
+          aria-checked={value === item.id}
+          className={`master-chip${value === item.id ? " master-chip-on" : ""}`}
+          onClick={() => onChange(item.id)}
+        >
+          {item.name}
+          {item.isOwn ? <span className="master-chip-own">{t("master.you")}</span> : null}
+        </button>
+      ))}
     </div>
   );
 }

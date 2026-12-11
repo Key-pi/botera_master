@@ -16,10 +16,11 @@ from django.core.exceptions import ValidationError
 from django.http import Http404
 from ninja import Header, Router, Status
 
-from apps.app_api.common import parse_date, parse_uuids, uuid_or_404
+from apps.app_api.actors import staff_access
+from apps.app_api.common import parse_date, parse_uuids, selected_calendar, uuid_or_404
 from apps.app_api.errors import AppApiError
 from apps.app_api.idempotency import run_idempotent
-from apps.app_api.master import appointment_summary_out, calendar_resource, master_actor
+from apps.app_api.master import appointment_summary_out, master_actor
 from apps.app_api.master_schemas import (
     BlockedTimeIn,
     CalendarEntryOut,
@@ -76,17 +77,19 @@ CONFLICT_VIEWS = ("active", "kept")
 def create_window(
     request,
     payload: ScheduleIntervalIn,
+    master: str | None = None,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
     actor = master_actor(request)
     partner = request.auth.partner
+    booking_resource = selected_calendar(request, master, codes=("schedule.hours",))
 
     def handler():
         start_at, end_at = _interval(partner, payload)
         window = create_availability_window(
             actor=actor,
             partner=partner,
-            booking_resource=calendar_resource(partner),
+            booking_resource=booking_resource,
             start_at=start_at,
             end_at=end_at,
         )
@@ -183,17 +186,19 @@ def delete_window(request, window_id: str, confirm_conflicts: bool = False):
 def create_blocked(
     request,
     payload: BlockedTimeIn,
+    master: str | None = None,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
     actor = master_actor(request)
     partner = request.auth.partner
+    booking_resource = selected_calendar(request, master, codes=("schedule.hours",))
 
     def handler():
         start_at, end_at = _interval(partner, payload)
         blocked = create_blocked_time(
             actor=actor,
             partner=partner,
-            booking_resource=calendar_resource(partner),
+            booking_resource=booking_resource,
             start_at=start_at,
             end_at=end_at,
             reason=payload.reason.strip(),
@@ -262,7 +267,9 @@ def templates(request):
     response={200: TemplateApplyOut, **ERRORS},
     summary="Create the template's windows for a date range (existing ones are kept)",
 )
-def apply_template(request, template_id: str, payload: TemplateApplyIn):
+def apply_template(
+    request, template_id: str, payload: TemplateApplyIn, master: str | None = None
+):
     actor = master_actor(request)
     partner = request.auth.partner
     template = availability_template_for_partner(
@@ -275,7 +282,7 @@ def apply_template(request, template_id: str, payload: TemplateApplyIn):
         actor=actor,
         partner=partner,
         template=template,
-        booking_resource=calendar_resource(partner),
+        booking_resource=selected_calendar(request, master, codes=("schedule.hours",)),
         start_date=parse_date(payload.start_date, field="start_date"),
         end_date=parse_date(payload.end_date, field="end_date"),
     )
@@ -287,7 +294,7 @@ def apply_template(request, template_id: str, payload: TemplateApplyIn):
     response={200: CopyOut, **ERRORS},
     summary="Copy a day's or a week's windows and blocked time (never appointments)",
 )
-def copy_schedule(request, payload: CopyIn):
+def copy_schedule(request, payload: CopyIn, master: str | None = None):
     actor = master_actor(request)
     partner = request.auth.partner
     if payload.scope not in COPY_SCOPES:
@@ -303,7 +310,7 @@ def copy_schedule(request, payload: CopyIn):
     result = copy(
         actor=actor,
         partner=partner,
-        booking_resource=calendar_resource(partner),
+        booking_resource=selected_calendar(request, master, codes=("schedule.hours",)),
         **arguments,
     )
     return {
@@ -329,6 +336,12 @@ def conflicts(request, show: str = "active"):
         partner=request.auth.partner,
         include_acknowledged=show == "kept",
     )
+    access = staff_access(request.auth)
+    found = [
+        conflict
+        for conflict in found
+        if access.can("bookings.view", booking_resource_id=conflict.appointment.booking_resource_id)
+    ]
     return [
         {
             "appointment": appointment_summary_out(conflict.appointment),
@@ -392,11 +405,14 @@ def request_reschedules(request, payload: ConflictSelectionIn):
 
 
 def _window(request, window_id: str):
+    access = staff_access(request.auth)
     window = availability_window_for_partner(
         partner=request.auth.partner,
         window_id=uuid_or_404(window_id),
     )
-    if window is None:
+    if window is None or not access.can(
+        "schedule.hours", booking_resource_id=window.booking_resource_id
+    ):
         raise Http404
     return window
 

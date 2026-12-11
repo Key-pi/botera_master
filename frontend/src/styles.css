@@ -594,6 +594,39 @@ select.input {
 .tab:active .icon { transform: scale(0.88); }
 .tab .count { position: absolute; top: 0; left: calc(50% + 6px); height: 18px; min-width: 18px; padding: 0 5px; font-size: 0.6875rem; box-shadow: 0 0 0 2px var(--surface); }
 
+/* Whose calendar (a salon's masters) ----------------------------------- */
+
+.master-strip {
+  display: flex;
+  gap: 8px;
+  margin: 0 -16px;
+  padding: 2px 16px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.master-strip::-webkit-scrollbar { display: none; }
+.master-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 36px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--ring);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 160ms var(--ease), transform 140ms var(--ease);
+}
+.master-chip:active { transform: scale(0.97); }
+.master-chip-own { font-size: var(--fs-cap); font-weight: 500; color: var(--quiet); }
+.master-chip-on { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.master-chip-on .master-chip-own { color: inherit; opacity: 0.85; }
+
 /* Picking a date and a time --------------------------------------------- */
 
 .picker { display: flex; flex-direction: column; gap: 18px; }

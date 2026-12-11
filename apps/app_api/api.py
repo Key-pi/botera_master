@@ -16,7 +16,7 @@ from ninja.errors import AuthenticationError, Throttled
 from ninja.errors import ValidationError as RequestValidationError
 from ninja.throttling import AnonRateThrottle
 
-from apps.app_api.actors import ROLE_CLIENT, session_roles
+from apps.app_api.actors import ROLE_CLIENT, ROLE_MASTER, session_roles, staff_access
 from apps.app_api.auth import AppSessionAuth, login_with_telegram_init_data
 from apps.app_api.errors import AppApiError, error_body
 from apps.app_api.schemas import ErrorOut, MeOut, TelegramLoginIn, TelegramLoginOut
@@ -161,6 +161,35 @@ def me_payload(session: AppSession, *, roles: list[str] | None = None) -> dict:
         "text_overrides": app_settings.text_overrides or {},
         "accent_color": app_settings.accent_color,
         "tint_background": app_settings.tint_background,
+        "staff": staff_payload(session) if ROLE_MASTER in roles else None,
+    }
+
+
+def staff_payload(session: AppSession) -> dict:
+    """The staff member's role and rights; the app hides what the role does not allow."""
+
+    from apps.team.permissions import PERMISSIONS, SCOPE_ALL
+    from apps.team.selectors import visible_calendars
+
+    access = staff_access(session)
+    permissions = {
+        permission.code: scope
+        for permission in PERMISSIONS
+        if (scope := (SCOPE_ALL if access.is_owner else access.scope(permission.code)))
+    }
+    calendars = visible_calendars(
+        partner=session.partner, access=access, codes=("bookings.view", "schedule.hours")
+    )
+    own_id = access.own_resource_id
+    return {
+        "is_owner": access.is_owner,
+        "role_name": "" if access.is_owner else access.member.role.name,
+        "permissions": permissions,
+        "own_master_id": str(own_id) if own_id else None,
+        "masters": [
+            {"id": str(item.id), "name": item.name, "is_own": item.id == own_id}
+            for item in calendars
+        ],
     }
 
 

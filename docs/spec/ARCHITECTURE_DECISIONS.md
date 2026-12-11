@@ -416,7 +416,9 @@ Rules for every channel, the Mini App included:
   `team.access` (`ensure_team_permission`, `ensure_appointment_permission`,
   `ensure_client_permission`): the owner passes every check as with `ensure_partner_access`,
   a member only within their role (own calendar or every master). Owner-only operations (web
-  admin settings, catalog, team) keep `ensure_partner_access`.
+  admin settings, catalog, team) keep `ensure_partner_access`. The Mini App resolves the same
+  staff in `apps.app_api.actors.linked_master_user` and scopes its reads with
+  `actors.staff_access` and `common.selected_calendar`.
 - Change data only through owner services. An adapter never calls `save()`,
   `objects.create()`, `update()`, or `delete()` on business models.
 - Ask the shared rules what may be offered; never re-implement them. For an appointment,

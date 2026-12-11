@@ -7,6 +7,7 @@ import { useI18n, type MessageKey } from "../i18n";
 import { todayIn } from "./format";
 import { useNavigation, type Route } from "./navigation";
 import { useSession } from "./session";
+import { staffOf } from "./staff";
 
 interface Tab {
   route: Route;
@@ -24,7 +25,8 @@ function sameTab(a: Route, b: Route): boolean {
 /** The sections of each side; shown on a section's first screen only. */
 export function TabBar() {
   const { t } = useI18n();
-  const { mode, timeZone } = useSession();
+  const { me, mode, timeZone } = useSession();
+  const staff = staffOf(me);
   const { route, isRoot, switchTab } = useNavigation();
   const summary = useQuery({
     queryKey: ["master", "summary"],
@@ -35,21 +37,27 @@ export function TabBar() {
 
   const tabs: Tab[] =
     mode === "master"
-      ? [
+      ? ([
           { route: { name: "home" }, label: "app.tab.calendar", icon: "calendar" },
-          {
-            route: { name: "masterList", period: "requests" },
-            label: "app.tab.requests",
-            icon: "inbox",
-            count: summary.data?.request_count,
-          },
-          { route: { name: "masterList", period: "upcoming" }, label: "app.tab.bookings", icon: "list" },
-          {
-            route: { name: "scheduleTools", date: summary.data?.today ?? todayIn(timeZone) },
-            label: "app.tab.schedule",
-            icon: "schedule",
-          },
-        ]
+          staff.can("bookings.view")
+            ? {
+                route: { name: "masterList", period: "requests" },
+                label: "app.tab.requests",
+                icon: "inbox",
+                count: summary.data?.request_count,
+              }
+            : null,
+          staff.can("bookings.view")
+            ? { route: { name: "masterList", period: "upcoming" }, label: "app.tab.bookings", icon: "list" }
+            : null,
+          staff.can("schedule.hours")
+            ? {
+                route: { name: "scheduleTools", date: summary.data?.today ?? todayIn(timeZone) },
+                label: "app.tab.schedule",
+                icon: "schedule",
+              }
+            : null,
+        ].filter(Boolean) as Tab[])
       : [
           { route: { name: "home" }, label: "app.tab.home", icon: "home" },
           { route: { name: "appointments", scope: "future" }, label: "app.tab.bookings", icon: "bookings" },

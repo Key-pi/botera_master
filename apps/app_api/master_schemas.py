@@ -47,6 +47,11 @@ class CalendarOut(Schema):
     previous_date: str
     next_date: str
     today_date: str
+    master_id: str = Field(default="", description="The calendar shown (a salon master)")
+    master_name: str = ""
+    can_edit_hours: bool = Field(
+        default=True, description="The signed-in person may change this calendar's working hours"
+    )
     days: list[CalendarDayOut]
 
 

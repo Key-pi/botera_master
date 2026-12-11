@@ -100,7 +100,7 @@ a Channel Parity row, as for the rest of the product.
 3. Team in Telegram: (1) roles, team members, invitation links, and the Team admin pages (built);
    (2) the team workspace in the bot by rights, with permission checks in the appointment,
    proposal, penalty, messaging and working-hours services (built); (3) the team in the Mini
-   App; (4) routing of requests and booking notifications to the people whose rights cover them.
+   App (built); (4) routing of requests and booking notifications to the people whose rights cover them.
 4. Owner overview: admin day view with a column per master, moving bookings between masters,
    reports by master, the Mini App owner view with a master filter.
 5. Pilot with one salon.
@@ -190,11 +190,22 @@ Phase 3, 2026-12-11 (part 2, the team in the bot; `tests/test_team_workspace.py`
 - The workspace counts and lists only the calendars the role may see; a booking of another
   calendar reads as not found; the booking card shows request, status, change, penalty, note
   and message buttons only when the role allows them; the bot language button needs the salon
-  settings right; the Mini App button stays the owner's until part 3.
+  settings right; the Mini App button for members came with part 3.
 - Services refuse what the role does not allow, whatever the channel: requests, status changes,
   notes, proposals and direct changes, penalties, client messages, resent reminders, working
   hours and blocked time (shared weekly templates need the right for every master), conflict
   decisions. The bot answers a refused action like an invalid one.
+
+Phase 3, 2026-12-11 (part 3, the team in the Mini App; `tests/test_team_app.py`):
+
+- A member who joined signs in to the Mini App with the master role (never as a client); `/me`
+  returns their role and rights and the calendars they may open.
+- Lists, counts, booking cards, proposals and conflicts follow the role as in the bot; the
+  calendar and schedule writes take a `master` (own calendar by default); a calendar opened
+  with the hours right only shows no bookings.
+- The app shows a strip of masters above the calendar (several calendars), hides tabs the role
+  cannot use, and hides adding or editing hours on calendars the role cannot change. The owner
+  gets the same strip, so the owner's Mini App now shows every master's calendar.
 
 ## Not In Scope Yet
 

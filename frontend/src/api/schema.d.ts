@@ -1137,10 +1137,27 @@ export interface components {
         };
         /** CalendarOut */
         CalendarOut: {
+            /**
+             * Can Edit Hours
+             * @description The signed-in person may change this calendar's working hours
+             * @default true
+             */
+            can_edit_hours: boolean;
             /** Days */
             days: components["schemas"]["CalendarDayOut"][];
             /** Focus Date */
             focus_date: string;
+            /**
+             * Master Id
+             * @description The calendar shown (a salon master)
+             * @default
+             */
+            master_id: string;
+            /**
+             * Master Name
+             * @default
+             */
+            master_name: string;
             /** Next Date */
             next_date: string;
             /** Period End */
@@ -1581,6 +1598,8 @@ export interface components {
             partner: components["schemas"]["PartnerOut"];
             /** Roles */
             roles: string[];
+            /** @description With the master role: who this is in the team and their rights */
+            staff?: components["schemas"]["StaffOut"] | null;
             /**
              * Text Overrides
              * @description The partner's own wording by language, over the app's built-in texts
@@ -1795,6 +1814,42 @@ export interface components {
             /** Slots */
             slots: components["schemas"]["SlotOptionOut"][];
         };
+        /** StaffMasterOut */
+        StaffMasterOut: {
+            /** Id */
+            id: string;
+            /**
+             * Is Own
+             * @description The signed-in team member's own calendar
+             */
+            is_own: boolean;
+            /** Name */
+            name: string;
+        };
+        /** StaffOut */
+        StaffOut: {
+            /** Is Owner */
+            is_owner: boolean;
+            /**
+             * Masters
+             * @description Calendars this person may open (bookings or working hours)
+             */
+            masters: components["schemas"]["StaffMasterOut"][];
+            /** Own Master Id */
+            own_master_id?: string | null;
+            /**
+             * Permissions
+             * @description Rights as {code: "own" | "all"} (apps/team/permissions.py); the owner has all
+             */
+            permissions: {
+                [key: string]: string;
+            };
+            /**
+             * Role Name
+             * @description The team role's name; empty for the owner
+             */
+            role_name: string;
+        };
         /** StartAtIn */
         StartAtIn: {
             /** Start At */
@@ -1858,6 +1913,8 @@ export interface components {
             partner: components["schemas"]["PartnerOut"];
             /** Roles */
             roles: string[];
+            /** @description With the master role: who this is in the team and their rights */
+            staff?: components["schemas"]["StaffOut"] | null;
             /**
              * Text Overrides
              * @description The partner's own wording by language, over the app's built-in texts
@@ -4488,6 +4545,7 @@ export interface operations {
             query?: {
                 view?: string;
                 date?: string | null;
+                master?: string | null;
             };
             header?: never;
             path?: never;
@@ -4866,7 +4924,9 @@ export interface operations {
     };
     apps_app_api_master_schedule_create_blocked: {
         parameters: {
-            query?: never;
+            query?: {
+                master?: string | null;
+            };
             header?: {
                 "Idempotency-Key"?: string | null;
             };
@@ -5339,7 +5399,9 @@ export interface operations {
     };
     apps_app_api_master_schedule_copy_schedule: {
         parameters: {
-            query?: never;
+            query?: {
+                master?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5491,7 +5553,9 @@ export interface operations {
     };
     apps_app_api_master_schedule_apply_template: {
         parameters: {
-            query?: never;
+            query?: {
+                master?: string | null;
+            };
             header?: never;
             path: {
                 template_id: string;
@@ -5571,7 +5635,9 @@ export interface operations {
     };
     apps_app_api_master_schedule_create_window: {
         parameters: {
-            query?: never;
+            query?: {
+                master?: string | null;
+            };
             header?: {
                 "Idempotency-Key"?: string | null;
             };

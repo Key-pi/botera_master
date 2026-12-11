@@ -232,5 +232,7 @@
   "errors.request_outdated": "The client's request has changed. Showing the current state.",
   "errors.debts_changed": "The client's debts have changed. Check the amount again.",
   "errors.confirm_conflicts": "The change would leave confirmed bookings outside working hours.",
-  "errors.default": "Something went wrong. Please try again."
+  "errors.default": "Something went wrong. Please try again.",
+  "master.calendarOf": "Whose calendar",
+  "master.you": "you"
 }

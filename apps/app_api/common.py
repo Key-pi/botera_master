@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.utils import timezone
 
+from apps.app_api.errors import AppApiError
 from apps.appointments.models import Appointment, AppointmentProposal
 
 
@@ -133,3 +134,32 @@ def proposal_out(proposal: AppointmentProposal | None, *, appointment: Appointme
             for option in proposal.options.order_by("sort_order", "id")
         ],
     }
+
+
+def selected_calendar(request, master: str | None, *, codes: tuple[str, ...]):
+    """The master calendar a staff request works on.
+
+    ``master`` (an id) must be a calendar the actor may use for one of ``codes``; without it,
+    the member's own calendar, else the salon's first master, else the first one allowed.
+    """
+
+    from apps.app_api.actors import staff_access
+    from apps.schedule.selectors import master_for_partner
+    from apps.team.selectors import visible_calendars
+
+    partner = request.auth.partner
+    access = staff_access(request.auth)
+    allowed = visible_calendars(partner=partner, access=access, codes=codes)
+    if master:
+        calendar = master_for_partner(partner=partner, master_id=uuid_or_404(master))
+        if calendar is None or calendar not in allowed:
+            raise Http404
+        return calendar
+    own = next((item for item in allowed if item.id == access.own_resource_id), None)
+    first = next((item for item in allowed if item.is_default), None)
+    calendar = own or first or (allowed[0] if allowed else None)
+    if calendar is None:
+        raise AppApiError(
+            status=403, code="no_calendar", message="This role has no calendar to show."
+        )
+    return calendar
