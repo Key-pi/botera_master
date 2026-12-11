@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { api, call, setSessionToken, type Me } from "./api/client";
 import { ErrorView, Loading, Notice, Screen } from "./components/ui";
-import { I18nContext, normalizeLanguage, translate, type I18n } from "./i18n";
+import { I18nContext, normalizeLanguage, setTextOverrides, translate, type I18n } from "./i18n";
 import type { Platform } from "./platform";
 import { initialMode, NavigationProvider, routesFromStartParam, useNavigation } from "./shared/navigation";
 import { SessionContext, useSession, type Mode, type Session } from "./shared/session";
@@ -52,10 +52,12 @@ export function App({ platform }: { platform: Platform }) {
   const language = normalizeLanguage(
     (mode === "master" ? me?.partner.language : me?.language) ?? navigator.language.slice(0, 2),
   );
-  const i18n = useMemo<I18n>(
-    () => ({ language, t: (key, params) => translate(language, key, params) }),
-    [language],
-  );
+  const overrides = me?.text_overrides;
+  const i18n = useMemo<I18n>(() => {
+    // The partner's own wording (admin > Bot > Mini App > Texts) wins over the built-in texts.
+    setTextOverrides(overrides);
+    return { language, t: (key, params) => translate(language, key, params) };
+  }, [language, overrides]);
 
   let content;
   if (!initData || !botId) {

@@ -258,6 +258,13 @@ def test_start_router_sends_client_navigation_with_welcome(monkeypatch):
         "apps.bot.routers.master_telegram_contact_for_user",
         lambda **_kwargs: None,
     )
+    # No saved menu: the built-in client menu (the partner here is not a database row).
+    from apps.bot.menus import DEFAULT_MENUS
+
+    monkeypatch.setattr(
+        "apps.bot.profile.menu_items_for_partner",
+        lambda _partner, menu: DEFAULT_MENUS[menu],
+    )
     router = build_partner_router()
     start_handler = next(
         handler.callback

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, time, timedelta
 from datetime import timezone as datetime_timezone
 
@@ -29,6 +29,7 @@ from apps.bot.master import (
 )
 from apps.bot.master_parity import client_request_markup
 from apps.bot.messaging import master_client_message_markup
+from apps.bot.mini_app import ENTRY_CLIENT_NOTIFICATIONS, client_app_row
 from apps.bot.notification_failures import (
     business_delivery_failure_reason,
     failed_delivery_to_master_markup,
@@ -72,6 +73,7 @@ def deliver_scheduled_notification(notification: ScheduledNotification) -> Deliv
     payload = _payload_for_notification(notification)
     if payload is None:
         return DeliveryResult(success=False, skipped=True)
+    payload = _with_client_app_button(notification, payload)
     result = _send_payload(payload)
     if not result.success:
         emit_telegram_failure(
@@ -91,6 +93,39 @@ def deliver_scheduled_notification(notification: ScheduledNotification) -> Deliv
                 failure_code=result.failure_code or "terminal_delivery_failure",
             )
     return result
+
+
+def _with_client_app_button(
+    notification: ScheduledNotification,
+    payload: TelegramPayload,
+) -> TelegramPayload:
+    """Add "Open the app" on that booking to a client's appointment notification.
+
+    Only when the partner switched the app on for clients and this entry point on
+    (``button_on_client_notifications``); master messages are left as they are.
+    """
+
+    profile = notification.client_profile
+    appointment = notification.appointment
+    if (
+        profile is None
+        or appointment is None
+        or not profile.telegram_identity_id
+        or appointment.client_profile_id != profile.id
+        or payload.chat_id != profile.telegram_identity.telegram_user_id
+        or _is_master_notification(notification)
+    ):
+        return payload
+    rows = client_app_row(
+        partner=notification.partner,
+        language=profile.language,
+        route=f"a_{appointment.id.hex}",
+        entry=ENTRY_CLIENT_NOTIFICATIONS,
+    )
+    if not rows:
+        return payload
+    existing = list(payload.reply_markup.inline_keyboard) if payload.reply_markup else []
+    return replace(payload, reply_markup=InlineKeyboardMarkup(inline_keyboard=[*existing, *rows]))
 
 
 def deliver_broadcast_recipient(recipient: BroadcastRecipient) -> BroadcastDeliveryResult:

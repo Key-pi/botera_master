@@ -210,8 +210,9 @@ add native features (push notifications at least) so they are more than a wrappe
   Screens never touch `window.Telegram`.
 - Generated API client from the OpenAPI schema; server state through a query cache (for example
   TanStack Query); no business rules in the frontend.
-- Translations `uk`, `ru`, `en` as JSON files. Partner-editable bot texts are not reused in the
-  first version (decision needed if partners should edit Mini App texts).
+- Translations `uk`, `ru`, `en` in `frontend/src/i18n/<language>.json`. Partners override any
+  key per language in admin (decided 2026-12-11); `/me` sends the overrides and the app prefers
+  them. Django reads the same JSON files to list the keys and check placeholders.
 - Theme follows Telegram `themeParams` in the Mini App and the system theme in native apps.
 
 ### Where the code lives (decided 2026-12-10)
@@ -433,6 +434,21 @@ Phase 5, 2026-12-11 (`apps/bot/mini_app.py`, `bot.PartnerMiniAppSettings`,
   fallback to `index.html`; hashed assets are cached for a year, the page is revalidated. The
   production overlay sets `MINI_APP_URL` to `https://<BOTERA_DOMAIN>/app/`.
 - Not done: the bot's chat menu button (`setChatMenuButton`), a pilot with one partner.
+
+Partner configuration, 2026-12-11 (user: everything in the bot and in the Mini App should be set in
+admin; `apps/bot/menus.py`, `apps/bot/mini_app_texts.py`, `tests/test_bot_menus_and_app_options.py`):
+
+- Bot workspace > Menus: the client menu and the master menu, each button shown or hidden, its
+  order, and whether it shares a row with the button before (`bot.PartnerBotMenu`; empty means
+  the built-in menu). The "Open the app" button is one of the menu buttons.
+- Bot workspace > Mini App: besides the two audience switches, where else the bot offers the app
+  (after a booking, on client notifications about a booking, on request notifications to the
+  master) and whether the bot's chat menu button opens the app. The menu button is set through
+  Telegram's `setChatMenuButton` after saving, when its label (`profile.menu_button`) changes,
+  and after a successful connection check; the outcome is shown on the tab, and a failure never
+  blocks saving.
+- Bot workspace > Mini App > Texts: every text of the app, by language and screen group; an
+  override may use only the placeholders of the built-in text (`update_mini_app_texts`).
 
 ## Documents To Update While Building
 

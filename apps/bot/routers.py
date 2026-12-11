@@ -404,7 +404,8 @@ def build_partner_router() -> Router:
                 )
                 return
 
-            reply = build_client_start_reply(
+            # Reads the partner's menu and Mini App settings: not on the event loop.
+            reply = await sync_to_async(build_client_start_reply)(
                 partner=partner,
                 text=result.text,
                 language=result.client_language or partner.default_language,

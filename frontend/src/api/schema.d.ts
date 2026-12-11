@@ -1490,6 +1490,15 @@ export interface components {
             partner: components["schemas"]["PartnerOut"];
             /** Roles */
             roles: string[];
+            /**
+             * Text Overrides
+             * @description The partner's own wording by language, over the app's built-in texts
+             */
+            text_overrides?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
         };
         /** NoteIn */
         NoteIn: {
@@ -1725,6 +1734,15 @@ export interface components {
             partner: components["schemas"]["PartnerOut"];
             /** Roles */
             roles: string[];
+            /**
+             * Text Overrides
+             * @description The partner's own wording by language, over the app's built-in texts
+             */
+            text_overrides?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
             /** Token */
             token: string;
         };

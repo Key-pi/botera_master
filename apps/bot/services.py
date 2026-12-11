@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from string import Formatter
 
+from aiogram.exceptions import TelegramAPIError
 from asgiref.sync import async_to_sync
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.db import transaction
@@ -21,6 +22,7 @@ from apps.bot.models import (
     SUPPORTED_TEMPLATE_LANGUAGES,
     BotInstance,
     BotTemplateContentType,
+    PartnerBotMenu,
     PartnerMiniAppSettings,
     PartnerTelegramContact,
     PartnerTelegramContactLink,
@@ -457,27 +459,44 @@ def mark_master_contact_reachable(*, contact: PartnerTelegramContact) -> Partner
     return contact
 
 
+MINI_APP_SWITCHES = (
+    "client_app_enabled",
+    "master_app_enabled",
+    "button_after_booking",
+    "button_on_client_notifications",
+    "button_on_master_requests",
+    "chat_menu_button",
+)
+
+
 def update_mini_app_settings(
     *,
     actor: User,
     partner: Partner,
-    client_app_enabled: bool,
-    master_app_enabled: bool,
+    **switches: bool,
 ) -> PartnerMiniAppSettings:
-    """Switch the Telegram Mini App on or off for the partner's clients and master."""
+    """Change the partner's Mini App switches; a switch left out keeps its value.
 
+    Switches: ``client_app_enabled``, ``master_app_enabled`` (who may use the app),
+    ``button_after_booking``, ``button_on_client_notifications``,
+    ``button_on_master_requests`` (where the bot offers it besides the menus), and
+    ``chat_menu_button`` (the bot's menu button opens the app). After saving, the
+    bot's chat menu button is brought in line through Telegram, outside the
+    transaction.
+    """
+
+    unknown = set(switches) - set(MINI_APP_SWITCHES)
+    if unknown:
+        raise ValueError(f"Unknown Mini App switches: {sorted(unknown)}")
     ensure_partner_access(actor, partner)
     with transaction.atomic():
         stored, _created = PartnerMiniAppSettings.objects.select_for_update().get_or_create(
             partner=partner
         )
-        previous = {
-            "client_app_enabled": stored.client_app_enabled,
-            "master_app_enabled": stored.master_app_enabled,
-        }
-        stored.client_app_enabled = bool(client_app_enabled)
-        stored.master_app_enabled = bool(master_app_enabled)
-        stored.save(update_fields=["client_app_enabled", "master_app_enabled", "updated_at"])
+        previous = {name: getattr(stored, name) for name in MINI_APP_SWITCHES}
+        for name, value in switches.items():
+            setattr(stored, name, bool(value))
+        stored.save(update_fields=[*MINI_APP_SWITCHES, "updated_at"])
         record_audit_event(
             partner=partner,
             actor=actor,
@@ -486,8 +505,167 @@ def update_mini_app_settings(
             message="Mini App settings updated.",
             payload={
                 "previous": previous,
-                "client_app_enabled": stored.client_app_enabled,
-                "master_app_enabled": stored.master_app_enabled,
+                **{name: getattr(stored, name) for name in MINI_APP_SWITCHES},
+            },
+        )
+    return sync_bot_menu_button(partner=partner) or stored
+
+
+def sync_bot_menu_button(
+    *,
+    partner: Partner,
+    force: bool = False,
+) -> PartnerMiniAppSettings | None:
+    """Set the bot's chat menu button to the app, or back to Telegram's default.
+
+    Telegram is called only when the wanted button differs from the one set last, or
+    the last attempt failed, or ``force`` (a new token). The outcome is stored on the
+    settings (``menu_button_*``); a failure never blocks saving the settings. Runs
+    outside any transaction, like the connection check.
+    """
+
+    from apps.bot import telegram as telegram_api
+    from apps.bot.selectors import bot_instance_for_partner, chat_menu_button_url
+
+    stored = PartnerMiniAppSettings.objects.filter(partner=partner).first()
+    if stored is None:
+        return None
+    url = chat_menu_button_url(partner, settings_=stored)
+    text = (
+        render_content_template(
+            partner=partner,
+            key="profile.menu_button",
+            language=partner.default_language,
+        ).body
+        if url
+        else ""
+    )
+    state = f"{url}|{text}" if url else ""
+    if not force and state == stored.menu_button_synced_state and not stored.menu_button_error:
+        return stored
+    if not state and not stored.menu_button_synced_state and not stored.menu_button_error:
+        # Nothing was ever set: Telegram's default is already in place.
+        return stored
+    bot_instance = bot_instance_for_partner(partner)
+    error = ""
+    if bot_instance is None or not bot_instance.has_token:
+        error = "no_bot_token"
+    else:
+        try:
+            async_to_sync(telegram_api.set_menu_button)(
+                decrypt_bot_token(bot_instance),
+                url=url,
+                text=text,
+            )
+        except (TelegramAPIError, ValidationError, ImproperlyConfigured) as exc:
+            error = type(exc).__name__[:128]
+    updates = {
+        "menu_button_error": error,
+        "menu_button_synced_at": timezone.now(),
+        "updated_at": timezone.now(),
+    }
+    if not error:
+        updates["menu_button_synced_state"] = state
+    PartnerMiniAppSettings.objects.filter(id=stored.id).update(**updates)
+    stored.refresh_from_db()
+    return stored
+
+
+def update_mini_app_texts(
+    *,
+    actor: User,
+    partner: Partner,
+    language: str,
+    texts: dict[str, str],
+) -> PartnerMiniAppSettings:
+    """Set or clear the partner's wording for some Mini App texts in one language.
+
+    An empty value, or one equal to the built-in text, removes the override.
+    """
+
+    from apps.bot.mini_app_texts import MINI_APP_TEXT_LANGUAGES, clean_mini_app_text
+
+    if language not in MINI_APP_TEXT_LANGUAGES:
+        raise ValidationError({"language": "Choose uk, ru, or en."})
+    ensure_partner_access(actor, partner)
+    errors: dict[str, list[str]] = {}
+    cleaned: dict[str, str] = {}
+    for key, value in texts.items():
+        try:
+            cleaned[key] = clean_mini_app_text(language=language, key=key, value=value)
+        except ValidationError as exc:
+            errors.update(exc.message_dict)
+    if errors:
+        raise ValidationError(errors)
+    with transaction.atomic():
+        stored, _created = PartnerMiniAppSettings.objects.select_for_update().get_or_create(
+            partner=partner
+        )
+        overrides = dict(stored.text_overrides or {})
+        current = dict(overrides.get(language, {}))
+        changed = []
+        for key, value in cleaned.items():
+            if value and current.get(key) != value:
+                current[key] = value
+                changed.append(key)
+            elif not value and key in current:
+                del current[key]
+                changed.append(key)
+        if current:
+            overrides[language] = current
+        else:
+            overrides.pop(language, None)
+        stored.text_overrides = overrides
+        stored.save(update_fields=["text_overrides", "updated_at"])
+        if changed:
+            record_audit_event(
+                partner=partner,
+                actor=actor,
+                event_type="bot.mini_app_texts_updated",
+                target=stored,
+                message="Mini App texts updated.",
+                payload={"language": language, "keys": sorted(changed)},
+            )
+    return stored
+
+
+def update_bot_menus(
+    *,
+    actor: User,
+    partner: Partner,
+    client_items: list[dict] | None = None,
+    master_items: list[dict] | None = None,
+) -> PartnerBotMenu:
+    """Save the partner's client and/or master menu; an empty list restores the built-in one."""
+
+    from apps.bot.menus import CLIENT_MENU, MASTER_MENU, clean_menu_items
+
+    ensure_partner_access(actor, partner)
+    cleaned = {}
+    for name, menu, items in (
+        ("client_items", CLIENT_MENU, client_items),
+        ("master_items", MASTER_MENU, master_items),
+    ):
+        if items is not None:
+            cleaned[name] = clean_menu_items(menu, items) if items else []
+    with transaction.atomic():
+        stored, _created = PartnerBotMenu.objects.select_for_update().get_or_create(
+            partner=partner
+        )
+        previous = {"client_items": stored.client_items, "master_items": stored.master_items}
+        for name, value in cleaned.items():
+            setattr(stored, name, value)
+        stored.save(update_fields=["client_items", "master_items", "updated_at"])
+        record_audit_event(
+            partner=partner,
+            actor=actor,
+            event_type="bot.menus_updated",
+            target=stored,
+            message="Bot menus updated.",
+            payload={
+                "previous": previous,
+                "client_items": stored.client_items,
+                "master_items": stored.master_items,
             },
         )
     return stored
@@ -645,6 +823,12 @@ def check_bot_connection(bot_instance: BotInstance, *, actor: User | None = None
         update_fields.append("status")
     bot_instance.save(update_fields=update_fields)
     _record_connection_check(actor=actor, bot_instance=bot_instance, success=True)
+    # A checked (possibly new) token: set the chat menu button again if the partner uses it.
+    menu_settings = PartnerMiniAppSettings.objects.filter(partner=bot_instance.partner).first()
+    if menu_settings is not None and (
+        menu_settings.chat_menu_button or menu_settings.menu_button_synced_state
+    ):
+        sync_bot_menu_button(partner=bot_instance.partner, force=True)
     return bot_instance
 
 
@@ -784,6 +968,8 @@ def set_partner_template_override(
                 ).content_type,
             },
         )
+    if override.key == "profile.menu_button":
+        sync_bot_menu_button(partner=partner)
     return override
 
 
@@ -824,6 +1010,8 @@ def reset_partner_template_override(
                     "language": cleaned_language,
                 },
             )
+    if key.strip() == "profile.menu_button":
+        sync_bot_menu_button(partner=partner)
     return deleted_count
 
 

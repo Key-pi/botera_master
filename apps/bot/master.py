@@ -29,7 +29,7 @@ from apps.partners.models import Partner
 from core.timezones import to_partner_time
 
 from .content import common_label, system_text
-from .mini_app import master_app_row
+from .mini_app import ENTRY_MASTER_REQUESTS, master_app_row
 from .services import render_content_template
 
 MASTER_REQUEST_CALLBACK_PREFIX = "mr"
@@ -89,7 +89,13 @@ def master_booking_request_markup(
         )
     if partner is not None:
         # The request card in the Mini App, when the partner switched it on.
-        rows.extend(master_app_row(partner=partner, route=f"m_{appointment_id.hex}"))
+        rows.extend(
+            master_app_row(
+                partner=partner,
+                route=f"m_{appointment_id.hex}",
+                entry=ENTRY_MASTER_REQUESTS,
+            )
+        )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

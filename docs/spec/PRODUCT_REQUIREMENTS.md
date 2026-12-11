@@ -579,6 +579,14 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - Business configuration remains admin-only in MVP. The Telegram workspace is an operational
   surface, not a second settings panel.
 
+### Bot Menus
+
+- Since 2026-12-11 (user: everything in the bot and the app should be configurable in admin):
+  each partner sets the client menu (shown with `/start` and in the personal area) and the
+  master workspace menu: which buttons appear, in what order, and which buttons share a row (at
+  most three). The built-in menus stay until a partner saves their own, and can be restored.
+  A menu keeps at least one button besides the app button. Labels are bot content.
+
 ### Telegram Mini App
 
 Built on 2026-12-11 (`MINI_APP_PLAN.md`). Each partner switches it on in admin (Bot workspace >
@@ -587,10 +595,13 @@ Mini App), separately for clients and for the master; both are off by default (u
 
 - The Mini App opens inside the partner's own bot and works only for that partner. Clients and
   the linked master sign in with Telegram; nothing else is asked.
-- Entry points: clients get an "Open the app" button in the bot menu and with a new booking (it
-  opens that booking); the master gets an "Open in the app" button in the workspace (the
-  calendar) and on request notifications (that request). Partners can edit both labels as bot
-  content.
+- Entry points: clients get an "Open the app" button in the bot menu, with a new booking, and
+  on notifications about a booking (each opens that booking); the master gets an "Open in the
+  app" button in the workspace (the calendar) and on request notifications (that request). The
+  bot's chat menu button can open the app as well. Partners choose each of these places in admin
+  and edit the labels as bot content.
+- Partners can change every text of the app in each language (admin > Bot > Mini App > Texts);
+  an empty field keeps the built-in text.
 - A client can book (services, date, time, comment, and the phone when the partner requires
   it), see future bookings and history, cancel under the same late-cancellation rules as in the
   bot, move a confirmed booking, answer the master's proposal (accept, decline, or choose another
@@ -628,7 +639,7 @@ Mini App), separately for clients and for the master; both are off by default (u
 - The confirmed conceptual schema is `SystemTemplate(key, language)` plus `PartnerTemplateOverride(partner, key, language)`.
 - System templates define default text/label, content type, allowed placeholders, and whether the template is required.
 - Partner overrides are optional and language-specific.
-- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (163 keys on 2026-12-11, 80 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
+- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (164 keys on 2026-12-11, 81 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
 - Partner should have broad control over bot content in MVP, including as many user-facing bot messages and button labels as is practical for the initial release.
 - MVP editable content should include booking flow, reminders, cancellation/reschedule, client profile, broadcast buttons, contact master, penalties, and no-show related messages/buttons.
 - MVP editable content key groups start with: start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.

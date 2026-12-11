@@ -5712,8 +5712,6 @@ msgstr "Мини-приложение Telegram"
 msgid "The platform does not serve the Mini App on this server yet (MINI_APP_URL is empty), so the bot shows no app buttons even when they are switched on here."
 msgstr "Платформа ещё не раздаёт мини-приложение на этом сервере (MINI_APP_URL пуст), поэтому бот не показывает кнопок приложения, даже если они включены здесь."
 
-msgid "Button labels are edited on the Content tab (Mini App button for clients, Mini App button for the master)."
-msgstr "Тексты кнопок редактируются на вкладке «Контент» (кнопка мини-приложения для клиентов и для мастера)."
 
 msgid "Save Mini App settings"
 msgstr "Сохранить настройки мини-приложения"
@@ -5726,3 +5724,213 @@ msgstr "Кнопка мини-приложения для мастера"
 
 msgid "Mini App button for clients"
 msgstr "Кнопка мини-приложения для клиентов"
+
+msgid "App button after a booking"
+msgstr "Кнопка приложения после записи"
+
+msgid "Under the booking confirmation; opens the new booking."
+msgstr "Под подтверждением записи; открывает новую запись."
+
+msgid "App button on client notifications"
+msgstr "Кнопка приложения в уведомлениях клиенту"
+
+msgid "On confirmations, changes, proposals, and reminders; opens that booking."
+msgstr "На подтверждениях, изменениях, предложениях и напоминаниях; открывает эту запись."
+
+msgid "App button on request notifications"
+msgstr "Кнопка приложения в уведомлениях о заявках"
+
+msgid "On new and waiting booking requests to the master; opens that request."
+msgstr "На новых и ожидающих заявках мастеру; открывает эту заявку."
+
+msgid "Chat menu button opens the app"
+msgstr "Кнопка меню чата открывает приложение"
+
+msgid "The button next to the message field opens the app for everyone in the bot (clients and the master). Its label is the content key profile.menu_button."
+msgstr "Кнопка рядом с полем сообщения открывает приложение для всех в боте (клиентов и мастера). Её текст — ключ контента profile.menu_button."
+
+msgid "Mini App texts"
+msgstr "Тексты мини-приложения"
+
+msgid "client menu"
+msgstr "меню клиента"
+
+msgid "master menu"
+msgstr "меню мастера"
+
+msgid "bot menu"
+msgstr "меню бота"
+
+msgid "bot menus"
+msgstr "меню бота"
+
+msgid "Menus"
+msgstr "Меню"
+
+msgid "Open the app (Mini App)"
+msgstr "Открыть приложение (мини-приложение)"
+
+msgid "My bookings"
+msgstr "Мои записи"
+
+msgid "History"
+msgstr "История"
+
+msgid "Edit profile"
+msgstr "Изменить профиль"
+
+msgid "Message the master"
+msgstr "Написать мастеру"
+
+msgid "News subscription"
+msgstr "Подписка на новости"
+
+msgid "Requests"
+msgstr "Заявки"
+
+msgid "Upcoming"
+msgstr "Ближайшие"
+
+msgid "General"
+msgstr "Общее"
+
+msgid "Client: home"
+msgstr "Клиент: главная"
+
+msgid "Client: booking statuses"
+msgstr "Клиент: статусы записей"
+
+msgid "Client: booking"
+msgstr "Клиент: запись"
+
+msgid "Client: booking lists"
+msgstr "Клиент: списки записей"
+
+msgid "Client: booking details"
+msgstr "Клиент: карточка записи"
+
+msgid "Client: cancellation"
+msgstr "Клиент: отмена"
+
+msgid "Client: moving a booking"
+msgstr "Клиент: перенос"
+
+msgid "Client: another time"
+msgstr "Клиент: другое время"
+
+msgid "Client: profile"
+msgstr "Клиент: профиль"
+
+msgid "Master: home and calendar"
+msgstr "Мастер: главная и календарь"
+
+msgid "Master: lists"
+msgstr "Мастер: списки"
+
+msgid "Master: booking statuses"
+msgstr "Мастер: статусы записей"
+
+msgid "Master: appointment card"
+msgstr "Мастер: карточка записи"
+
+msgid "Master: penalty reasons"
+msgstr "Мастер: причины штрафов"
+
+msgid "Master: proposing times"
+msgstr "Мастер: предложение времени"
+
+msgid "Master: changing services"
+msgstr "Мастер: изменение услуг"
+
+msgid "Master: working hours"
+msgstr "Мастер: рабочее время"
+
+msgid "Master: templates and copying"
+msgstr "Мастер: шаблоны и копирование"
+
+msgid "Master: schedule conflicts"
+msgstr "Мастер: конфликты расписания"
+
+msgid "Errors"
+msgstr "Ошибки"
+
+#, python-format
+msgid "Telegram did not accept the chat menu button: %(error)s."
+msgstr "Telegram не принял кнопку меню чата: %(error)s."
+
+msgid "Mini App texts saved."
+msgstr "Тексты мини-приложения сохранены."
+
+msgid "Built-in menus restored."
+msgstr "Встроенные меню восстановлены."
+
+msgid "Unknown menu action."
+msgstr "Неизвестное действие с меню."
+
+msgid "Menus saved."
+msgstr "Меню сохранены."
+
+msgid "Client menu"
+msgstr "Меню клиента"
+
+msgid "Master menu"
+msgstr "Меню мастера"
+
+msgid "Mini App chat menu button"
+msgstr "Кнопка меню чата для мини-приложения"
+
+msgid "Bot menus"
+msgstr "Меню бота"
+
+msgid "Choose which buttons the bot shows, in what order (smaller numbers first), and which button stands in the same row as the one before it (at most three in a row). The client menu opens with /start and from the personal area; the master menu is the master's workspace in the bot."
+msgstr "Выберите, какие кнопки показывает бот, в каком порядке (меньшие числа — выше) и какая кнопка стоит в одном ряду с предыдущей (до трёх в ряду). Меню клиента открывается командой /start и из личного кабинета; меню мастера — это рабочее меню мастера в боте."
+
+msgid "Show"
+msgstr "Показывать"
+
+msgid "Order"
+msgstr "Порядок"
+
+msgid "Same row as the previous"
+msgstr "В одном ряду с предыдущей"
+
+msgid "Save menus"
+msgstr "Сохранить меню"
+
+msgid "Restore the built-in client and master menus?"
+msgstr "Восстановить встроенные меню клиента и мастера?"
+
+msgid "Restore built-in menus"
+msgstr "Восстановить встроенные меню"
+
+msgid "Button labels are edited on the Content tab."
+msgstr "Тексты кнопок редактируются на вкладке «Контент»."
+
+msgid "The app button in the bot menus is placed on the Menus tab; button labels are edited on the Content tab (Mini App button for clients, Mini App button for the master, Mini App chat menu button)."
+msgstr "Кнопку приложения в меню бота размещают на вкладке «Меню»; тексты кнопок — на вкладке «Контент» (кнопка мини-приложения для клиентов, для мастера, кнопка меню чата)."
+
+#, python-format
+msgid "Telegram did not accept the chat menu button (%(error)s). Save again or check the Telegram connection to retry."
+msgstr "Telegram не принял кнопку меню чата (%(error)s). Сохраните ещё раз или проверьте соединение с Telegram, чтобы повторить."
+
+#, python-format
+msgid "Chat menu button set in Telegram: %(when)s."
+msgstr "Кнопка меню чата установлена в Telegram: %(when)s."
+
+msgid "Change any wording of the app in each language. Leave a field empty to use the built-in text shown under it. Words in braces, such as {count}, are filled in by the app; keep only the ones the built-in text has."
+msgstr "Измените любой текст приложения на каждом языке. Оставьте поле пустым, чтобы использовать встроенный текст под ним. Слова в фигурных скобках, например {count}, подставляет приложение; оставляйте только те, что есть во встроенном тексте."
+
+msgid "Save texts"
+msgstr "Сохранить тексты"
+
+msgid "Booking requests"
+msgstr "Заявки на запись"
+
+msgid "Today's bookings"
+msgstr "Записи на сегодня"
+
+msgid "Tomorrow's bookings"
+msgstr "Записи на завтра"
+
+msgid "Upcoming bookings"
+msgstr "Ближайшие записи"

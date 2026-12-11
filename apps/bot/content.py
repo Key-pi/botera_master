@@ -1412,6 +1412,13 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         content_type=BotTemplateContentType.BUTTON,
     ),
     _definition(
+        "profile.menu_button",
+        uk="Застосунок",
+        ru="Приложение",
+        en="App",
+        content_type=BotTemplateContentType.BUTTON,
+    ),
+    _definition(
         "master.open_app",
         uk="Відкрити в застосунку",
         ru="Открыть в приложении",

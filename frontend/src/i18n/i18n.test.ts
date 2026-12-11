@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../api/client";
 import { en } from "./en";
-import { errorMessage, normalizeLanguage, translate } from "./index";
+import { errorMessage, normalizeLanguage, setTextOverrides, translate } from "./index";
 import { ru } from "./ru";
 import { uk } from "./uk";
 
@@ -34,5 +34,13 @@ describe("i18n", () => {
   it("fills parameters and falls back to Ukrainian", () => {
     expect(translate("en", "booking.slots", { count: 3 })).toBe("3 free");
     expect(normalizeLanguage("de")).toBe("uk");
+  });
+
+  it("prefers the partner's own wording in its language", () => {
+    setTextOverrides({ uk: { "booking.slots": "{count} віконець" } });
+    expect(translate("uk", "booking.slots", { count: 2 })).toBe("2 віконець");
+    expect(translate("en", "booking.slots", { count: 2 })).toBe("2 free");
+    setTextOverrides(undefined);
+    expect(translate("uk", "booking.slots", { count: 2 })).toBe(uk["booking.slots"].replace("{count}", "2"));
   });
 });

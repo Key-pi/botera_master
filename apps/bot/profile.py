@@ -57,8 +57,10 @@ from core.timezones import to_partner_time
 
 from .appointment_display import appointment_service_details, telegram_safe_appointment_text
 from .content import common_label, system_text
-from .mini_app import client_app_row
+from .menus import CLIENT_MENU, menu_items_for_partner, menu_rows
+from .mini_app import mini_app_button
 from .pagination import paginate_telegram_entities
+from .selectors import MINI_APP_AUDIENCE_CLIENT
 from .services import render_content_template
 
 PROFILE_CALLBACK_PREFIX = "pf"
@@ -119,56 +121,33 @@ def build_profile_main_reply(
 
 
 def _profile_main_markup(*, partner: Partner, language: str) -> InlineKeyboardMarkup:
-    rows = [
-        # The Mini App first, when the partner switched it on for clients.
-        *client_app_row(partner=partner, language=language),
-        [
-            InlineKeyboardButton(
-                text=_label("book", language),
-                callback_data="bk:cat:1",
+    """The client menu in the order and rows the partner chose (``apps.bot.menus``)."""
+
+    def button(code: str) -> InlineKeyboardButton | None:
+        if code == "open_app":
+            return mini_app_button(
+                partner=partner,
+                audience=MINI_APP_AUDIENCE_CLIENT,
+                language=language,
             )
-        ],
-        [
-            InlineKeyboardButton(
-                text=_label("my_appointments", language),
-                callback_data=_callback("future", 1),
-            ),
-            InlineKeyboardButton(
-                text=_label("history", language),
-                callback_data=_callback("history", 1),
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_label("edit_profile", language),
-                callback_data=_callback("edit"),
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                text=_label("contact_master", language),
-                callback_data=_callback("contact"),
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                text=_label("marketing", language),
-                callback_data=_callback("marketing"),
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                text=_label("penalties", language),
-                callback_data=_callback("penalties", 1),
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                text=_label("language", language),
-                callback_data=_callback("lang"),
-            )
-        ],
-    ]
+        if code == "book":
+            return InlineKeyboardButton(text=_label("book", language), callback_data="bk:cat:1")
+        label, callback = {
+            "my_appointments": ("my_appointments", _callback("future", 1)),
+            "history": ("history", _callback("history", 1)),
+            "edit_profile": ("edit_profile", _callback("edit")),
+            "contact_master": ("contact_master", _callback("contact")),
+            "marketing": ("marketing", _callback("marketing")),
+            "penalties": ("penalties", _callback("penalties", 1)),
+            "language": ("language", _callback("lang")),
+        }[code]
+        return InlineKeyboardButton(text=_label(label, language), callback_data=callback)
+
+    rows = []
+    for codes in menu_rows(menu_items_for_partner(partner, CLIENT_MENU)):
+        row = [item for item in (button(code) for code in codes) if item is not None]
+        if row:
+            rows.append(row)
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

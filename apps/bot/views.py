@@ -29,9 +29,12 @@ from apps.bot.forms import (
     BOT_WORKSPACE_ACTION_PAUSE,
     BOT_WORKSPACE_ACTION_PREVIEW_CONTENT,
     BOT_WORKSPACE_ACTION_RESET_CONTENT,
+    BOT_WORKSPACE_ACTION_RESET_MENUS,
     BOT_WORKSPACE_ACTION_SAVE_BOOKING_SETTINGS,
     BOT_WORKSPACE_ACTION_SAVE_CONTENT,
+    BOT_WORKSPACE_ACTION_SAVE_MENUS,
     BOT_WORKSPACE_ACTION_SAVE_MINI_APP,
+    BOT_WORKSPACE_ACTION_SAVE_MINI_APP_TEXTS,
     BOT_WORKSPACE_ACTION_SAVE_NOTIFICATION_SETTINGS,
     BOT_WORKSPACE_ACTION_SAVE_PARTNER_SETTINGS,
     BOT_WORKSPACE_ACTION_SAVE_PENALTY_SETTINGS,
@@ -39,6 +42,8 @@ from apps.bot.forms import (
     BotBookingSettingsWorkspaceForm,
     BotContentWorkspaceActionForm,
     BotContentWorkspaceForm,
+    BotMenusWorkspaceForm,
+    BotMiniAppTextsWorkspaceForm,
     BotMiniAppWorkspaceForm,
     BotNotificationSettingsWorkspaceForm,
     BotPartnerSettingsWorkspaceForm,
@@ -46,6 +51,12 @@ from apps.bot.forms import (
     BotReminderRulesWorkspaceForm,
     BotTokenWorkspaceForm,
     BotWorkspaceActionForm,
+)
+from apps.bot.menus import CLIENT_MENU, MASTER_MENU, menu_items_for_partner
+from apps.bot.mini_app_texts import (
+    MINI_APP_TEXT_LANGUAGES,
+    default_mini_app_texts,
+    mini_app_text_groups,
 )
 from apps.bot.models import DEFAULT_TEMPLATE_LANGUAGE, SUPPORTED_TEMPLATE_LANGUAGES, BotInstance
 from apps.bot.selectors import (
@@ -57,6 +68,7 @@ from apps.bot.selectors import (
     template_overrides_for_partner,
 )
 from apps.bot.services import (
+    MINI_APP_SWITCHES,
     activate_partner_bot,
     check_bot_connection,
     create_master_contact_link,
@@ -66,7 +78,9 @@ from apps.bot.services import (
     set_bot_status,
     set_bot_token,
     set_partner_template_override,
+    update_bot_menus,
     update_mini_app_settings,
+    update_mini_app_texts,
 )
 from apps.finance.models import (
     DEFAULT_LATE_ARRIVAL_PENALTY_AMOUNT,
@@ -122,7 +136,46 @@ BOT_WORKSPACE_TAB_LABELS = {
     "notifications": _("Notifications"),
     "booking": _("Booking"),
     "penalties": _("Penalties"),
+    "menu": _("Menus"),
     "mini_app": _("Mini App"),
+}
+MENU_ITEM_LABELS = {
+    "open_app": _("Open the app (Mini App)"),
+    "book": _("Book"),
+    "my_appointments": _("My bookings"),
+    "history": _("History"),
+    "edit_profile": _("Edit profile"),
+    "contact_master": _("Message the master"),
+    "marketing": _("News subscription"),
+    "penalties": _("Penalties"),
+    "language": _("Language"),
+    "requests": _("Booking requests"),
+    "today": _("Today's bookings"),
+    "tomorrow": _("Tomorrow's bookings"),
+    "upcoming": _("Upcoming bookings"),
+}
+MINI_APP_TEXT_GROUP_LABELS = {
+    "app": _("General"),
+    "home": _("Client: home"),
+    "status": _("Client: booking statuses"),
+    "booking": _("Client: booking"),
+    "appointments": _("Client: booking lists"),
+    "detail": _("Client: booking details"),
+    "cancel": _("Client: cancellation"),
+    "reschedule": _("Client: moving a booking"),
+    "alternative": _("Client: another time"),
+    "profile": _("Client: profile"),
+    "master": _("Master: home and calendar"),
+    "list": _("Master: lists"),
+    "mstatus": _("Master: booking statuses"),
+    "mcard": _("Master: appointment card"),
+    "penaltyReason": _("Master: penalty reasons"),
+    "times": _("Master: proposing times"),
+    "change": _("Master: changing services"),
+    "schedule": _("Master: working hours"),
+    "tools": _("Master: templates and copying"),
+    "conflicts": _("Master: schedule conflicts"),
+    "errors": _("Errors"),
 }
 CONTENT_GROUP_LABELS = {
     "start": _("Start and welcome"),
@@ -176,6 +229,7 @@ CONTENT_TEMPLATE_LABELS = {
     "master.booking_request": _("New booking request"),
     "master.open_app": _("Mini App button for the master"),
     "profile.open_app": _("Mini App button for clients"),
+    "profile.menu_button": _("Mini App chat menu button"),
     "master.client_booked_appointment": _("Client booked appointment"),
     "master.client_cancelled_appointment": _("Client cancelled appointment"),
     "master.client_requested_reschedule": _("Client requested reschedule"),
@@ -281,14 +335,26 @@ def workspace(request):
     if selected_partner is not None and selected_tab == "settings":
         partner_settings_form = _partner_settings_form(selected_partner)
     mini_app_form = None
+    mini_app_texts_form = None
+    mini_app_text_language = ""
+    mini_app_text_group = ""
+    menus_form = None
     if selected_partner is not None and selected_tab == "mini_app":
         stored_mini_app = mini_app_settings_for_partner(selected_partner)
         mini_app_form = BotMiniAppWorkspaceForm(
-            initial={
-                "client_app_enabled": stored_mini_app.client_app_enabled,
-                "master_app_enabled": stored_mini_app.master_app_enabled,
-            }
+            initial={name: getattr(stored_mini_app, name) for name in MINI_APP_SWITCHES}
         )
+        mini_app_text_language, mini_app_text_group = _selected_mini_app_texts(
+            request,
+            partner=selected_partner,
+        )
+        mini_app_texts_form = _mini_app_texts_form(
+            stored_mini_app,
+            language=mini_app_text_language,
+            group=mini_app_text_group,
+        )
+    if selected_partner is not None and selected_tab == "menu":
+        menus_form = BotMenusWorkspaceForm(menus=_partner_menus(selected_partner))
 
     if request.method == "POST":
         if selected_partner is None:
@@ -356,24 +422,84 @@ def workspace(request):
                             )
                         )
         elif selected_tab == "mini_app":
-            if action != BOT_WORKSPACE_ACTION_SAVE_MINI_APP:
-                messages.error(request, _("Unknown Mini App action."))
-            else:
+            if action == BOT_WORKSPACE_ACTION_SAVE_MINI_APP:
                 mini_app_form = BotMiniAppWorkspaceForm(request.POST)
                 if mini_app_form.is_valid():
                     try:
-                        update_mini_app_settings(
+                        saved = update_mini_app_settings(
                             actor=request.user,
                             partner=selected_partner,
-                            client_app_enabled=mini_app_form.cleaned_data["client_app_enabled"],
-                            master_app_enabled=mini_app_form.cleaned_data["master_app_enabled"],
+                            **mini_app_form.cleaned_data,
                         )
                     except (PermissionDenied, ValidationError) as exc:
                         mini_app_form.add_error(None, _error_text(exc))
                     else:
                         messages.success(request, _("Mini App settings saved."))
+                        if saved.menu_button_error:
+                            messages.warning(
+                                request,
+                                _("Telegram did not accept the chat menu button: %(error)s.")
+                                % {"error": saved.menu_button_error},
+                            )
                         return HttpResponseRedirect(
                             _workspace_url(partner_id=selected_partner.id, tab="mini_app")
+                        )
+            elif action == BOT_WORKSPACE_ACTION_SAVE_MINI_APP_TEXTS:
+                stored_mini_app = mini_app_settings_for_partner(selected_partner)
+                mini_app_texts_form = _mini_app_texts_form(
+                    stored_mini_app,
+                    language=mini_app_text_language,
+                    group=mini_app_text_group,
+                    data=request.POST,
+                )
+                if mini_app_texts_form.is_valid():
+                    try:
+                        update_mini_app_texts(
+                            actor=request.user,
+                            partner=selected_partner,
+                            language=mini_app_text_language,
+                            texts=mini_app_texts_form.cleaned_data,
+                        )
+                    except (PermissionDenied, ValidationError) as exc:
+                        _add_mini_app_text_errors(mini_app_texts_form, exc)
+                    else:
+                        messages.success(request, _("Mini App texts saved."))
+                        return HttpResponseRedirect(request.get_full_path())
+            else:
+                messages.error(request, _("Unknown Mini App action."))
+        elif selected_tab == "menu":
+            if action == BOT_WORKSPACE_ACTION_RESET_MENUS:
+                update_bot_menus(
+                    actor=request.user,
+                    partner=selected_partner,
+                    client_items=[],
+                    master_items=[],
+                )
+                messages.success(request, _("Built-in menus restored."))
+                return HttpResponseRedirect(
+                    _workspace_url(partner_id=selected_partner.id, tab="menu")
+                )
+            if action != BOT_WORKSPACE_ACTION_SAVE_MENUS:
+                messages.error(request, _("Unknown menu action."))
+            else:
+                menus_form = BotMenusWorkspaceForm(
+                    request.POST,
+                    menus=_partner_menus(selected_partner),
+                )
+                if menus_form.is_valid():
+                    try:
+                        update_bot_menus(
+                            actor=request.user,
+                            partner=selected_partner,
+                            client_items=menus_form.menu_items(CLIENT_MENU),
+                            master_items=menus_form.menu_items(MASTER_MENU),
+                        )
+                    except (PermissionDenied, ValidationError) as exc:
+                        menus_form.add_error(None, _error_text(exc))
+                    else:
+                        messages.success(request, _("Menus saved."))
+                        return HttpResponseRedirect(
+                            _workspace_url(partner_id=selected_partner.id, tab="menu")
                         )
         elif selected_tab == "content":
             action_form = BotContentWorkspaceActionForm(request.POST)
@@ -615,6 +741,38 @@ def workspace(request):
             )
         )
         context["mini_app_form"] = mini_app_form
+        context["mini_app_settings"] = (
+            mini_app_settings_for_partner(selected_partner) if selected_tab == "mini_app" else None
+        )
+        context["mini_app_texts_form"] = mini_app_texts_form
+        context["mini_app_text_language"] = mini_app_text_language
+        context["mini_app_text_group"] = mini_app_text_group
+        context["mini_app_text_languages"] = MINI_APP_TEXT_LANGUAGES
+        context["mini_app_text_groups"] = [
+            (group, MINI_APP_TEXT_GROUP_LABELS.get(group, group))
+            for group in mini_app_text_groups("uk")
+        ]
+        context["menus_form"] = menus_form
+        context["menu_sections"] = (
+            [
+                (
+                    _("Client menu"),
+                    [
+                        (MENU_ITEM_LABELS[code], show, order, inline)
+                        for code, show, order, inline in menus_form.bound_rows(CLIENT_MENU)
+                    ],
+                ),
+                (
+                    _("Master menu"),
+                    [
+                        (MENU_ITEM_LABELS[code], show, order, inline)
+                        for code, show, order, inline in menus_form.bound_rows(MASTER_MENU)
+                    ],
+                ),
+            ]
+            if menus_form is not None
+            else []
+        )
         context["mini_app_platform_ready"] = bool(django_settings.MINI_APP_URL)
         context["mini_app_client_link"] = mini_app_url(
             selected_partner,
@@ -636,7 +794,8 @@ BOT_WORKSPACE_TAB_AUDIT_EVENTS = {
     "notifications": ("notification.settings_updated", "notification.reminder_rules_updated"),
     "booking": ("schedule.settings_updated",),
     "penalties": ("penalty.settings_updated",),
-    "mini_app": ("bot.mini_app_settings_updated",),
+    "menu": ("bot.menus_updated",),
+    "mini_app": ("bot.mini_app_settings_updated", "bot.mini_app_texts_updated"),
 }
 RECENT_SETTING_CHANGES_LIMIT = 5
 
@@ -744,6 +903,35 @@ def _workspace_context(
             )
         )
     return context
+
+
+def _partner_menus(partner: Partner) -> dict:
+    return {menu: menu_items_for_partner(partner, menu) for menu in (CLIENT_MENU, MASTER_MENU)}
+
+
+def _selected_mini_app_texts(request, *, partner: Partner) -> tuple[str, str]:
+    language = request.GET.get("text_language", "").strip() or partner.default_language
+    if language not in MINI_APP_TEXT_LANGUAGES:
+        language = MINI_APP_TEXT_LANGUAGES[0]
+    groups = mini_app_text_groups(language)
+    group = request.GET.get("text_group", "").strip()
+    if group not in groups:
+        group = next(iter(groups))
+    return language, group
+
+
+def _mini_app_texts_form(stored, *, language: str, group: str, data=None):
+    return BotMiniAppTextsWorkspaceForm(
+        data,
+        keys=mini_app_text_groups(language)[group],
+        defaults=default_mini_app_texts(language),
+        overrides=(stored.text_overrides or {}).get(language, {}),
+    )
+
+
+def _add_mini_app_text_errors(form, exc: ValidationError) -> None:
+    for key, errors in getattr(exc, "message_dict", {"__all__": exc.messages}).items():
+        form.add_error(key if key in form.fields else None, errors)
 
 
 def _partner_settings_form(partner: Partner) -> BotPartnerSettingsWorkspaceForm:

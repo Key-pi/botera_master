@@ -156,3 +156,20 @@ def mini_app_url(partner: Partner, *, audience: str, route: str = "") -> str | N
         return None
     url = f"{base}{bot.telegram_bot_id}/"
     return f"{url}?{urlencode({'start': route})}" if route else url
+
+
+def chat_menu_button_url(partner: Partner, *, settings_=None) -> str:
+    """The app address the bot's chat menu button should open, or "" for Telegram's default.
+
+    Set only when the partner turned the menu button on and the app is on for clients
+    or the master; the app itself decides who signs in as whom.
+    """
+
+    stored = settings_ if settings_ is not None else mini_app_settings_for_partner(partner)
+    if not stored.chat_menu_button:
+        return ""
+    for audience in (MINI_APP_AUDIENCE_CLIENT, MINI_APP_AUDIENCE_MASTER):
+        url = mini_app_url(partner, audience=audience)
+        if url:
+            return url
+    return ""

@@ -37,7 +37,7 @@ from core.money import Money
 from core.timezones import to_partner_time
 
 from .content import common_label, system_text
-from .mini_app import client_app_row
+from .mini_app import ENTRY_AFTER_BOOKING, client_app_row
 from .services import render_content_template
 
 BOOKING_CALLBACK_PREFIX = "bk"
@@ -1034,6 +1034,7 @@ def _booking_created_rows(
         partner=partner,
         language=language,
         route=f"a_{appointment_id.hex}",
+        entry=ENTRY_AFTER_BOOKING,
     )
     if is_requested:
         rows.append(

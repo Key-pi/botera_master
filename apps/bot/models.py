@@ -94,6 +94,24 @@ class PartnerMiniAppSettings(TimeStampedModel):
     )
     client_app_enabled = models.BooleanField(_("Mini App for clients"), default=False)
     master_app_enabled = models.BooleanField(_("Mini App for the master"), default=False)
+    # Where the bot offers the app besides the menus (the menus are PartnerBotMenu).
+    button_after_booking = models.BooleanField(_("App button after a booking"), default=True)
+    button_on_client_notifications = models.BooleanField(
+        _("App button on client notifications"),
+        default=True,
+    )
+    button_on_master_requests = models.BooleanField(
+        _("App button on request notifications"),
+        default=True,
+    )
+    chat_menu_button = models.BooleanField(_("Chat menu button opens the app"), default=False)
+    # What was last set through Telegram's setChatMenuButton ("" = Telegram's default).
+    menu_button_synced_state = models.CharField(max_length=600, blank=True)
+    menu_button_synced_at = models.DateTimeField(null=True, blank=True)
+    menu_button_error = models.CharField(max_length=128, blank=True)
+    # Partner wording for the app: {"uk": {"booking.confirm": "..."}, ...}; keys and
+    # placeholders are checked against frontend/src/i18n/<language>.json.
+    text_overrides = models.JSONField(_("Mini App texts"), default=dict, blank=True)
 
     class Meta:
         verbose_name = _("Mini App settings")
@@ -102,6 +120,32 @@ class PartnerMiniAppSettings(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.partner} Mini App"
+
+
+class PartnerBotMenu(TimeStampedModel):
+    """The partner's own button menus in the bot (decision 2026-12-11).
+
+    Each menu is an ordered list of ``{"item": <code>, "inline": <bool>}``; ``inline``
+    puts the button in the same row as the one before. An empty list means the
+    built-in menu (``apps.bot.menus``).
+    """
+
+    partner = models.OneToOneField(
+        "partners.Partner",
+        on_delete=models.CASCADE,
+        related_name="bot_menu",
+        verbose_name=_("partner"),
+    )
+    client_items = models.JSONField(_("client menu"), default=list, blank=True)
+    master_items = models.JSONField(_("master menu"), default=list, blank=True)
+
+    class Meta:
+        verbose_name = _("bot menu")
+        verbose_name_plural = _("bot menus")
+        ordering = ["partner__name"]
+
+    def __str__(self) -> str:
+        return f"{self.partner} bot menu"
 
 
 class PartnerTelegramContact(PartnerBoundModel):

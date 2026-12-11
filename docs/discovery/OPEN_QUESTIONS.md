@@ -16,13 +16,6 @@ The questions raised by the 2026-11-14 audit were answered on 2026-12-10 (see be
 Open questions for the Telegram Mini App (`docs/spec/MINI_APP_PLAN.md`), each with the phase that
 needs the answer:
 
-- Before the client screens (phase 3): whether partners can edit Mini App texts the way they
-  edit bot content. Default in the plan: no, fixed `uk`/`ru`/`en` texts.
-- Which bot behaviors and app flows partners should configure next. Direction from the user
-  (2026-12-11): admin should let each partner configure the bot's behavior and the app flow as
-  flexibly as possible. Candidates still fixed in code: which menu buttons the bot shows and in
-  what order, the Mini App's entry points, setting the bot's chat menu button to the app, and
-  Mini App texts (fixed `uk`/`ru`/`en` today).
 - Before the store apps (phase 6): one Botera app or a branded app per partner (Apple accepts
   template apps only from the content provider, guideline 4.2.6); the login method without
   Telegram; in-app account deletion, which Apple requires and which reopens the deferred
@@ -50,6 +43,10 @@ Still open:
 
 - 2026-12-10: Client-visible appointment change proposals exist both in admin and in the master
   Telegram workspace.
+- 2026-12-11: Partners configure in admin what the bot and the Mini App show (user: "everything
+  in the bot and in the Mini App"): the client and master menus (buttons, order, rows), where the
+  bot offers the app, the chat menu button, and every Mini App text in `uk`/`ru`/`en`. Earlier
+  default "fixed Mini App texts" is replaced.
 - 2026-12-11: The Mini App is switched on per partner in admin, separately for clients and for
   the master (`bot.PartnerMiniAppSettings`), plus the platform address `MINI_APP_URL` (user
   decision).

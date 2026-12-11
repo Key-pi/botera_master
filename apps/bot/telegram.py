@@ -26,3 +26,22 @@ async def fetch_bot_identity(raw_token: str) -> TelegramBotIdentity:
         username=me.username or "",
         first_name=me.first_name or "",
     )
+
+
+async def set_menu_button(raw_token: str, *, url: str, text: str) -> None:
+    """Point the bot's chat menu button at the Mini App, or back to Telegram's default.
+
+    Without a chat id the button applies to every private chat with the bot.
+    """
+
+    from aiogram.types import MenuButtonDefault, MenuButtonWebApp, WebAppInfo
+
+    bot = Bot(token=raw_token)
+    try:
+        if url:
+            button = MenuButtonWebApp(text=text, web_app=WebAppInfo(url=url))
+        else:
+            button = MenuButtonDefault()
+        await bot.set_chat_menu_button(menu_button=button)
+    finally:
+        await bot.session.close()

@@ -8,6 +8,8 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.translation import gettext_lazy as _
 
 from apps.bot.content import TemplateDefinition
+from apps.bot.menus import MENU_ITEMS
+from apps.bot.mini_app_texts import MAX_MINI_APP_TEXT_LENGTH
 from apps.bot.models import BotInstance, PartnerTemplateOverride
 from apps.bot.services import (
     validate_bot_token_for_partner,
@@ -47,6 +49,9 @@ BOT_WORKSPACE_ACTION_SAVE_BOOKING_SETTINGS = "save_booking_settings"
 BOT_WORKSPACE_ACTION_SAVE_PENALTY_SETTINGS = "save_penalty_settings"
 BOT_WORKSPACE_ACTION_SAVE_PARTNER_SETTINGS = "save_partner_settings"
 BOT_WORKSPACE_ACTION_SAVE_MINI_APP = "save_mini_app"
+BOT_WORKSPACE_ACTION_SAVE_MINI_APP_TEXTS = "save_mini_app_texts"
+BOT_WORKSPACE_ACTION_SAVE_MENUS = "save_menus"
+BOT_WORKSPACE_ACTION_RESET_MENUS = "reset_menus"
 
 PARTNER_TIMEZONE_CHOICES = tuple(
     (timezone_name, timezone_name) for timezone_name in sorted(available_timezones())
@@ -211,6 +216,102 @@ class BotMiniAppWorkspaceForm(forms.Form):
             "the app offers the calendar, appointment cards, and the schedule."
         ),
     )
+    button_after_booking = forms.BooleanField(
+        label=_("App button after a booking"),
+        required=False,
+        help_text=_("Under the booking confirmation; opens the new booking."),
+    )
+    button_on_client_notifications = forms.BooleanField(
+        label=_("App button on client notifications"),
+        required=False,
+        help_text=_("On confirmations, changes, proposals, and reminders; opens that booking."),
+    )
+    button_on_master_requests = forms.BooleanField(
+        label=_("App button on request notifications"),
+        required=False,
+        help_text=_("On new and waiting booking requests to the master; opens that request."),
+    )
+    chat_menu_button = forms.BooleanField(
+        label=_("Chat menu button opens the app"),
+        required=False,
+        help_text=_(
+            "The button next to the message field opens the app for everyone in the bot "
+            "(clients and the master). Its label is the content key profile.menu_button."
+        ),
+    )
+
+
+class BotMiniAppTextsWorkspaceForm(forms.Form):
+    """The partner's wording for one group of Mini App texts in one language."""
+
+    def __init__(self, *args, keys, defaults: dict, overrides: dict, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        for key in keys:
+            default = defaults[key]
+            self.fields[key] = forms.CharField(
+                label=key,
+                required=False,
+                max_length=MAX_MINI_APP_TEXT_LENGTH,
+                initial=overrides.get(key, ""),
+                help_text=default,
+                widget=(
+                    forms.Textarea(attrs={"rows": 2, "placeholder": default})
+                    if len(default) > 60
+                    else forms.TextInput(attrs={"placeholder": default})
+                ),
+            )
+
+
+class BotMenusWorkspaceForm(forms.Form):
+    """Which buttons the client and master menus show, in what order and rows."""
+
+    def __init__(self, *args, menus: dict, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.menu_rows = {}
+        for menu, codes in MENU_ITEMS.items():
+            current = {entry["item"]: (index, entry) for index, entry in enumerate(menus[menu])}
+            rows = []
+            for code in codes:
+                position, entry = current.get(code, (None, None))
+                show = forms.BooleanField(required=False, initial=entry is not None)
+                order = forms.IntegerField(
+                    min_value=1,
+                    max_value=99,
+                    initial=(position + 1) if position is not None else len(codes),
+                )
+                inline = forms.BooleanField(
+                    required=False,
+                    initial=bool(entry and entry.get("inline")),
+                )
+                self.fields[f"{menu}__{code}__show"] = show
+                self.fields[f"{menu}__{code}__order"] = order
+                self.fields[f"{menu}__{code}__inline"] = inline
+                rows.append(code)
+            self.menu_rows[menu] = rows
+
+    def menu_items(self, menu: str) -> list[dict]:
+        """The shown buttons of ``menu`` sorted by their order, in the stored form."""
+
+        shown = [
+            (self.cleaned_data[f"{menu}__{code}__order"], index, code)
+            for index, code in enumerate(MENU_ITEMS[menu])
+            if self.cleaned_data.get(f"{menu}__{code}__show")
+        ]
+        return [
+            {"item": code, "inline": bool(self.cleaned_data.get(f"{menu}__{code}__inline"))}
+            for _order, _index, code in sorted(shown)
+        ]
+
+    def bound_rows(self, menu: str) -> list[tuple]:
+        return [
+            (
+                code,
+                self[f"{menu}__{code}__show"],
+                self[f"{menu}__{code}__order"],
+                self[f"{menu}__{code}__inline"],
+            )
+            for code in self.menu_rows[menu]
+        ]
 
 
 class BotContentWorkspaceActionForm(forms.Form):

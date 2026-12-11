@@ -35,6 +35,10 @@ class MeOut(Schema):
     language: str
     partner: PartnerOut
     client: ClientOut | None = None
+    text_overrides: dict[str, dict[str, str]] = Field(
+        default_factory=dict,
+        description="The partner's own wording by language, over the app's built-in texts",
+    )
 
 
 class TelegramLoginOut(MeOut):

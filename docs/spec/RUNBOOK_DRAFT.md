@@ -387,7 +387,13 @@ Telegram Mini App on or off separately for clients and for the master (both off 
 the bot then adds "Open the app" buttons to the client menu and the booking confirmation, and
 "Open in the app" to the master workspace and request notifications. Button labels are bot
 content (`profile.open_app`, `master.open_app`). Without `MINI_APP_URL` (the local stack) no
-button is sent. The same instance
+button is sent. The same tab chooses the other places the bot offers the app (after a booking,
+on client booking notifications, on request notifications) and whether the bot's chat menu
+button opens the app; that button is set through Telegram right after saving, and the tab shows
+when it was set or the error class if Telegram refused (save again or run **Check Telegram
+connection** to retry). The Texts part of the tab overrides any Mini App text per language.
+The Menus tab sets the client and master menus (buttons, order, rows) or restores the built-in
+ones. The same instance
 actions also exist as Django admin actions, which the steps below use.
 
 The Django admin adapter exposes token setup without rendering the stored raw

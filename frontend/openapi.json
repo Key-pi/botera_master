@@ -1437,6 +1437,17 @@
             },
             "title": "Roles",
             "type": "array"
+          },
+          "text_overrides": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "description": "The partner's own wording by language, over the app's built-in texts",
+            "title": "Text Overrides",
+            "type": "object"
           }
         },
         "required": [
@@ -2021,6 +2032,17 @@
             },
             "title": "Roles",
             "type": "array"
+          },
+          "text_overrides": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "description": "The partner's own wording by language, over the app's built-in texts",
+            "title": "Text Overrides",
+            "type": "object"
           },
           "token": {
             "title": "Token",

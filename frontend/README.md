@@ -18,8 +18,9 @@ endpoints, and error codes: `../docs/spec/MINI_APP_PLAN.md`.
   home screen; `src/shared/navigation.tsx` picks the first side from the link (`a_…`/`book` for
   the client, `m_…`/`cal` for the master). The bot's buttons put that hint in `?start=`, a direct
   link in Telegram's `start_param`.
-- `src/i18n/` holds the `uk`, `ru`, and `en` texts; a test checks that every key exists in all
-  three.
+- `src/i18n/<language>.json` hold the `uk`, `ru`, and `en` texts (a test checks that every key
+  exists in all three). Django reads the same files to let partners override any text in admin
+  (Bot > Mini App > Texts); `/me` returns those overrides and `translate` prefers them.
 
 ## Commands
 

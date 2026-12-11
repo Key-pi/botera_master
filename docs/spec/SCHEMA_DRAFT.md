@@ -136,7 +136,7 @@ Rules:
 
 "Bot settings" is a product concept, not a table. The partner edits all of it in the
 tenant-scoped **Bot** workspace (`/partner/bot/`, tabs Instance, Settings, Content,
-Notifications, Booking, Penalties, Mini App), but persistence and validation belong to the owning
+Notifications, Booking, Penalties, Menus, Mini App), but persistence and validation belong to the owning
 modules:
 
 | Setting group | Model | Owning module |
@@ -147,7 +147,8 @@ modules:
 | client and master reminder offsets | `ReminderRule` | `notifications` |
 | penalty enablement, amounts, late-arrival threshold | `PartnerPenaltySettings` | `finance` |
 | bot texts and button labels | `PartnerTemplateOverride` | `bot` |
-| Telegram Mini App on or off for clients and for the master | `PartnerMiniAppSettings` | `bot` |
+| Telegram Mini App on or off for clients and for the master, entry points, chat menu button, app texts | `PartnerMiniAppSettings` | `bot` |
+| client and master menu buttons, order, rows | `PartnerBotMenu` | `bot` |
 
 There is no `master_reminder_enabled` / `master_reminder_offset_minutes` field. The master
 reminder is a `ReminderRule` with `target=master` (default 45 minutes, min 5 minutes, max 7 days);
@@ -170,8 +171,24 @@ the Bot workspace Mini App tab; a partner without a row reads as both switches o
 | `partner` | one-to-one, cascade |
 | `client_app_enabled` | default false; clients get Mini App buttons and the client role in the App API |
 | `master_app_enabled` | default false; the linked master gets Mini App buttons and the master role |
+| `button_after_booking`, `button_on_client_notifications`, `button_on_master_requests` | default true; where the bot offers the app besides the menus (migration `bot.0015`) |
+| `chat_menu_button` | default false; the bot's chat menu button opens the app |
+| `menu_button_synced_state`, `menu_button_synced_at`, `menu_button_error` | what was last set through `setChatMenuButton` (`url\|label`, empty for Telegram's default), when, and the last error class name |
+| `text_overrides` | JSON `{language: {key: text}}` over `frontend/src/i18n/<language>.json`; keys and placeholders checked by `bot.mini_app_texts` |
 
-The bot sends a button only when the platform setting `MINI_APP_URL` is set as well. Changes go
+The bot sends a button only when the platform setting `MINI_APP_URL` is set as well.
+
+### PartnerBotMenu
+
+Added 2026-12-11 (migration `bot.0015`). One row per partner once an owner saves the Menus tab.
+
+| Field | Notes |
+| --- | --- |
+| `partner` | one-to-one, cascade |
+| `client_items`, `master_items` | ordered JSON lists of `{"item": <code>, "inline": <bool>}`; `inline` puts the button in the row of the one before (at most 3 in a row); an empty list means the built-in menu (`bot.menus.DEFAULT_MENUS`). Codes: client `open_app`, `book`, `my_appointments`, `history`, `edit_profile`, `contact_master`, `marketing`, `penalties`, `language`; master `open_app`, `requests`, `today`, `tomorrow`, `upcoming`, `language` |
+
+Changes go through `bot.services.update_bot_menus` (audit event `bot.menus_updated`), which
+refuses unknown or repeated buttons and a menu with nothing but the app button. Changes go
 through `bot.services.update_mini_app_settings` (audit event `bot.mini_app_settings_updated`).
 
 ### PartnerTelegramContact
@@ -230,7 +247,7 @@ Rules:
 - common navigation and system/service errors are system-only localized. Shared navigation
   labels (`common.*`) and system errors (`error.*`) are system-only registry keys, read with
   `common_label` / `system_text`; labels used by a single screen stay as uk/ru/en dicts inside
-  the adapter. The registry has 163 keys, 80 of them editable.
+  the adapter. The registry has 164 keys, 81 of them editable.
 - unique per (`key`, `language`).
 
 ### PartnerTemplateOverride

@@ -15,12 +15,19 @@ export function normalizeLanguage(value: string | null | undefined): Language {
   return (LANGUAGES as readonly string[]).includes(value ?? "") ? (value as Language) : "uk";
 }
 
+/** The partner's own wording (admin > Bot > Mini App > Texts), from `/me`. */
+let overrides: Partial<Record<string, Record<string, string>>> = {};
+
+export function setTextOverrides(value: Partial<Record<string, Record<string, string>>> | undefined): void {
+  overrides = value ?? {};
+}
+
 export function translate(
   language: Language,
   key: MessageKey,
   params: Record<string, string | number> = {},
 ): string {
-  const template = DICTIONARIES[language][key] ?? uk[key];
+  const template = overrides[language]?.[key] ?? DICTIONARIES[language][key] ?? uk[key];
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
     name in params ? String(params[name]) : match,
   );

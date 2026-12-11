@@ -64,7 +64,9 @@ from core.timezones import to_partner_time
 
 from .appointment_display import appointment_service_details, telegram_safe_appointment_text
 from .content import common_label
-from .mini_app import master_app_row
+from .menus import MASTER_MENU, menu_items_for_partner, menu_rows
+from .mini_app import mini_app_button
+from .selectors import MINI_APP_AUDIENCE_MASTER
 from .services import render_content_template
 
 MASTER_WORKSPACE_CALLBACK_PREFIX = "mw"
@@ -156,45 +158,43 @@ def build_master_workspace_reply(
             "conflict_count": str(snapshot.schedule_conflict_count),
         },
     )
+    buttons = {
+        "open_app": mini_app_button(
+            partner=partner,
+            audience=MINI_APP_AUDIENCE_MASTER,
+            language=language,
+            route="cal",
+        ),
+        "requests": InlineKeyboardButton(
+            text=f"{_label('requests', language)} ({snapshot.pending_request_count})",
+            callback_data=_list_callback(PERIOD_REQUESTS, 1),
+        ),
+        "today": InlineKeyboardButton(
+            text=f"{_label('today', language)} ({snapshot.today_appointment_count})",
+            callback_data=_list_callback(PERIOD_TODAY, 1),
+        ),
+        "tomorrow": InlineKeyboardButton(
+            text=f"{_label('tomorrow', language)} ({snapshot.tomorrow_appointment_count})",
+            callback_data=_list_callback(PERIOD_TOMORROW, 1),
+        ),
+        "upcoming": InlineKeyboardButton(
+            text=_label("upcoming", language),
+            callback_data=_list_callback(PERIOD_UPCOMING, 1),
+        ),
+        "language": InlineKeyboardButton(
+            text=_label("language", language),
+            callback_data=_callback("lang"),
+        ),
+    }
+    # The menu in the order and rows the partner chose (``apps.bot.menus``).
+    rows = []
+    for codes in menu_rows(menu_items_for_partner(partner, MASTER_MENU)):
+        row = [buttons[code] for code in codes if buttons[code] is not None]
+        if row:
+            rows.append(row)
     return BotMasterWorkspaceReply(
         text=text,
-        reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[
-                # The calendar in the Mini App, when the partner switched it on.
-                *master_app_row(partner=partner, route="cal"),
-                [
-                    InlineKeyboardButton(
-                        text=f"{_label('requests', language)} ({snapshot.pending_request_count})",
-                        callback_data=_list_callback(PERIOD_REQUESTS, 1),
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text=f"{_label('today', language)} ({snapshot.today_appointment_count})",
-                        callback_data=_list_callback(PERIOD_TODAY, 1),
-                    ),
-                    InlineKeyboardButton(
-                        text=(
-                            f"{_label('tomorrow', language)} "
-                            f"({snapshot.tomorrow_appointment_count})"
-                        ),
-                        callback_data=_list_callback(PERIOD_TOMORROW, 1),
-                    ),
-                ],
-                [
-                    InlineKeyboardButton(
-                        text=_label("upcoming", language),
-                        callback_data=_list_callback(PERIOD_UPCOMING, 1),
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text=_label("language", language),
-                        callback_data=_callback("lang"),
-                    )
-                ],
-            ]
-        ),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
 
