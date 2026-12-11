@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, call, type AppointmentDetail as Detail, type Proposal } from "../api/client";
-import { Button, Card, ErrorView, Loading, Notice, Screen } from "../components/ui";
+import { Badge, Button, Card, ErrorView, Loading, Notice, Screen, Section, Ticket, statusTone } from "../components/ui";
 import { errorMessage, useI18n } from "../i18n";
-import { formatDateTime, formatMoney } from "../shared/format";
+import { formatDate, formatDateTime, formatMoney, formatTimeRange } from "../shared/format";
 import { useNavigation } from "../shared/navigation";
 import { useSession } from "../shared/session";
-import { statusKey } from "./AppointmentCard";
+import { statusKey, TicketTime } from "./AppointmentCard";
 
 export function AppointmentDetail({ id }: { id: string }) {
   const { language, t } = useI18n();
@@ -72,9 +72,29 @@ export function AppointmentDetail({ id }: { id: string }) {
   const appointment = detail.data;
 
   return (
-    <Screen title={formatDateTime(appointment.start_at, timeZone, language)}>
+    <Screen>
+      <Ticket
+        time={<TicketTime startAt={appointment.start_at} endAt={appointment.end_at} />}
+        date={formatDate(appointment.start_at, timeZone, language)}
+        status={<Badge tone={statusTone(appointment.status)}>{t(statusKey(appointment.status))}</Badge>}
+      >
+        {appointment.lines.map((line, index) => (
+          <span key={index} className="line">
+            <span>{line.name}</span>
+            <span>{formatMoney(line.price_amount, appointment.currency, language)}</span>
+          </span>
+        ))}
+        <span className="line line-total">
+          <span>{t("detail.total")}</span>
+          <span>{formatMoney(appointment.total_amount, appointment.currency, language)}</span>
+        </span>
+        {appointment.penalties_total_amount ? (
+          <span className="muted small">
+            {t("detail.debts")}: {formatMoney(appointment.penalties_total_amount, appointment.currency, language)}
+          </span>
+        ) : null}
+      </Ticket>
       {notice ? <Notice kind="success">{notice}</Notice> : null}
-      <span className={`chip chip-${appointment.status}`}>{t(statusKey(appointment.status))}</span>
       {appointment.master_proposal ? (
         <ProposalCard
           proposal={appointment.master_proposal}
@@ -89,40 +109,24 @@ export function AppointmentDetail({ id }: { id: string }) {
           })}
         </Notice>
       ) : null}
-      <Card>
-        <span className="card-title">{t("detail.services")}</span>
-        {appointment.lines.map((line, index) => (
-          <span key={index} className="line">
-            <span>{line.name}</span>
-            <span>{formatMoney(line.price_amount, appointment.currency, language)}</span>
-          </span>
-        ))}
-        <span className="line strong">
-          <span>{t("detail.total")}</span>
-          <span>{formatMoney(appointment.total_amount, appointment.currency, language)}</span>
-        </span>
-        {appointment.penalties_total_amount ? (
-          <span className="muted small">
-            {t("detail.debts")}: {formatMoney(appointment.penalties_total_amount, appointment.currency, language)}
-          </span>
-        ) : null}
-      </Card>
       {appointment.comment ? (
-        <Card>
-          <span className="card-title">{t("detail.comment")}</span>
-          <span className="pre">{appointment.comment}</span>
-        </Card>
+        <Section title={t("detail.comment")}>
+          <p className="cell pre">{appointment.comment}</p>
+        </Section>
       ) : null}
       {appointment.client_visible_reason ? (
-        <Card>
-          <span className="card-title">{t("detail.reason")}</span>
-          <span className="pre">{appointment.client_visible_reason}</span>
-        </Card>
+        <Section title={t("detail.reason")}>
+          <p className="cell pre">{appointment.client_visible_reason}</p>
+        </Section>
       ) : null}
       {cancel.isError ? <Notice kind="error">{errorMessage(language, cancel.error)}</Notice> : null}
       <div className="stack">
         {appointment.actions.can_reschedule ? (
-          <Button variant="secondary" onClick={() => push({ name: "reschedule", id: appointment.id })}>
+          <Button
+            variant="secondary"
+            icon="calendar"
+            onClick={() => push({ name: "reschedule", id: appointment.id })}
+          >
             {t("detail.reschedule")}
           </Button>
         ) : null}
@@ -171,7 +175,7 @@ function ProposalCard({
   const error = accept.error ?? decline.error;
 
   return (
-    <Card>
+    <Card tone="accent">
       <span className="card-title">
         {t(proposal.type === "appointment_change" ? "detail.proposalChange" : "detail.proposalTitle")}
       </span>
@@ -180,8 +184,11 @@ function ProposalCard({
         {t("detail.proposalExpires", { time: formatDateTime(proposal.expires_at, timeZone, language) })}
       </span>
       {proposal.options.map((option) => (
-        <div key={option.id} className="stack-tight option-block">
-          <span className="strong">{formatDateTime(option.start_at, timeZone, language)}</span>
+        <div key={option.id} className="option-block">
+          <span className="stack-tight">
+            <span className="time-range">{formatTimeRange(option.start_at, option.end_at, timeZone, language)}</span>
+            <span className="muted small date-label">{formatDate(option.start_at, timeZone, language)}</span>
+          </span>
           {proposal.type === "appointment_change"
             ? option.lines.map((line, index) => (
                 <span key={index} className="line small">

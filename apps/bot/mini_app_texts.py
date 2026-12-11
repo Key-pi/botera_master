@@ -16,7 +16,20 @@ from django.core.exceptions import ValidationError
 
 MINI_APP_TEXT_LANGUAGES = ("uk", "ru", "en")
 MAX_MINI_APP_TEXT_LENGTH = 500
+# Telegram's confirmation popup refuses longer messages (256 characters with the
+# placeholders filled in); these texts are shown there.
+MAX_MINI_APP_POPUP_TEXT_LENGTH = 200
+MINI_APP_POPUP_TEXT_KEYS = ("cancel.confirm", "cancel.penalty")
+MINI_APP_POPUP_TEXT_PREFIXES = ("mcard.ask.", "schedule.ask.")
 PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
+
+
+def mini_app_text_limit(key: str) -> int:
+    """How long a partner's wording of ``key`` may be."""
+
+    if key in MINI_APP_POPUP_TEXT_KEYS or key.startswith(MINI_APP_POPUP_TEXT_PREFIXES):
+        return MAX_MINI_APP_POPUP_TEXT_LENGTH
+    return MAX_MINI_APP_TEXT_LENGTH
 
 
 @cache
@@ -38,10 +51,9 @@ def clean_mini_app_text(*, language: str, key: str, value: str) -> str:
     cleaned = (value or "").strip()
     if not cleaned or cleaned == defaults[key]:
         return ""
-    if len(cleaned) > MAX_MINI_APP_TEXT_LENGTH:
-        raise ValidationError(
-            {key: f"Keep this text within {MAX_MINI_APP_TEXT_LENGTH} characters."}
-        )
+    limit = mini_app_text_limit(key)
+    if len(cleaned) > limit:
+        raise ValidationError({key: f"Keep this text within {limit} characters."})
     allowed = set(PLACEHOLDER_RE.findall(defaults[key]))
     unknown = sorted(set(PLACEHOLDER_RE.findall(cleaned)) - allowed)
     if unknown:

@@ -3,7 +3,8 @@ import { useRef } from "react";
 
 import { api, call, newIdempotencyKey, type AppointmentDetail, type SlotOption } from "../api/client";
 import { DateSlotPicker } from "../components/DateSlotPicker";
-import { Button, Notice, Screen } from "../components/ui";
+import { Icon } from "../components/icons";
+import { Button, Loading, Notice, Screen } from "../components/ui";
 import { errorMessage, useI18n } from "../i18n";
 import { useNavigation } from "../shared/navigation";
 import { useSession } from "../shared/session";
@@ -110,10 +111,15 @@ function PickAndSubmit({
 
   if (send.isSuccess) {
     return (
-      <Screen title={title}>
-        <Notice kind="success">
-          {t(send.data.requires_master_confirmation ? "reschedule.doneRequested" : "reschedule.doneMoved")}
-        </Notice>
+      <Screen key="done">
+        <div className="success">
+          <span className="success-mark">
+            <Icon name="check" size={38} />
+          </span>
+          <p className="success-title">
+            {t(send.data.requires_master_confirmation ? "reschedule.doneRequested" : "reschedule.doneMoved")}
+          </p>
+        </div>
         <Button onClick={() => reset({ name: "appointment", id: appointmentId })}>
           {t("booking.toMyBookings")}
         </Button>
@@ -123,7 +129,7 @@ function PickAndSubmit({
   return (
     <Screen title={title}>
       {send.isError ? <Notice kind="error">{errorMessage(language, send.error)}</Notice> : null}
-      {send.isPending ? <Notice>{t("app.loading")}</Notice> : null}
+      {send.isPending ? <Loading rows={1} /> : null}
       <DateSlotPicker
         queryKey={queryKey}
         loadDates={loadDates}

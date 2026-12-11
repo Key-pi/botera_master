@@ -39,6 +39,14 @@ class MeOut(Schema):
         default_factory=dict,
         description="The partner's own wording by language, over the app's built-in texts",
     )
+    accent_color: str = Field(
+        default="",
+        description="The partner's main color (#rrggbb); empty: the Telegram theme's accent",
+    )
+    tint_background: bool = Field(
+        default=False,
+        description="Give the page background a light tint of the main color",
+    )
 
 
 class TelegramLoginOut(MeOut):

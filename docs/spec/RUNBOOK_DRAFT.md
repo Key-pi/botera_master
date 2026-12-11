@@ -197,6 +197,7 @@ All commands run inside a container, for example
 | `check_pilot_readiness --partner-id <uuid> [--check-telegram]` | Aggregate setup/readiness check from the shared setup selector |
 | `sync_system_templates` | Copy the code registry `apps/bot/content.py` into `SystemTemplate`; run by `init` |
 | `sync_partner_owner_access [--dry-run]` | Rebuild the partner-owner permission group; run by `init` |
+| `sync_bot_menu_buttons [--budget-seconds N]` | Bring every bot's chat menu button in line with its Mini App settings, `MINI_APP_URL`, and label; calls Telegram (10-second timeout) only for buttons that changed or failed last time; one partner's failure does not stop the rest; stops after `N` seconds (default 60) and reports how many are left; run by `init` (a failure only warns) |
 | `seed_pilot_demo` | Idempotent local demo partner and users; run by `init` only outside production when `DEMO_SEED` is not `false` |
 | `cleanup_retained_records` | Delete expired rows from the cleanup allowlist |
 | `record_worker_heartbeat <component> [--queue <q>] [--worker <w>]` | Write one heartbeat by hand |
@@ -235,7 +236,7 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/partner/calendar/` | Day/week/month calendar, range selection on the day/week time strip (prefills quick create through `?create=1&date=&start=&end=&type=`), quick create, copy day/week, appointment panel (including **Edit private note**) |
 | `/partner/calendar/conflicts/` | Active and kept schedule conflicts with bulk keep/reopen/reschedule-request actions |
 | `/partner/finance/` | Day/week/month revenue, expected revenue, expenses; paid penalties count on the date they were marked paid |
-| `/partner/bot/` | Bot workspace: Instance, Settings, Content, Notifications, Booking, Penalties tabs; each tab lists its recent changes, and a "Settings need attention" block appears when stored values fail current validation |
+| `/partner/bot/` | Bot workspace: Instance, Settings, Menus, Mini App, Content, Notifications, Booking, Penalties tabs; each tab lists its recent changes, and a "Settings need attention" block appears when stored values fail current validation |
 | `/admin/notifications/schedulednotification/<id>/resend/` | POST only: queue one partner-visible failed notification again (used by the dashboard button; the changelist also has a bulk **Resend selected failed notifications** action) |
 | `/admin/schedule/availabilitywindow/<id>/change/` and `.../delete/` | Owners edit or delete a future availability window; appointments left outside availability are listed and need confirmation |
 | `/admin/clients/clientprofile/add/` | Create a client without Telegram (name or phone required); a later Telegram client with the same phone gets a merge suggestion |
@@ -270,14 +271,21 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
   address, because Telegram rejects such `web_app` buttons and the whole message would fail.
 - Per partner: Bot workspace > Mini App, one switch for clients and one for the master. A
   switched-off audience gets no buttons, and the App API refuses it with
-  `403 mini_app_disabled` (login creates no client profile then).
+  `403 mini_app_disabled` (login creates no client profile then). The chat menu button is the
+  bot's default for every chat, so it opens the app only while the client switch is on.
+- The chat menu button is set through Telegram after the settings are saved (after the
+  transaction commits), after a label change of `profile.menu_button` or a partner language
+  change in the Settings tab, after a successful connection check, and by `init`
+  (`sync_bot_menu_buttons`), which catches a changed `MINI_APP_URL`. The Mini App tab shows
+  when it was set or the last error: an error class name or `no_bot_token`.
 - Local development: `npm --prefix frontend run dev` serves the app at
   `http://127.0.0.1:5173/app/<bot id>/` with `/api` proxied to Django; open it in a browser with
   `?initData=` signed for a test bot (`frontend/README.md`). Telegram on a phone needs HTTPS:
   put the dev server behind an HTTPS tunnel and set `MINI_APP_URL` to the tunnel address plus
   `/app/` for the local stack, or use Telegram's test environment, which allows plain HTTP.
 - Caches: hashed files under `/app/assets/` are cached for a year, the page itself is always
-  revalidated, so a deploy reaches open apps on their next start.
+  revalidated, so a deploy reaches open apps on their next start. A missing asset (an old chunk
+  after a deploy) is a plain 404, never the app page.
 
 ## PostgreSQL Backup And Restore Safety
 
@@ -389,11 +397,13 @@ the bot then adds "Open the app" buttons to the client menu and the booking conf
 content (`profile.open_app`, `master.open_app`). Without `MINI_APP_URL` (the local stack) no
 button is sent. The same tab chooses the other places the bot offers the app (after a booking,
 on client booking notifications, on request notifications) and whether the bot's chat menu
-button opens the app; that button is set through Telegram right after saving, and the tab shows
-when it was set or the error class if Telegram refused (save again or run **Check Telegram
-connection** to retry). The Texts part of the tab overrides any Mini App text per language.
-The Menus tab sets the client and master menus (buttons, order, rows) or restores the built-in
-ones. The same instance
+button opens the app (only while the app is on for clients); that button is set through
+Telegram right after saving, and the tab shows when it was set or the error if Telegram refused
+(save again or run **Check Telegram connection** to retry). The Colors part sets the partner's
+main color and an optional background tint (the app reads them at its next start); the Texts
+part overrides any Mini App text per language. The Menus tab sets the client and master menus (buttons,
+order, rows; a menu keeps at least one button) or restores the built-in ones; their labels
+are Content keys `menu.client.*` and `menu.master.*`. The same instance
 actions also exist as Django admin actions, which the steps below use.
 
 The Django admin adapter exposes token setup without rendering the stored raw

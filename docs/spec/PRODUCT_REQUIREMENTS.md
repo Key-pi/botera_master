@@ -585,7 +585,10 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   each partner sets the client menu (shown with `/start` and in the personal area) and the
   master workspace menu: which buttons appear, in what order, and which buttons share a row (at
   most three). The built-in menus stay until a partner saves their own, and can be restored.
-  A menu keeps at least one button besides the app button. Labels are bot content.
+  A menu keeps at least one button besides the app button; hiding every button is refused
+  rather than read as a reset. Every label is bot content the partner can edit (Content tab,
+  Menu buttons: `menu.client.*`, `menu.master.*`; the app button keeps `profile.open_app` and
+  `master.open_app`). The master's list buttons still add their counts after the label.
 
 ### Telegram Mini App
 
@@ -598,10 +601,22 @@ Mini App), separately for clients and for the master; both are off by default (u
 - Entry points: clients get an "Open the app" button in the bot menu, with a new booking, and
   on notifications about a booking (each opens that booking); the master gets an "Open in the
   app" button in the workspace (the calendar) and on request notifications (that request). The
-  bot's chat menu button can open the app as well. Partners choose each of these places in admin
-  and edit the labels as bot content.
+  bot's chat menu button can open the app as well; it is shown in every chat with the bot, so it
+  works only while the app is on for clients. Partners choose each of these places in admin and
+  edit the labels as bot content.
 - Partners can change every text of the app in each language (admin > Bot > Mini App > Texts);
-  an empty field keeps the built-in text.
+  an empty field keeps the built-in text. A question the app asks in Telegram's confirmation
+  popup (cancel a booking, mark a visit, delete working hours) is limited to 200 characters.
+- Look (2026-12-11, user: a modern design): the app takes the colors of the user's own Telegram
+  theme, light or dark, with its accent color, so it reads as part of Telegram. Client sections
+  are tabs (Home, Bookings, Profile); master sections are tabs (Calendar, Requests with a count,
+  Bookings, Schedule). The client's next visit is a ticket with the time set large; the master's
+  day is a timeline. Booking picks a date from a strip of free days and a time grouped into
+  morning, afternoon, and evening; Telegram's back button steps back through the booking.
+- Partner colors (2026-12-11): a partner may set its own main color in admin (Bot > Mini App >
+  Colors) for buttons, the chosen date and time, the active tab, and links, and may tint the page
+  background lightly with it. Light or dark stays the user's Telegram theme; the app shifts the
+  shade where a color would be hard to read.
 - A client can book (services, date, time, comment, and the phone when the partner requires
   it), see future bookings and history, cancel under the same late-cancellation rules as in the
   bot, move a confirmed booking, answer the master's proposal (accept, decline, or choose another
@@ -639,7 +654,7 @@ Mini App), separately for clients and for the master; both are off by default (u
 - The confirmed conceptual schema is `SystemTemplate(key, language)` plus `PartnerTemplateOverride(partner, key, language)`.
 - System templates define default text/label, content type, allowed placeholders, and whether the template is required.
 - Partner overrides are optional and language-specific.
-- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (164 keys on 2026-12-11, 81 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
+- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (177 keys on 2026-12-11, 94 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
 - Partner should have broad control over bot content in MVP, including as many user-facing bot messages and button labels as is practical for the initial release.
 - MVP editable content should include booking flow, reminders, cancellation/reschedule, client profile, broadcast buttons, contact master, penalties, and no-show related messages/buttons.
 - MVP editable content key groups start with: start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.

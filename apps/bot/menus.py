@@ -69,6 +69,18 @@ def menu_items_for_partner(partner: Partner, menu: str) -> tuple[dict, ...]:
     return tuple(items) if items else DEFAULT_MENUS[menu]
 
 
+def menu_label(*, partner: Partner, menu: str, item: str, language: str) -> str:
+    """The partner's wording of a menu button: content key ``menu.<menu>.<item>``."""
+
+    from apps.bot.services import render_content_template
+
+    return render_content_template(
+        partner=partner,
+        key=f"menu.{menu}.{item}",
+        language=language,
+    ).body
+
+
 def menu_rows(items: Sequence[dict]) -> list[list[str]]:
     """Item codes grouped into keyboard rows."""
 

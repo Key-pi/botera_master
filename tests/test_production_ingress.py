@@ -227,9 +227,16 @@ def test_caddy_serves_the_mini_app_as_a_single_page_app() -> None:
     dockerfile = (REPOSITORY_ROOT / "infrastructure" / "caddy" / "Dockerfile").read_text()
 
     app_block = caddyfile.split("handle_path /app/* {", 1)[1].split("\n\t}", 1)[0]
+    assets_block = app_block.split("handle /assets/* {", 1)[1].split("\n\t\t}", 1)[0]
+    page_block = app_block.split("\t\thandle {", 1)[1].split("\n\t\t}", 1)[0]
     assert "root * /srv/miniapp" in app_block
-    assert "try_files {path} /index.html" in app_block
-    assert 'Cache-Control "public, max-age=31536000, immutable"' in app_block
+    # Pages fall back to index.html and are revalidated on every start.
+    assert "try_files {path} /index.html" in page_block
+    assert 'Cache-Control "no-cache"' in page_block
+    # A missing hashed asset is a 404, never index.html with a year-long cache.
+    assert "try_files" not in assets_block
+    assert "@found file" in assets_block
+    assert 'header @found Cache-Control "public, max-age=31536000, immutable"' in assets_block
     assert "redir /app /app/ 308" in caddyfile
     assert "COPY --from=miniapp /frontend/dist /srv/miniapp" in dockerfile
     assert "npm ci" in dockerfile

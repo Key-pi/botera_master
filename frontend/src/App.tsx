@@ -2,11 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
 import { api, call, setSessionToken, type Me } from "./api/client";
-import { ErrorView, Loading, Notice, Screen } from "./components/ui";
+import { EmptyState, ErrorView, Loading, Screen } from "./components/ui";
 import { I18nContext, normalizeLanguage, setTextOverrides, translate, type I18n } from "./i18n";
 import type { Platform } from "./platform";
+import { setPartnerLook } from "./shared/appearance";
 import { initialMode, NavigationProvider, routesFromStartParam, useNavigation } from "./shared/navigation";
 import { SessionContext, useSession, type Mode, type Session } from "./shared/session";
+import { TabBar } from "./shared/TabBar";
 import { AppointmentDetail } from "./screens/AppointmentDetail";
 import { Appointments } from "./screens/Appointments";
 import { Booking } from "./screens/Booking";
@@ -52,6 +54,10 @@ export function App({ platform }: { platform: Platform }) {
   const language = normalizeLanguage(
     (mode === "master" ? me?.partner.language : me?.language) ?? navigator.language.slice(0, 2),
   );
+  // The partner's own colors (admin > Bot > Mini App > Colors) over the Telegram theme.
+  const accentColor = me?.accent_color ?? "";
+  const tintBackground = me?.tint_background ?? false;
+  useEffect(() => setPartnerLook({ accentColor, tintBackground }), [accentColor, tintBackground]);
   const overrides = me?.text_overrides;
   const i18n = useMemo<I18n>(() => {
     // The partner's own wording (admin > Bot > Mini App > Texts) wins over the built-in texts.
@@ -63,7 +69,7 @@ export function App({ platform }: { platform: Platform }) {
   if (!initData || !botId) {
     content = (
       <Screen>
-        <Notice>{i18n.t("app.openFromBot")}</Notice>
+        <EmptyState icon="sparkle" text={i18n.t("app.openFromBot")} />
       </Screen>
     );
   } else if (login.isError) {
@@ -97,6 +103,7 @@ export function App({ platform }: { platform: Platform }) {
         >
           <CalendarStateProvider>
             <CurrentScreen />
+            <TabBar />
           </CalendarStateProvider>
         </NavigationProvider>
       </SessionContext.Provider>

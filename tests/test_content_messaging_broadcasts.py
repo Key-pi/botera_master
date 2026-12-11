@@ -425,7 +425,12 @@ def test_common_labels_come_from_system_only_registry_keys():
 def test_every_registry_key_is_rendered_by_the_bot():
     import pathlib
 
-    from apps.bot.content import COMMON_LABEL_KEYS, SYSTEM_TEMPLATE_DEFINITIONS
+    from apps.bot.content import (
+        COMMON_LABEL_KEYS,
+        SYSTEM_TEMPLATE_DEFINITION_BY_KEY,
+        SYSTEM_TEMPLATE_DEFINITIONS,
+    )
+    from apps.bot.menus import MENU_ITEMS
 
     root = pathlib.Path(__file__).resolve().parent.parent / "apps"
     code = "".join(
@@ -435,8 +440,16 @@ def test_every_registry_key_is_rendered_by_the_bot():
         and not path.name == "content.py"
         and not (path.parent.name == "bot" and path.name == "views.py")
     )
-    # Adapter label names reach common.* keys through COMMON_LABEL_KEYS.
-    used_through_labels = set(COMMON_LABEL_KEYS.values())
+    # Adapter label names reach common.* keys through COMMON_LABEL_KEYS, and menu buttons
+    # reach menu.<menu>.<item> through menus.menu_label (the app button has its own keys).
+    menu_keys = {
+        f"menu.{menu}.{item}"
+        for menu, items in MENU_ITEMS.items()
+        for item in items
+        if item != "open_app"
+    }
+    assert menu_keys <= set(SYSTEM_TEMPLATE_DEFINITION_BY_KEY)
+    used_through_labels = set(COMMON_LABEL_KEYS.values()) | menu_keys
     unused = [
         definition.key
         for definition in SYSTEM_TEMPLATE_DEFINITIONS

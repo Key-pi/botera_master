@@ -172,11 +172,21 @@ the Bot workspace Mini App tab; a partner without a row reads as both switches o
 | `client_app_enabled` | default false; clients get Mini App buttons and the client role in the App API |
 | `master_app_enabled` | default false; the linked master gets Mini App buttons and the master role |
 | `button_after_booking`, `button_on_client_notifications`, `button_on_master_requests` | default true; where the bot offers the app besides the menus (migration `bot.0015`) |
-| `chat_menu_button` | default false; the bot's chat menu button opens the app |
-| `menu_button_synced_state`, `menu_button_synced_at`, `menu_button_error` | what was last set through `setChatMenuButton` (`url\|label`, empty for Telegram's default), when, and the last error class name |
+| `chat_menu_button` | default false; the bot's chat menu button opens the app (it is the bot's default for every chat, so only while `client_app_enabled` is on) |
+| `menu_button_synced_state`, `menu_button_synced_at`, `menu_button_error` | what was last set through `setChatMenuButton` (`url\|label`, empty for Telegram's default), when, and the last error: an error class name or `no_bot_token` |
 | `text_overrides` | JSON `{language: {key: text}}` over `frontend/src/i18n/<language>.json`; keys and placeholders checked by `bot.mini_app_texts` |
+| `accent_color` | `#rrggbb` (lower case) or empty for the accent of the user's Telegram theme (migration `bot.0016`) |
+| `tint_background` | default false; a light tint of `accent_color` on the page background; always false without a color |
 
 The bot sends a button only when the platform setting `MINI_APP_URL` is set as well.
+Switches change through `bot.services.update_mini_app_settings` (audit event
+`bot.mini_app_settings_updated`), texts through `bot.services.update_mini_app_texts` (audit
+event `bot.mini_app_texts_updated`, which records the changed keys only). A text shown in
+Telegram's confirmation popup (`cancel.confirm`, `cancel.penalty`, `mcard.ask.*`,
+`schedule.ask.*`) is limited to 200 characters, others to 500. Colors change through
+`bot.services.update_mini_app_look` (audit event `bot.mini_app_look_updated`). The chat menu button is synced
+after the transaction commits (`request_bot_menu_button_sync`) and by the
+`sync_bot_menu_buttons` command that `init` runs.
 
 ### PartnerBotMenu
 
@@ -188,8 +198,10 @@ Added 2026-12-11 (migration `bot.0015`). One row per partner once an owner saves
 | `client_items`, `master_items` | ordered JSON lists of `{"item": <code>, "inline": <bool>}`; `inline` puts the button in the row of the one before (at most 3 in a row); an empty list means the built-in menu (`bot.menus.DEFAULT_MENUS`). Codes: client `open_app`, `book`, `my_appointments`, `history`, `edit_profile`, `contact_master`, `marketing`, `penalties`, `language`; master `open_app`, `requests`, `today`, `tomorrow`, `upcoming`, `language` |
 
 Changes go through `bot.services.update_bot_menus` (audit event `bot.menus_updated`), which
-refuses unknown or repeated buttons and a menu with nothing but the app button. Changes go
-through `bot.services.update_mini_app_settings` (audit event `bot.mini_app_settings_updated`).
+refuses unknown or repeated buttons and a menu with nothing but the app button; the Menus tab
+also refuses a menu with every button hidden (restoring the built-in menus is its own action).
+Button labels are content keys `menu.client.<code>` and `menu.master.<code>` (`bot.menus.menu_label`);
+the app button keeps `profile.open_app` and `master.open_app`.
 
 ### PartnerTelegramContact
 
@@ -247,7 +259,7 @@ Rules:
 - common navigation and system/service errors are system-only localized. Shared navigation
   labels (`common.*`) and system errors (`error.*`) are system-only registry keys, read with
   `common_label` / `system_text`; labels used by a single screen stay as uk/ru/en dicts inside
-  the adapter. The registry has 164 keys, 81 of them editable.
+  the adapter. The registry has 177 keys, 94 of them editable.
 - unique per (`key`, `language`).
 
 ### PartnerTemplateOverride
@@ -1125,7 +1137,7 @@ Uniqueness:
   `PartnerTelegramContactLink.nonce_fingerprint`, `PartnerScheduleSettings.partner`,
   `PartnerNotificationSettings.partner`, `PartnerPenaltySettings.partner`,
   `ScheduleConflictAcknowledgement.appointment`, `ScheduledNotification.idempotency_key`,
-  `IntegrationEvent.event_id`.
+  `IntegrationEvent.event_id`, `PartnerMiniAppSettings.partner`, `PartnerBotMenu.partner`.
 
 Performance-oriented indexes:
 - partner-owned tables: `partner_id`.

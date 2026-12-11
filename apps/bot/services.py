@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from string import Formatter
 
-from aiogram.exceptions import TelegramAPIError
 from asgiref.sync import async_to_sync
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.db import transaction
@@ -508,7 +508,22 @@ def update_mini_app_settings(
                 **{name: getattr(stored, name) for name in MINI_APP_SWITCHES},
             },
         )
-    return sync_bot_menu_button(partner=partner) or stored
+    request_bot_menu_button_sync(partner=partner)
+    stored.refresh_from_db()
+    return stored
+
+
+def request_bot_menu_button_sync(*, partner: Partner, force: bool = False) -> None:
+    """Sync the chat menu button once the current transaction commits (at once without one).
+
+    Callers may sit inside a transaction they do not own (the Django admin wraps every
+    save in one); the Telegram call must never run while rows are locked.
+    """
+
+    transaction.on_commit(
+        lambda: sync_bot_menu_button(partner=partner, force=force),
+        robust=True,
+    )
 
 
 def sync_bot_menu_button(
@@ -520,13 +535,15 @@ def sync_bot_menu_button(
 
     Telegram is called only when the wanted button differs from the one set last, or
     the last attempt failed, or ``force`` (a new token). The outcome is stored on the
-    settings (``menu_button_*``); a failure never blocks saving the settings. Runs
-    outside any transaction, like the connection check.
+    settings (``menu_button_*``); a failure never blocks saving the settings. Must run
+    outside any transaction: services call it through ``request_bot_menu_button_sync``.
     """
 
     from apps.bot import telegram as telegram_api
     from apps.bot.selectors import bot_instance_for_partner, chat_menu_button_url
 
+    # After commit the caller's Partner object may be stale (a language just changed).
+    partner = Partner.objects.get(pk=partner.pk)
     stored = PartnerMiniAppSettings.objects.filter(partner=partner).first()
     if stored is None:
         return None
@@ -557,7 +574,8 @@ def sync_bot_menu_button(
                 url=url,
                 text=text,
             )
-        except (TelegramAPIError, ValidationError, ImproperlyConfigured) as exc:
+        except Exception as exc:  # any failure is stored and shown on the tab
+            # Only the class name: the message may carry the token or the request.
             error = type(exc).__name__[:128]
     updates = {
         "menu_button_error": error,
@@ -568,6 +586,50 @@ def sync_bot_menu_button(
         updates["menu_button_synced_state"] = state
     PartnerMiniAppSettings.objects.filter(id=stored.id).update(**updates)
     stored.refresh_from_db()
+    return stored
+
+
+MINI_APP_COLOR_RE = re.compile(r"^#[0-9a-f]{6}$")
+
+
+def update_mini_app_look(
+    *,
+    actor: User,
+    partner: Partner,
+    accent_color: str,
+    tint_background: bool,
+) -> PartnerMiniAppSettings:
+    """The partner's own colors in the Mini App (decision 2026-12-11).
+
+    ``accent_color`` is ``#rrggbb`` or "" for the accent of the user's Telegram theme;
+    ``tint_background`` gives the page a light tint of that color. The app itself keeps
+    text readable on light and dark themes (``frontend/src/shared/color.ts``).
+    """
+
+    ensure_partner_access(actor, partner)
+    color = (accent_color or "").strip().lower()
+    if color and not MINI_APP_COLOR_RE.match(color):
+        raise ValidationError({"accent_color": "Use a color such as #2481cc."})
+    with transaction.atomic():
+        stored, _created = PartnerMiniAppSettings.objects.select_for_update().get_or_create(
+            partner=partner
+        )
+        previous = {"accent_color": stored.accent_color, "tint_background": stored.tint_background}
+        stored.accent_color = color
+        stored.tint_background = bool(tint_background) and bool(color)
+        stored.save(update_fields=["accent_color", "tint_background", "updated_at"])
+        record_audit_event(
+            partner=partner,
+            actor=actor,
+            event_type="bot.mini_app_look_updated",
+            target=stored,
+            message="Mini App colors updated.",
+            payload={
+                "previous": previous,
+                "accent_color": stored.accent_color,
+                "tint_background": stored.tint_background,
+            },
+        )
     return stored
 
 
@@ -828,7 +890,7 @@ def check_bot_connection(bot_instance: BotInstance, *, actor: User | None = None
     if menu_settings is not None and (
         menu_settings.chat_menu_button or menu_settings.menu_button_synced_state
     ):
-        sync_bot_menu_button(partner=bot_instance.partner, force=True)
+        request_bot_menu_button_sync(partner=bot_instance.partner, force=True)
     return bot_instance
 
 
@@ -969,7 +1031,7 @@ def set_partner_template_override(
             },
         )
     if override.key == "profile.menu_button":
-        sync_bot_menu_button(partner=partner)
+        request_bot_menu_button_sync(partner=partner)
     return override
 
 
@@ -1011,7 +1073,7 @@ def reset_partner_template_override(
                 },
             )
     if key.strip() == "profile.menu_button":
-        sync_bot_menu_button(partner=partner)
+        request_bot_menu_button_sync(partner=partner)
     return deleted_count
 
 

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { Platform } from "../platform";
 import type { Mode } from "./session";
@@ -21,11 +21,24 @@ export type Route =
   | { name: "scheduleTools"; date: string }
   | { name: "conflicts" };
 
+export type Direction = "forward" | "back" | "none";
+
 interface Navigation {
   route: Route;
+  /** True on a tab's first screen (no back button; the tab bar shows). */
+  isRoot: boolean;
+  direction: Direction;
   push: (route: Route) => void;
   back: () => void;
   reset: (route: Route) => void;
+  /** Open a tab: its screen becomes the whole stack. */
+  switchTab: (route: Route) => void;
+  /** Swap the current screen's route in place (a filter the screen keeps when you come back). */
+  replace: (route: Route) => void;
+  /** A screen with steps (booking) takes the back button first; return true when handled. */
+  setBackInterceptor: (handler: (() => boolean) | null) => void;
+  /** A step inside one screen moved forward or back (for the entrance animation). */
+  markDirection: (direction: Direction) => void;
 }
 
 const NavigationContext = createContext<Navigation | null>(null);
@@ -41,12 +54,31 @@ export function NavigationProvider({
   children: ReactNode;
 }) {
   const [stack, setStack] = useState<Route[]>(initial.length ? initial : [{ name: "home" }]);
-  const push = useCallback((route: Route) => setStack((current) => [...current, route]), []);
-  const back = useCallback(
-    () => setStack((current) => (current.length > 1 ? current.slice(0, -1) : current)),
-    [],
-  );
-  const reset = useCallback((route: Route) => setStack([{ name: "home" }, route]), []);
+  const [direction, setDirection] = useState<Direction>("none");
+  const push = useCallback((route: Route) => {
+    setDirection("forward");
+    setStack((current) => [...current, route]);
+  }, []);
+  const interceptor = useRef<(() => boolean) | null>(null);
+  const setBackInterceptor = useCallback((handler: (() => boolean) | null) => {
+    interceptor.current = handler;
+  }, []);
+  const back = useCallback(() => {
+    setDirection("back");
+    if (interceptor.current?.()) return;
+    setStack((current) => (current.length > 1 ? current.slice(0, -1) : current));
+  }, []);
+  const reset = useCallback((route: Route) => {
+    setDirection("forward");
+    setStack([{ name: "home" }, route]);
+  }, []);
+  const switchTab = useCallback((route: Route) => {
+    setDirection("none");
+    setStack([route]);
+  }, []);
+  const replace = useCallback((route: Route) => {
+    setStack((current) => [...current.slice(0, -1), route]);
+  }, []);
 
   useEffect(() => {
     if (stack.length <= 1) return undefined;
@@ -54,10 +86,39 @@ export function NavigationProvider({
   }, [platform, stack.length, back]);
 
   const value = useMemo(
-    () => ({ route: stack[stack.length - 1] ?? { name: "home" as const }, push, back, reset }),
-    [stack, push, back, reset],
+    () => ({
+      route: stack[stack.length - 1] ?? { name: "home" as const },
+      isRoot: stack.length <= 1,
+      direction,
+      push,
+      back,
+      reset,
+      switchTab,
+      replace,
+      setBackInterceptor,
+      markDirection: setDirection,
+    }),
+    [stack, direction, push, back, reset, switchTab, replace, setBackInterceptor],
   );
   return <NavigationContext.Provider value={value}>{children}</NavigationContext.Provider>;
+}
+
+/** While `handler` is set, the back button calls it before leaving the screen. */
+export function useBackStep(handler: (() => void) | null): void {
+  const { setBackInterceptor } = useNavigation();
+  useEffect(() => {
+    if (!handler) return undefined;
+    setBackInterceptor(() => {
+      handler();
+      return true;
+    });
+    return () => setBackInterceptor(null);
+  }, [handler, setBackInterceptor]);
+}
+
+/** Which way the last move went, for the screen's entrance; "none" outside navigation. */
+export function useNavigationDirection(): Direction {
+  return useContext(NavigationContext)?.direction ?? "none";
 }
 
 export function useNavigation(): Navigation {

@@ -2,7 +2,21 @@ import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 
 import { api, call, type Calendar, type CalendarEntry } from "../../api/client";
-import { Button, Card, ErrorView, Loading, Notice, Screen } from "../../components/ui";
+import { Icon } from "../../components/icons";
+import {
+  Badge,
+  Button,
+  Count,
+  ErrorView,
+  Loading,
+  Monogram,
+  Notice,
+  Row,
+  Screen,
+  Section,
+  Segmented,
+  statusTone,
+} from "../../components/ui";
 import { useI18n, type MessageKey } from "../../i18n";
 import {
   formatDayNumber,
@@ -46,11 +60,11 @@ function useCalendarState(): CalendarState {
   return state;
 }
 
-/** The master's home: counts that need attention and the calendar (day, week, month). */
+/** The master's home: what needs attention, then the calendar (day, week, month). */
 export function MasterHome() {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const { me } = useSession();
-  const { push } = useNavigation();
+  const { push, switchTab } = useNavigation();
   const { view, date, setView, setDate } = useCalendarState();
   const summary = useQuery({
     queryKey: ["master", "summary"],
@@ -66,59 +80,72 @@ export function MasterHome() {
     setView("day");
     setDate(day);
   };
+  const counts = summary.data;
+  const onToday = calendar.data ? calendar.data.focus_date === calendar.data.today_date && view === "day" : true;
 
   return (
-    <Screen title={me.partner.name}>
-      <ModeSwitch />
-      {summary.data ? (
-        <div className="row">
-          <Button
-            variant={summary.data.request_count ? "primary" : "secondary"}
-            onClick={() => push({ name: "masterList", period: "requests" })}
-          >
-            {t("master.requests", { count: summary.data.request_count })}
-          </Button>
-          <Button
-            variant={summary.data.conflict_count ? "danger" : "secondary"}
-            onClick={() => push({ name: "conflicts" })}
-          >
-            {t("master.conflicts", { count: summary.data.conflict_count })}
-          </Button>
-        </div>
+    <Screen
+      leading={<Monogram name={me.partner.name} />}
+      title={me.partner.name}
+      subtitle={counts ? formatLocalDate(counts.today, language) : undefined}
+      trailing={<ModeSwitch />}
+    >
+      {counts && (counts.request_count || counts.conflict_count) ? (
+        <Section>
+          {counts.request_count ? (
+            <Row
+              leading={
+                <span className="icon-tile tone-accent">
+                  <Icon name="inbox" size={20} />
+                </span>
+              }
+              title={t("list.requests")}
+              detail={<Count value={counts.request_count} tone="accent" />}
+              chevron
+              onClick={() => switchTab({ name: "masterList", period: "requests" })}
+            />
+          ) : null}
+          {counts.conflict_count ? (
+            <Row
+              leading={
+                <span className="icon-tile tone-danger">
+                  <Icon name="alert" size={20} />
+                </span>
+              }
+              title={t("conflicts.title")}
+              detail={<Count value={counts.conflict_count} tone="danger" />}
+              chevron
+              onClick={() => push({ name: "conflicts" })}
+            />
+          ) : null}
+        </Section>
       ) : null}
-      {summary.data?.failed_notification_count ? (
-        <Notice kind="error">{t("master.failedNotifications", { count: summary.data.failed_notification_count })}</Notice>
+      {counts?.failed_notification_count ? (
+        <Notice kind="error">{t("master.failedNotifications", { count: counts.failed_notification_count })}</Notice>
       ) : null}
-      <div className="segmented" role="tablist">
-        {(["day", "week", "month"] as const).map((item) => (
-          <button
-            key={item}
-            type="button"
-            role="tab"
-            aria-selected={view === item}
-            className={`segment${view === item ? " segment-on" : ""}`}
-            onClick={() => setView(item)}
-          >
-            {t(`master.view.${item}` as MessageKey)}
-          </button>
-        ))}
+      <div className="view-bar">
+        <Segmented
+          items={(["day", "week", "month"] as const).map((item) => ({
+            value: item,
+            label: t(`master.view.${item}` as MessageKey),
+          }))}
+          value={view}
+          onChange={setView}
+        />
+        <Button
+          variant="secondary"
+          size="small"
+          disabled={onToday}
+          onClick={() => calendar.data && setDate(calendar.data.today_date)}
+        >
+          {t("master.today")}
+        </Button>
       </div>
       {calendar.isPending ? <Loading /> : null}
       {calendar.isError ? <ErrorView error={calendar.error} onRetry={() => calendar.refetch()} /> : null}
       {calendar.data ? (
         <CalendarView calendar={calendar.data} onNavigate={setDate} onOpenDay={openDay} />
       ) : null}
-      <div className="row">
-        <Button variant="secondary" onClick={() => push({ name: "masterList", period: "upcoming" })}>
-          {t("list.upcoming")}
-        </Button>
-        <Button
-          variant="secondary"
-          onClick={() => push({ name: "scheduleTools", date: calendar.data?.focus_date ?? summary.data?.today ?? "" })}
-        >
-          {t("master.scheduleTools")}
-        </Button>
-      </div>
     </Screen>
   );
 }
@@ -142,17 +169,24 @@ function CalendarView({
   return (
     <div className="stack">
       <div className="calendar-nav">
-        <Button variant="secondary" aria-label={t("master.previous")} onClick={() => onNavigate(calendar.previous_date)}>
-          ‹
-        </Button>
-        <span className="calendar-title date-label">{title}</span>
-        <Button variant="secondary" aria-label={t("master.next")} onClick={() => onNavigate(calendar.next_date)}>
-          ›
-        </Button>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={t("master.previous")}
+          onClick={() => onNavigate(calendar.previous_date)}
+        >
+          <Icon name="chevronLeft" size={20} />
+        </button>
+        <span className="calendar-title">{title}</span>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={t("master.next")}
+          onClick={() => onNavigate(calendar.next_date)}
+        >
+          <Icon name="chevronRight" size={20} />
+        </button>
       </div>
-      <Button variant="plain" onClick={() => onNavigate(calendar.today_date)}>
-        {t("master.today")}
-      </Button>
       {calendar.view === "month" ? (
         <MonthGrid calendar={calendar} onOpenDay={onOpenDay} />
       ) : (
@@ -187,22 +221,30 @@ function DaySection({
   const { language, t } = useI18n();
   const { push } = useNavigation();
   return (
-    <section className="stack-tight">
+    <section className="timeline">
       {showHeader ? (
-        <button type="button" className={`day-header${isToday ? " day-today" : ""}`} onClick={() => onOpenDay(date)}>
-          <span className="date-label">{formatLocalDate(date, language)}</span>
+        <button
+          type="button"
+          className={`day-header${isToday ? " day-today" : ""}${entries.length ? "" : " day-free"}`}
+          onClick={() => onOpenDay(date)}
+        >
+          {formatLocalDate(date, language)}
         </button>
       ) : null}
-      {!entries.length ? <span className="muted small">{t("master.emptyDay")}</span> : null}
+      {!entries.length && !showHeader ? <p className="tl-empty">{t("master.emptyDay")}</p> : null}
       {entries.map((entry) => (
         <EntryRow key={`${entry.kind}-${entry.id}-${date}`} entry={entry} />
       ))}
       {!showHeader ? (
         <div className="row">
-          <Button variant="secondary" onClick={() => push({ name: "scheduleForm", kind: "availability", date })}>
+          <Button
+            variant="secondary"
+            icon="plus"
+            onClick={() => push({ name: "scheduleForm", kind: "availability", date })}
+          >
             {t("master.addWindow")}
           </Button>
-          <Button variant="secondary" onClick={() => push({ name: "scheduleForm", kind: "blocked", date })}>
+          <Button variant="secondary" icon="plus" onClick={() => push({ name: "scheduleForm", kind: "blocked", date })}>
             {t("master.addBlocked")}
           </Button>
         </div>
@@ -211,23 +253,40 @@ function DaySection({
   );
 }
 
+/** One line of the day: time on the left, then a booking, working hours, or blocked time. */
 function EntryRow({ entry }: { entry: CalendarEntry }) {
   const { language, t } = useI18n();
   const { timeZone, platform } = useSession();
   const { push } = useNavigation();
-  const time = `${formatTime(entry.start_at, timeZone, language)}–${formatTime(entry.end_at, timeZone, language)}`;
+  const time = (
+    <span className="tl-time">
+      <span className="tl-start">{formatTime(entry.start_at, timeZone, language)}</span>
+      <span className="tl-end">{formatTime(entry.end_at, timeZone, language)}</span>
+    </span>
+  );
 
   if (entry.kind === "appointment") {
     return (
-      <Card onClick={() => push({ name: "masterAppointment", id: entry.id })}>
-        <span className="card-meta">
-          <span className="strong">{time}</span>
-          <span className={`chip chip-${entry.status}`}>{t(masterStatusKey(entry.status))}</span>
-        </span>
-        <span>{entry.client_name}</span>
-        <span className="muted small">{(entry.service_names ?? []).join(", ")}</span>
-        {entry.has_conflict ? <span className="chip chip-no_show">{t("master.conflictBadge")}</span> : null}
-      </Card>
+      <div className="tl-row">
+        {time}
+        <button
+          type="button"
+          className={`tl-item tl-appointment tone-${statusTone(entry.status)}`}
+          onClick={() => push({ name: "masterAppointment", id: entry.id })}
+        >
+          <span className="tl-head">
+            <span className="tl-client">{entry.client_name}</span>
+            <Badge tone={statusTone(entry.status)}>{t(masterStatusKey(entry.status))}</Badge>
+          </span>
+          <span className="tl-services">{(entry.service_names ?? []).join(", ")}</span>
+          {entry.has_conflict ? (
+            <span className="conflict-flag">
+              <Icon name="alert" size={14} />
+              {t("master.conflictBadge")}
+            </span>
+          ) : null}
+        </button>
+      </div>
     );
   }
   const label = entry.kind === "availability" ? t("master.window") : t("master.blocked");
@@ -241,19 +300,21 @@ function EntryRow({ entry }: { entry: CalendarEntry }) {
     }
   };
   return (
-    <button
-      type="button"
-      className={`slot-row slot-${entry.kind}`}
-      disabled={!entry.editable}
-      onClick={open}
-      aria-label={`${label} ${localTimeInput(entry.start_at, timeZone)}`}
-    >
-      <span className="strong">{time}</span>
-      <span>
-        {label}
-        {entry.reason ? ` · ${entry.reason}` : ""}
-      </span>
-    </button>
+    <div className="tl-row">
+      {time}
+      <button
+        type="button"
+        className={`tl-item tl-${entry.kind}`}
+        disabled={!entry.editable}
+        onClick={open}
+        aria-label={`${label} ${localTimeInput(entry.start_at, timeZone)}`}
+      >
+        <span>
+          <span className="tl-kind">{label}</span>
+          {entry.reason ? ` · ${entry.reason}` : ""}
+        </span>
+      </button>
+    </div>
   );
 }
 
@@ -264,7 +325,7 @@ function MonthGrid({ calendar, onOpenDay }: { calendar: Calendar; onOpenDay: (da
   return (
     <div className="month-grid">
       {Array.from({ length: 7 }, (_, index) => (
-        <span key={`weekday-${index}`} className="month-weekday muted small">
+        <span key={`weekday-${index}`} className="month-weekday">
           {formatWeekdayShort(index, language)}
         </span>
       ))}
@@ -281,11 +342,17 @@ function MonthGrid({ calendar, onOpenDay }: { calendar: Calendar; onOpenDay: (da
           <button
             key={day.date}
             type="button"
-            className={`month-day${day.is_today ? " day-today" : ""}${works ? " month-works" : ""}`}
+            className={`month-day${day.is_today ? " day-today" : ""}`}
             onClick={() => onOpenDay(day.date)}
           >
-            <span>{formatDayNumber(day.date)}</span>
-            {bookings ? <span className={`month-count${conflict ? " month-conflict" : ""}`}>{bookings}</span> : null}
+            <span className="month-num">{formatDayNumber(day.date)}</span>
+            <span className="month-mark">
+              {bookings ? (
+                <span className={`month-count${conflict ? " month-conflict" : ""}`}>{bookings}</span>
+              ) : works ? (
+                <span className="month-dot" />
+              ) : null}
+            </span>
           </button>
         );
       })}

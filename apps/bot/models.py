@@ -112,6 +112,10 @@ class PartnerMiniAppSettings(TimeStampedModel):
     # Partner wording for the app: {"uk": {"booking.confirm": "..."}, ...}; keys and
     # placeholders are checked against frontend/src/i18n/<language>.json.
     text_overrides = models.JSONField(_("Mini App texts"), default=dict, blank=True)
+    # The partner's own main color ("#rrggbb", "" = the accent of the user's Telegram theme)
+    # and whether the page background takes a light tint of it.
+    accent_color = models.CharField(_("Main color"), max_length=7, blank=True)
+    tint_background = models.BooleanField(_("Tint the background"), default=False)
 
     class Meta:
         verbose_name = _("Mini App settings")

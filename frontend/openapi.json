@@ -1414,6 +1414,12 @@
       },
       "MeOut": {
         "properties": {
+          "accent_color": {
+            "default": "",
+            "description": "The partner's main color (#rrggbb); empty: the Telegram theme's accent",
+            "title": "Accent Color",
+            "type": "string"
+          },
           "client": {
             "anyOf": [
               {
@@ -1448,6 +1454,12 @@
             "description": "The partner's own wording by language, over the app's built-in texts",
             "title": "Text Overrides",
             "type": "object"
+          },
+          "tint_background": {
+            "default": false,
+            "description": "Give the page background a light tint of the main color",
+            "title": "Tint Background",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2004,6 +2016,12 @@
       },
       "TelegramLoginOut": {
         "properties": {
+          "accent_color": {
+            "default": "",
+            "description": "The partner's main color (#rrggbb); empty: the Telegram theme's accent",
+            "title": "Accent Color",
+            "type": "string"
+          },
           "client": {
             "anyOf": [
               {
@@ -2043,6 +2061,12 @@
             "description": "The partner's own wording by language, over the app's built-in texts",
             "title": "Text Overrides",
             "type": "object"
+          },
+          "tint_background": {
+            "default": false,
+            "description": "Give the page background a light tint of the main color",
+            "title": "Tint Background",
+            "type": "boolean"
           },
           "token": {
             "title": "Token",

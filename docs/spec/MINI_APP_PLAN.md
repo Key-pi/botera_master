@@ -3,8 +3,8 @@
 Status: approved direction, 2026-12-10. Built on 2026-12-11: phase 2 (API foundation), phase 3
 (client API and screens), phase 4 (master API and screens), and phase 5 except the pilot (the
 per-partner switches in admin, the bot's `web_app` buttons, the frontend built into the Caddy
-image and served at `/app/`). Not done yet: a pilot with one partner and the store apps
-(phase 6). The user chose the stack on
+image and served at `/app/`, the bot's chat menu button, per-partner menus and texts, and the
+design pass). Not done yet: a pilot with one partner and the store apps (phase 6). The user chose the stack on
 2026-12-10 (React + TypeScript + Vite with Capacitor later, Django Ninja, signed session tokens,
 a `frontend/` folder in this repository; see `DECISION_LOG.md`). Choices still open are listed in
 `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance.
@@ -215,6 +215,32 @@ add native features (push notifications at least) so they are more than a wrappe
   them. Django reads the same JSON files to list the keys and check placeholders.
 - Theme follows Telegram `themeParams` in the Mini App and the system theme in native apps.
 
+### Design (2026-12-11, user: a modern design)
+
+- Colors are the user's Telegram theme: `styles.css` maps `--tg-theme-*` variables (page,
+  surface, text, hint, accent, destructive, separator) to its own tokens, with Telegram's
+  defaults as fallbacks for a plain browser. `platform` marks the light or dark scheme on
+  `<html data-scheme>` (only the status colors depend on it) and sets Telegram's header and
+  background to the page color. No web fonts: the platform's UI font with tabular numerals.
+- The one strong element is time: the client's next visit and the booking card are a "ticket"
+  with the time set large; the master's day is a timeline with the time on the left and
+  working hours, blocked time, and bookings as bands and cards. Everything else follows the
+  Telegram settings pattern (grouped lists on the page background).
+- Navigation: tabs on each side's first screens (client: Home, Bookings, Profile; master:
+  Calendar, Requests with a count, Bookings, Schedule), a stack with Telegram's back button
+  below them. A screen with steps (booking) takes the back button first (`useBackStep`).
+- Shared pieces in `components/ui.tsx` (Screen, Section and Row, Ticket, Badge, Segmented,
+  EmptyState, Loading skeletons, BottomBar) and `components/icons.tsx`; screens use them and
+  CSS variables only, never raw colors. Motion only answers the user: a screen slides in the
+  direction of navigation, a booking ends with a drawn check mark; reduced motion turns it off.
+- Partner colors (same day, user request): `/me` returns `accent_color` and
+  `tint_background`; `shared/appearance.ts` sets `--accent`, `--on-accent`, `--accent-text` and,
+  with the tint, `--page` on `<html>`, recomputed when Telegram switches light and dark.
+  `shared/color.ts` keeps it readable: the text on a fill is white or near-black, whichever
+  contrasts more; colored text is darkened (light theme) or lightened (dark theme) to at least
+  4.5:1; a fill is kept visible against the surface. The tinted page also colors Telegram's
+  header (`platform.setPageColor`).
+
 ### Where the code lives (decided 2026-12-10)
 
 A `frontend/` folder in `botera_master`: one branch changes the API and the screens together, a
@@ -238,11 +264,12 @@ coordinated merge requests.
 
 - Client: an "Open app" `web_app` button in the main menu, after a booking, and on appointment
   notifications (opening that appointment through a route parameter).
-- Master: a "Calendar" button in the master workspace menu and on new-request notifications.
+- Master: an "Open in the app" button in the master workspace menu (opens the calendar) and on
+  new-request notifications.
 - Button labels are partner-editable content keys in `apps/bot/content.py`
   (`profile.open_app`, `master.open_app`; built 2026-12-11).
-- Optional later: set each partner bot's menu button to the Mini App with `setChatMenuButton`
-  on activation; this needs no BotFather step from the partner.
+- The bot's chat menu button (`setChatMenuButton`, no BotFather step) opens the app when the
+  partner turns it on and the app is on for clients (built 2026-12-11).
 
 ## Native Apps Later
 
@@ -433,7 +460,7 @@ Phase 5, 2026-12-11 (`apps/bot/mini_app.py`, `bot.PartnerMiniAppSettings`,
 - Hosting: the Caddy image builds `frontend/` with Node and serves it under `/app/` with a
   fallback to `index.html`; hashed assets are cached for a year, the page is revalidated. The
   production overlay sets `MINI_APP_URL` to `https://<BOTERA_DOMAIN>/app/`.
-- Not done: the bot's chat menu button (`setChatMenuButton`), a pilot with one partner.
+- Not done: a pilot with one partner.
 
 Partner configuration, 2026-12-11 (user: everything in the bot and in the Mini App should be set in
 admin; `apps/bot/menus.py`, `apps/bot/mini_app_texts.py`, `tests/test_bot_menus_and_app_options.py`):
@@ -444,11 +471,15 @@ admin; `apps/bot/menus.py`, `apps/bot/mini_app_texts.py`, `tests/test_bot_menus_
 - Bot workspace > Mini App: besides the two audience switches, where else the bot offers the app
   (after a booking, on client notifications about a booking, on request notifications to the
   master) and whether the bot's chat menu button opens the app. The menu button is set through
-  Telegram's `setChatMenuButton` after saving, when its label (`profile.menu_button`) changes,
-  and after a successful connection check; the outcome is shown on the tab, and a failure never
-  blocks saving.
+  Telegram's `setChatMenuButton` after the save commits, when its label (`profile.menu_button`)
+  or the partner language changes, after a successful connection check, and by `init`
+  (`sync_bot_menu_buttons`, which catches a changed `MINI_APP_URL`); the outcome is shown on
+  the tab, and a failure never blocks saving. It is the bot's default for every chat, so it is
+  set only while the app is on for clients.
 - Bot workspace > Mini App > Texts: every text of the app, by language and screen group; an
   override may use only the placeholders of the built-in text (`update_mini_app_texts`).
+- Bot workspace > Mini App > Colors: the partner's main color and a light background tint
+  (`update_mini_app_look`).
 
 ## Documents To Update While Building
 

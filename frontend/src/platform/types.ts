@@ -16,4 +16,8 @@ export interface Platform {
   showBackButton(onBack: () => void): () => void;
   haptic(kind: "success" | "error" | "light"): void;
   confirm(message: string): Promise<boolean>;
+  /** Calls `apply` with the host's light or dark scheme now and whenever it changes. */
+  watchColorScheme(apply: (scheme: "light" | "dark") => void): void;
+  /** The page color (a partner tint) for the host's header and background; null: the theme's. */
+  setPageColor(color: string | null): void;
 }

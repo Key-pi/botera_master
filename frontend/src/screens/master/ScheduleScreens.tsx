@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import { ApiError, api, call, newIdempotencyKey, type MasterAppointmentSummary } from "../../api/client";
-import { Button, Card, ErrorView, Field, Loading, Notice, Screen } from "../../components/ui";
+import { Button, Card, ErrorView, Field, Loading, Notice, Screen, Segmented } from "../../components/ui";
 import { errorMessage, useI18n } from "../../i18n";
 import {
   addDays,
@@ -348,23 +348,17 @@ export function ScheduleTools({ date }: { date: string }) {
       ))}
 
       <h2 className="section-title">{t(scope === "day" ? "tools.copyDay" : "tools.copyWeek")}</h2>
-      <div className="segmented" role="tablist">
-        {(["day", "week"] as const).map((item) => (
-          <button
-            key={item}
-            type="button"
-            role="tab"
-            aria-selected={scope === item}
-            className={`segment${scope === item ? " segment-on" : ""}`}
-            onClick={() => {
-              setScope(item);
-              setTarget(addDays(source, item === "day" ? 1 : 7));
-            }}
-          >
-            {t(item === "day" ? "master.view.day" : "master.view.week")}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        items={(["day", "week"] as const).map((item) => ({
+          value: item,
+          label: t(item === "day" ? "master.view.day" : "master.view.week"),
+        }))}
+        value={scope}
+        onChange={(item) => {
+          setScope(item);
+          setTarget(addDays(source, item === "day" ? 1 : 7));
+        }}
+      />
       <div className="row">
         <Field label={t("tools.source")}>
           <input className="input" type="date" value={source} onChange={(event) => setSource(event.target.value)} />

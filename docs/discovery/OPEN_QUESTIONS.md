@@ -1,7 +1,7 @@
 # Open Questions
 
 Status: consistency pass on 2026-10-02 before implementation planning; reconciled with the
-implemented MVP on 2026-11-14 and 2026-12-10.
+implemented MVP on 2026-11-14, 2026-12-10, and 2026-12-11.
 
 This file contains questions that remain open after discovery approval and technical-spec interviews. They are separated by whether they block implementation planning, are design details that can be resolved during implementation, or are explicitly post-MVP/future topics.
 
@@ -40,6 +40,10 @@ Still open:
 - Global broadcast safety limits and alerting thresholds beyond the worker health dashboard.
 
 ## Resolved During Later Consistency Passes
+
+- 2026-12-11: Partners can give the Mini App their own main color and a light background tint
+  in admin (user: "что б партнеры могли чуть в свои цвета мини апп приводить"); light or dark
+  stays the user's Telegram theme. A logo is not asked for yet.
 
 - 2026-12-10: Client-visible appointment change proposals exist both in admin and in the master
   Telegram workspace.

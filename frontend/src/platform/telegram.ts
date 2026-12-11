@@ -18,6 +18,12 @@ interface TelegramWebApp {
     impactOccurred(style: "light" | "medium" | "heavy"): void;
   };
   showConfirm?(message: string, callback: (ok: boolean) => void): void;
+  colorScheme?: "light" | "dark";
+  themeParams?: { secondary_bg_color?: string };
+  onEvent?(event: "themeChanged", callback: () => void): void;
+  isVersionAtLeast?(version: string): boolean;
+  setHeaderColor?(color: string): void;
+  setBackgroundColor?(color: string): void;
 }
 
 declare global {
@@ -25,6 +31,8 @@ declare global {
     Telegram?: { WebApp?: TelegramWebApp };
   }
 }
+
+const TELEGRAM_POPUP_MAX = 256;
 
 /** The bot id is the first path segment after /app/ (set by the bot's web_app button). */
 export function botIdFromLocation(location: Pick<Location, "pathname" | "search">): number | null {
@@ -45,6 +53,7 @@ export function telegramWebApp(): TelegramWebApp | null {
 }
 
 export function telegramPlatform(webApp: TelegramWebApp): Platform {
+  let pageColor: string | null = null;
   return {
     kind: "telegram",
     initData: () => webApp.initData || null,
@@ -54,6 +63,7 @@ export function telegramPlatform(webApp: TelegramWebApp): Platform {
     ready: () => {
       webApp.ready();
       webApp.expand();
+      matchTelegramChrome(webApp, pageColor);
     },
     showBackButton: (onBack) => {
       webApp.BackButton.onClick(onBack);
@@ -69,8 +79,40 @@ export function telegramPlatform(webApp: TelegramWebApp): Platform {
     },
     confirm: (message) =>
       new Promise((resolve) => {
-        if (webApp.showConfirm) webApp.showConfirm(message, resolve);
-        else resolve(window.confirm(message));
+        // Telegram's popup refuses messages over 256 characters and throws; a partner's
+        // own wording is capped below that, and the browser dialog is the fallback.
+        if (webApp.showConfirm && message.length <= TELEGRAM_POPUP_MAX) {
+          try {
+            webApp.showConfirm(message, resolve);
+            return;
+          } catch {
+            // Fall through to the browser dialog.
+          }
+        }
+        resolve(window.confirm(message));
       }),
+    watchColorScheme: (apply) => {
+      apply(webApp.colorScheme === "dark" ? "dark" : "light");
+      webApp.onEvent?.("themeChanged", () => {
+        matchTelegramChrome(webApp, pageColor);
+        apply(webApp.colorScheme === "dark" ? "dark" : "light");
+      });
+    },
+    setPageColor: (color) => {
+      pageColor = color;
+      matchTelegramChrome(webApp, pageColor);
+    },
   };
+}
+
+/**
+ * Telegram's header and overscroll area take the page color, so the app has no seam: the
+ * theme's page color, or the partner's tinted one (a hex header color needs Bot API 6.9).
+ */
+function matchTelegramChrome(webApp: TelegramWebApp, pageColor: string | null): void {
+  if (!webApp.isVersionAtLeast?.("6.1")) return;
+  const tinted = pageColor && webApp.isVersionAtLeast?.("6.9") ? pageColor : null;
+  webApp.setHeaderColor?.(tinted ?? "secondary_bg_color");
+  const page = tinted ?? webApp.themeParams?.secondary_bg_color;
+  if (page) webApp.setBackgroundColor?.(page);
 }

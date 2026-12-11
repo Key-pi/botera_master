@@ -158,6 +158,7 @@
     .bot-menu-table { border-collapse: collapse; margin: 0 0 12px; }
     .bot-text-groups { flex-wrap: wrap; row-gap: 4px; }
     .bot-text-field input, .bot-text-field textarea { width: 100%; max-width: 720px; box-sizing: border-box; }
+    .bot-color-field input[type="color"] { width: 64px; height: 36px; padding: 2px; border-radius: 8px; cursor: pointer; }
     .bot-menu-table th, .bot-menu-table td { padding: 4px 10px; text-align: left; }
     .bot-menu-table input[type=number] { width: 4em; }
     .bot-toggle {
@@ -751,7 +752,7 @@
               <input type="hidden" name="action" value="reset_menus">
               <button class="button" type="submit">{% translate "Restore built-in menus" %}</button>
             </form>
-            <p class="bot-help">{% translate "Button labels are edited on the Content tab." %}</p>
+            <p class="bot-help">{% translate "Button labels are edited on the Content tab, group Menu buttons; the app button has its own keys there." %}</p>
           </div>
         </section>
 
@@ -772,12 +773,14 @@
                   <span class="bot-help">{{ field.help_text }}</span>
                 </div>
               {% endfor %}
-              <p class="bot-help">{% translate "The app button in the bot menus is placed on the Menus tab; button labels are edited on the Content tab (Mini App button for clients, Mini App button for the master, Mini App chat menu button)." %}</p>
+              <p class="bot-help">{% translate "The app button in the bot menus is placed on the Menus tab; button labels are edited on the Content tab (Mini App button for clients, Mini App button for the master, Mini App chat menu button, Menu buttons)." %}</p>
               <button class="default bot-form-submit" type="submit">{% translate "Save Mini App settings" %}</button>
             </form>
             {% if mini_app_settings.chat_menu_button or mini_app_settings.menu_button_error %}
               <p class="bot-help">
-                {% if mini_app_settings.menu_button_error %}
+                {% if mini_app_settings.chat_menu_button and not mini_app_settings.client_app_enabled %}
+                  {% translate "The chat menu button is shown in every chat with the bot, so it opens the app only while the Mini App for clients is on." %}
+                {% elif mini_app_settings.menu_button_error %}
                   {% blocktranslate with error=mini_app_settings.menu_button_error %}Telegram did not accept the chat menu button ({{ error }}). Save again or check the Telegram connection to retry.{% endblocktranslate %}
                 {% elif mini_app_settings.menu_button_synced_at %}
                   {% blocktranslate with when=mini_app_settings.menu_button_synced_at %}Chat menu button set in Telegram: {{ when }}.{% endblocktranslate %}
@@ -787,6 +790,32 @@
             {% if mini_app_client_link %}
               <p class="bot-help">{% translate "App address for clients:" %} <code>{{ mini_app_client_link }}</code></p>
             {% endif %}
+          </div>
+        </section>
+
+        <section class="bot-section">
+          <div class="bot-section-heading"><h2>{% translate "Mini App colors" %}</h2></div>
+          <div class="bot-section-body">
+            <form class="bot-settings-form" method="post">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="save_mini_app_look">
+              {% for error in mini_app_look_form.non_field_errors %}<p class="bot-field-errors">{{ error }}</p>{% endfor %}
+              <div class="bot-form-field">
+                <label class="bot-toggle" for="{{ mini_app_look_form.use_accent_color.id_for_label }}">{{ mini_app_look_form.use_accent_color }} <span>{{ mini_app_look_form.use_accent_color.label }}</span></label>
+                <span class="bot-help">{{ mini_app_look_form.use_accent_color.help_text }}</span>
+              </div>
+              <div class="bot-form-field">
+                <label for="{{ mini_app_look_form.accent_color.id_for_label }}">{{ mini_app_look_form.accent_color.label }}</label>
+                <span class="bot-color-field">{{ mini_app_look_form.accent_color }}</span>
+                {% for error in mini_app_look_form.accent_color.errors %}<p class="bot-field-errors">{{ error }}</p>{% endfor %}
+              </div>
+              <div class="bot-form-field">
+                <label class="bot-toggle" for="{{ mini_app_look_form.tint_background.id_for_label }}">{{ mini_app_look_form.tint_background }} <span>{{ mini_app_look_form.tint_background.label }}</span></label>
+                <span class="bot-help">{{ mini_app_look_form.tint_background.help_text }}</span>
+              </div>
+              <p class="bot-help">{% translate "Light and dark stay the client's Telegram theme, so the app never looks out of place in Telegram. Changes reach the app the next time it opens." %}</p>
+              <button class="default bot-form-submit" type="submit">{% translate "Save colors" %}</button>
+            </form>
           </div>
         </section>
 

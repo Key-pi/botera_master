@@ -5756,8 +5756,8 @@ msgstr "На нових і непереглянутих заявках майс�
 msgid "Chat menu button opens the app"
 msgstr "Кнопка меню чату відкриває застосунок"
 
-msgid "The button next to the message field opens the app for everyone in the bot (clients and the master). Its label is the content key profile.menu_button."
-msgstr "Кнопка біля поля повідомлення відкриває застосунок для всіх у боті (клієнтів і майстра). Її текст — ключ контенту profile.menu_button."
+msgid "The button next to the message field opens the app in every chat with the bot, so it works only while the Mini App for clients is on. Its label is the content key profile.menu_button."
+msgstr "Кнопка біля поля повідомлення відкриває застосунок у кожному чаті з ботом, тому працює, лише коли міні-застосунок для клієнтів увімкнено. Її текст — ключ контенту profile.menu_button."
 
 msgid "Mini App texts"
 msgstr "Тексти міні-застосунку"
@@ -5913,11 +5913,11 @@ msgstr "Відновити вбудовані меню клієнта й май�
 msgid "Restore built-in menus"
 msgstr "Відновити вбудовані меню"
 
-msgid "Button labels are edited on the Content tab."
-msgstr "Тексти кнопок редагуються на вкладці «Контент»."
+msgid "Button labels are edited on the Content tab, group Menu buttons; the app button has its own keys there."
+msgstr "Тексти кнопок редагуються на вкладці «Контент», група «Кнопки меню»; для кнопки застосунку там є окремі ключі."
 
-msgid "The app button in the bot menus is placed on the Menus tab; button labels are edited on the Content tab (Mini App button for clients, Mini App button for the master, Mini App chat menu button)."
-msgstr "Кнопку застосунку в меню бота розміщують на вкладці «Меню»; тексти кнопок — на вкладці «Контент» (кнопка міні-застосунку для клієнтів, для майстра, кнопка меню чату)."
+msgid "The app button in the bot menus is placed on the Menus tab; button labels are edited on the Content tab (Mini App button for clients, Mini App button for the master, Mini App chat menu button, Menu buttons)."
+msgstr "Кнопку застосунку в меню бота розміщують на вкладці «Меню»; тексти кнопок — на вкладці «Контент» (кнопка міні-застосунку для клієнтів, для майстра, кнопка меню чату, кнопки меню)."
 
 #, python-format
 msgid "Telegram did not accept the chat menu button (%(error)s). Save again or check the Telegram connection to retry."
@@ -5944,3 +5944,39 @@ msgstr "Записи на завтра"
 
 msgid "Upcoming bookings"
 msgstr "Найближчі записи"
+
+msgid "Menu buttons"
+msgstr "Кнопки меню"
+
+msgid "Keep at least one button besides the app button in each menu, or restore the built-in menus."
+msgstr "Залиште в кожному меню хоча б одну кнопку, крім кнопки застосунку, або поверніть вбудовані меню."
+
+msgid "The chat menu button is shown in every chat with the bot, so it opens the app only while the Mini App for clients is on."
+msgstr "Кнопка меню чату показується в кожному чаті з ботом, тому відкриває застосунок, лише коли міні-застосунок для клієнтів увімкнено."
+
+msgid "Main color"
+msgstr "Основний колір"
+
+msgid "Tint the background"
+msgstr "Тонувати фон"
+
+msgid "Use our own main color"
+msgstr "Використовувати власний основний колір"
+
+msgid "Buttons, the chosen date and time, the active tab, and links take this color instead of the accent of the client's Telegram theme. The app adjusts its shade where needed so text stays readable in light and dark themes."
+msgstr "Кнопки, обрані дата й час, активна вкладка та посилання беруть цей колір замість акцентного кольору теми Telegram клієнта. Де потрібно, застосунок змінює відтінок, щоб текст лишався читабельним у світлій і темній темах."
+
+msgid "A light tint of the main color on the page; cards keep the theme's color."
+msgstr "Легкий відтінок основного кольору на тлі сторінки; картки лишаються кольору теми."
+
+msgid "Mini App colors"
+msgstr "Кольори міні-застосунку"
+
+msgid "Light and dark stay the client's Telegram theme, so the app never looks out of place in Telegram. Changes reach the app the next time it opens."
+msgstr "Світла чи темна тема лишається такою, як у Telegram клієнта, тож застосунок завжди виглядає доречно. Зміни з'являться в застосунку під час наступного відкриття."
+
+msgid "Save colors"
+msgstr "Зберегти кольори"
+
+msgid "Mini App colors saved."
+msgstr "Кольори міні-застосунку збережено."

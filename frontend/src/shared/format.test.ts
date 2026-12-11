@@ -2,15 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import {
   addDays,
+  dayPart,
   formatDuration,
   formatLocalDate,
   formatMoney,
   formatTime,
+  formatTimeRange,
   groupByMonth,
   localDateInput,
   localTimeInput,
   moneyInputValue,
   parseMoneyInput,
+  todayIn,
   weekday,
 } from "./format";
 
@@ -64,5 +67,21 @@ describe("format", () => {
     // 22:30 UTC on the 31st is already the 1st in Kyiv.
     expect(localDateInput("2026-12-31T22:30:00+00:00", "Europe/Kyiv")).toBe("2027-01-01");
     expect(localTimeInput("2026-12-31T22:30:00+00:00", "Europe/Kyiv")).toBe("00:30");
+  });
+});
+
+describe("times for the design", () => {
+  const zone = "Europe/Kyiv";
+
+  it("groups a time into its part of the partner's day", () => {
+    expect(dayPart("2026-12-11T07:30:00Z", zone)).toBe("morning"); // 09:30 in Kyiv
+    expect(dayPart("2026-12-11T10:00:00Z", zone)).toBe("afternoon"); // 12:00
+    expect(dayPart("2026-12-11T15:00:00Z", zone)).toBe("evening"); // 17:00
+  });
+
+  it("formats a range and today's date in the partner's zone", () => {
+    expect(formatTimeRange("2026-12-11T10:00:00Z", "2026-12-11T11:30:00Z", zone, "uk")).toBe("12:00–13:30");
+    // 23:30 UTC is already the next day in Kyiv.
+    expect(todayIn(zone, new Date("2026-12-11T23:30:00Z"))).toBe("2026-12-12");
   });
 });

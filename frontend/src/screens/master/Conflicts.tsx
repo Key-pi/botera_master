@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, call } from "../../api/client";
-import { Button, ErrorView, Loading, Notice, Screen } from "../../components/ui";
+import { Button, CheckMark, EmptyState, ErrorView, Loading, Notice, Screen, Segmented } from "../../components/ui";
 import { errorMessage, useI18n, type MessageKey } from "../../i18n";
 import { formatDateTime } from "../../shared/format";
 import { useNavigation } from "../../shared/navigation";
@@ -53,40 +53,37 @@ export function Conflicts() {
 
   return (
     <Screen title={t("conflicts.title")}>
-      <div className="segmented" role="tablist">
-        {(["active", "kept"] as const).map((item) => (
-          <button
-            key={item}
-            type="button"
-            role="tab"
-            aria-selected={show === item}
-            className={`segment${show === item ? " segment-on" : ""}`}
-            onClick={() => {
-              setShow(item);
-              setSelected([]);
-            }}
-          >
-            {t(`conflicts.${item}` as MessageKey)}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        items={(["active", "kept"] as const).map((item) => ({
+          value: item,
+          label: t(`conflicts.${item}` as MessageKey),
+        }))}
+        value={show}
+        onChange={(item) => {
+          setShow(item);
+          setSelected([]);
+        }}
+      />
       {notice ? <Notice kind="success">{notice}</Notice> : null}
       {act.isError ? <Notice kind="error">{errorMessage(language, act.error)}</Notice> : null}
       {conflicts.isPending ? <Loading /> : null}
       {conflicts.isError ? <ErrorView error={conflicts.error} onRetry={() => conflicts.refetch()} /> : null}
-      {conflicts.data && !conflicts.data.length ? <Notice>{t("conflicts.empty")}</Notice> : null}
+      {conflicts.data && !conflicts.data.length ? <EmptyState icon="check" text={t("conflicts.empty")} /> : null}
       {conflicts.data?.length ? <span className="muted small">{t("conflicts.selectHint")}</span> : null}
       <div className="stack">
         {conflicts.data?.map((conflict) => {
           const id = conflict.appointment.id;
           return (
             <div key={id} className={`option${selected.includes(id) ? " option-on" : ""}`}>
-              <input
-                type="checkbox"
-                checked={selected.includes(id)}
-                onChange={() => toggle(id)}
-                aria-label={conflict.appointment.client_name}
-              />
+              <label className="option-check">
+                <input
+                  type="checkbox"
+                  checked={selected.includes(id)}
+                  onChange={() => toggle(id)}
+                  aria-label={conflict.appointment.client_name}
+                />
+                <CheckMark checked={selected.includes(id)} />
+              </label>
               <button type="button" className="option-text link-button" onClick={() => push({ name: "masterAppointment", id })}>
                 <span className="strong">{formatDateTime(conflict.appointment.start_at, timeZone, language)}</span>
                 <span>{conflict.appointment.client_name}</span>

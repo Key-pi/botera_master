@@ -28,15 +28,21 @@ async def fetch_bot_identity(raw_token: str) -> TelegramBotIdentity:
     )
 
 
+# A settings call, not a conversation: fail fast instead of aiogram's 60 seconds, so a
+# deploy (init runs sync_bot_menu_buttons) is never held up by an unreachable Telegram.
+MENU_BUTTON_TIMEOUT_SECONDS = 10
+
+
 async def set_menu_button(raw_token: str, *, url: str, text: str) -> None:
     """Point the bot's chat menu button at the Mini App, or back to Telegram's default.
 
     Without a chat id the button applies to every private chat with the bot.
     """
 
+    from aiogram.client.session.aiohttp import AiohttpSession
     from aiogram.types import MenuButtonDefault, MenuButtonWebApp, WebAppInfo
 
-    bot = Bot(token=raw_token)
+    bot = Bot(token=raw_token, session=AiohttpSession(timeout=MENU_BUTTON_TIMEOUT_SECONDS))
     try:
         if url:
             button = MenuButtonWebApp(text=text, web_app=WebAppInfo(url=url))

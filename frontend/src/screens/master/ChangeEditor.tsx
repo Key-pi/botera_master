@@ -188,7 +188,9 @@ function Editor({ appointment, services }: { appointment: MasterAppointment; ser
       </Field>
       {send.isError ? <Notice kind="error">{errorMessage(language, send.error)}</Notice> : null}
       <BottomBar>
-        <span className="bottom-total">{formatMoney(total, appointment.currency, language)}</span>
+        <span className="bottom-total">
+          <span className="bottom-total-amount">{formatMoney(total, appointment.currency, language)}</span>
+        </span>
         <Button disabled={!valid} busy={send.isPending} onClick={() => send.mutate()}>
           {t(direct ? "change.submitDirect" : "change.submitProposal")}
         </Button>

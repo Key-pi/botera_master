@@ -2,11 +2,11 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, call } from "../api/client";
-import { Button, Field, Notice, Screen } from "../components/ui";
-import { errorMessage, LANGUAGES, useI18n } from "../i18n";
+import { Button, Field, Notice, Screen, Segmented } from "../components/ui";
+import { errorMessage, LANGUAGES, useI18n, type Language } from "../i18n";
 import { useSession } from "../shared/session";
 
-const LANGUAGE_NAMES: Record<string, string> = { uk: "Українська", ru: "Русский", en: "English" };
+const LANGUAGE_NAMES: Record<Language, string> = { uk: "Українська", ru: "Русский", en: "English" };
 
 export function Profile() {
   const { language, t } = useI18n();
@@ -31,9 +31,15 @@ export function Profile() {
   return (
     <Screen title={t("profile.title")}>
       <Field label={t("profile.name")}>
-        <input className="input" value={name} maxLength={255} onChange={(event) => setName(event.target.value)} />
+        <input
+          className="input"
+          value={name}
+          maxLength={255}
+          autoComplete="name"
+          onChange={(event) => setName(event.target.value)}
+        />
       </Field>
-      <Field label={t("profile.phone")} hint={me.client?.has_phone ? "✓" : undefined}>
+      <Field label={t("profile.phone")} hint={me.client?.has_phone ? t("profile.phoneSaved") : undefined}>
         <input
           className="input"
           type="tel"
@@ -42,19 +48,14 @@ export function Profile() {
           onChange={(event) => setPhone(event.target.value)}
         />
       </Field>
-      <Field label={t("profile.language")}>
-        <select
-          className="input"
-          value={chosenLanguage}
-          onChange={(event) => setChosenLanguage(event.target.value)}
-        >
-          {LANGUAGES.map((code) => (
-            <option key={code} value={code}>
-              {LANGUAGE_NAMES[code]}
-            </option>
-          ))}
-        </select>
-      </Field>
+      <div className="field">
+        <span className="field-label">{t("profile.language")}</span>
+        <Segmented
+          items={LANGUAGES.map((code) => ({ value: code, label: LANGUAGE_NAMES[code] }))}
+          value={chosenLanguage as Language}
+          onChange={setChosenLanguage}
+        />
+      </div>
       {save.isSuccess ? <Notice kind="success">{t("profile.saved")}</Notice> : null}
       {save.isError ? <Notice kind="error">{errorMessage(language, save.error)}</Notice> : null}
       <Button busy={save.isPending} disabled={!name.trim()} onClick={() => save.mutate()}>

@@ -2,9 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ApiError, api, call, type MasterAppointment, type PenaltyOffer } from "../../api/client";
-import { Button, Card, ErrorView, Field, Loading, Notice, Screen } from "../../components/ui";
+import { Icon } from "../../components/icons";
+import { Badge, Button, Card, ErrorView, Field, Loading, Notice, Screen, Section, Ticket, statusTone } from "../../components/ui";
 import { errorMessage, useI18n, type MessageKey } from "../../i18n";
-import { formatDateTime, formatMoney } from "../../shared/format";
+import { formatDate, formatDateTime, formatMoney } from "../../shared/format";
+import { TicketTime } from "../AppointmentCard";
 import { useNavigation } from "../../shared/navigation";
 import { useSession } from "../../shared/session";
 import { masterStatusKey } from "./MasterHome";
@@ -66,15 +68,16 @@ export function MasterAppointmentScreen({ id }: { id: string }) {
     call(api.POST("/api/app/v1/master/appointments/{appointment_id}/status", { params: { path }, body: { target, reason } }));
 
   return (
-    <Screen title={formatDateTime(appointment.start_at, timeZone, language)}>
-      {notice ? <Notice kind="success">{notice}</Notice> : null}
-      {act.isError ? <Notice kind="error">{errorMessage(language, act.error)}</Notice> : null}
-      <span className={`chip chip-${appointment.status}`}>{t(masterStatusKey(appointment.status))}</span>
-
-      <Card>
+    <Screen>
+      <Ticket
+        time={<TicketTime startAt={appointment.start_at} endAt={appointment.end_at} />}
+        date={formatDate(appointment.start_at, timeZone, language)}
+        status={<Badge tone={statusTone(appointment.status)}>{t(masterStatusKey(appointment.status))}</Badge>}
+      >
         <span className="card-title">{appointment.client.name}</span>
         {appointment.client.phone ? (
-          <a className="link" href={`tel:${appointment.client.phone}`}>
+          <a className="link client-contact" href={`tel:${appointment.client.phone}`}>
+            <Icon name="phone" size={18} />
             {appointment.client.phone}
           </a>
         ) : null}
@@ -82,10 +85,12 @@ export function MasterAppointmentScreen({ id }: { id: string }) {
           <span className="muted">@{appointment.client.telegram_username}</span>
         ) : null}
         {!appointment.client.reachable ? <span className="muted small">{t("mcard.notReachable")}</span> : null}
-      </Card>
+      </Ticket>
+      {notice ? <Notice kind="success">{notice}</Notice> : null}
+      {act.isError ? <Notice kind="error">{errorMessage(language, act.error)}</Notice> : null}
 
       {appointment.client_request?.options[0] ? (
-        <Card>
+        <Card tone="warn">
           <span className="card-title">
             {t("mcard.clientRequest", {
               time: formatDateTime(appointment.client_request.options[0].start_at, timeZone, language),
@@ -126,7 +131,7 @@ export function MasterAppointmentScreen({ id }: { id: string }) {
       ) : null}
 
       {appointment.master_proposal ? (
-        <Card>
+        <Card tone="accent">
           <span className="card-title">{t("mcard.yourProposal")}</span>
           {appointment.master_proposal.options.map((option) => (
             <span key={option.id} className="line small">
@@ -152,35 +157,34 @@ export function MasterAppointmentScreen({ id }: { id: string }) {
         </Card>
       ) : null}
 
-      <Card>
-        <span className="card-title">{t("detail.services")}</span>
-        {appointment.lines.map((line, index) => (
-          <span key={index} className="line">
-            <span>{line.name}</span>
-            <span>{money(line.price_amount)}</span>
+      <Section title={t("detail.services")}>
+        <div className="card-body">
+          {appointment.lines.map((line, index) => (
+            <span key={index} className="line">
+              <span>{line.name}</span>
+              <span>{money(line.price_amount)}</span>
+            </span>
+          ))}
+          <span className="line line-total">
+            <span>{t("booking.total")}</span>
+            <span>{money(appointment.total_amount)}</span>
           </span>
-        ))}
-        <span className="line strong">
-          <span>{t("booking.total")}</span>
-          <span>{money(appointment.total_amount)}</span>
-        </span>
-        {appointment.penalties_total_amount ? (
-          <span className="muted small">
-            {t("detail.debts")}: {money(appointment.penalties_total_amount)}
-          </span>
-        ) : null}
-      </Card>
+          {appointment.penalties_total_amount ? (
+            <span className="muted small">
+              {t("detail.debts")}: {money(appointment.penalties_total_amount)}
+            </span>
+          ) : null}
+        </div>
+      </Section>
       {appointment.comment ? (
-        <Card>
-          <span className="card-title">{t("detail.comment")}</span>
-          <span className="pre">{appointment.comment}</span>
-        </Card>
+        <Section title={t("detail.comment")}>
+          <p className="cell pre">{appointment.comment}</p>
+        </Section>
       ) : null}
       {appointment.client_visible_reason ? (
-        <Card>
-          <span className="card-title">{t("detail.reason")}</span>
-          <span className="pre">{appointment.client_visible_reason}</span>
-        </Card>
+        <Section title={t("detail.reason")}>
+          <p className="cell pre">{appointment.client_visible_reason}</p>
+        </Section>
       ) : null}
       <PrivateNote
         key={appointment.private_note}

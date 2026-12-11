@@ -20,6 +20,12 @@ function browserPlatform(): Platform {
     showBackButton: () => () => undefined,
     haptic: () => undefined,
     confirm: (message) => Promise.resolve(window.confirm(message)),
+    watchColorScheme: (apply) => {
+      const query = window.matchMedia("(prefers-color-scheme: dark)");
+      apply(query.matches ? "dark" : "light");
+      query.addEventListener("change", (event) => apply(event.matches ? "dark" : "light"));
+    },
+    setPageColor: () => undefined,
   };
 }
 

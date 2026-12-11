@@ -12,6 +12,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
+from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.selectors import partner_is_read_only_for_user
@@ -34,6 +35,7 @@ from apps.bot.forms import (
     BOT_WORKSPACE_ACTION_SAVE_CONTENT,
     BOT_WORKSPACE_ACTION_SAVE_MENUS,
     BOT_WORKSPACE_ACTION_SAVE_MINI_APP,
+    BOT_WORKSPACE_ACTION_SAVE_MINI_APP_LOOK,
     BOT_WORKSPACE_ACTION_SAVE_MINI_APP_TEXTS,
     BOT_WORKSPACE_ACTION_SAVE_NOTIFICATION_SETTINGS,
     BOT_WORKSPACE_ACTION_SAVE_PARTNER_SETTINGS,
@@ -43,6 +45,7 @@ from apps.bot.forms import (
     BotContentWorkspaceActionForm,
     BotContentWorkspaceForm,
     BotMenusWorkspaceForm,
+    BotMiniAppLookWorkspaceForm,
     BotMiniAppTextsWorkspaceForm,
     BotMiniAppWorkspaceForm,
     BotNotificationSettingsWorkspaceForm,
@@ -52,7 +55,13 @@ from apps.bot.forms import (
     BotTokenWorkspaceForm,
     BotWorkspaceActionForm,
 )
-from apps.bot.menus import CLIENT_MENU, MASTER_MENU, menu_items_for_partner
+from apps.bot.menus import (
+    CLIENT_MENU,
+    CLIENT_MENU_ITEMS,
+    MASTER_MENU,
+    MASTER_MENU_ITEMS,
+    menu_items_for_partner,
+)
 from apps.bot.mini_app_texts import (
     MINI_APP_TEXT_LANGUAGES,
     default_mini_app_texts,
@@ -74,11 +83,13 @@ from apps.bot.services import (
     create_master_contact_link,
     preview_template_body,
     render_content_template,
+    request_bot_menu_button_sync,
     reset_partner_template_override,
     set_bot_status,
     set_bot_token,
     set_partner_template_override,
     update_bot_menus,
+    update_mini_app_look,
     update_mini_app_settings,
     update_mini_app_texts,
 )
@@ -187,6 +198,7 @@ CONTENT_GROUP_LABELS = {
     "penalty": _("Penalties"),
     "messaging": _("Messaging"),
     "broadcast": _("Broadcast buttons"),
+    "menu": _("Menu buttons"),
 }
 CONTENT_TEMPLATE_LABELS = {
     "start.welcome": _("Welcome"),
@@ -275,6 +287,18 @@ CONTENT_TEMPLATE_LABELS = {
     "broadcast.default_cta_my_appointments": _("Default My appointments button"),
     "broadcast.default_cta_external_link": _("Default external link button"),
 }
+# Menu button labels: "Client menu: Book", "Master menu: Booking requests".
+CONTENT_TEMPLATE_LABELS.update(
+    {
+        f"menu.{menu}.{item}": format_lazy("{}: {}", menu_label, MENU_ITEM_LABELS[item])
+        for menu, menu_label, items in (
+            (CLIENT_MENU, _("Client menu"), CLIENT_MENU_ITEMS),
+            (MASTER_MENU, _("Master menu"), MASTER_MENU_ITEMS),
+        )
+        for item in items
+        if item != "open_app"
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -335,6 +359,7 @@ def workspace(request):
     if selected_partner is not None and selected_tab == "settings":
         partner_settings_form = _partner_settings_form(selected_partner)
     mini_app_form = None
+    mini_app_look_form = None
     mini_app_texts_form = None
     mini_app_text_language = ""
     mini_app_text_group = ""
@@ -344,6 +369,7 @@ def workspace(request):
         mini_app_form = BotMiniAppWorkspaceForm(
             initial={name: getattr(stored_mini_app, name) for name in MINI_APP_SWITCHES}
         )
+        mini_app_look_form = _mini_app_look_form(stored_mini_app)
         mini_app_text_language, mini_app_text_group = _selected_mini_app_texts(
             request,
             partner=selected_partner,
@@ -414,6 +440,8 @@ def workspace(request):
                     except (PermissionDenied, ValidationError) as exc:
                         partner_settings_form.add_error(None, _error_text(exc))
                     else:
+                        # The chat menu button's label is in the partner's default language.
+                        request_bot_menu_button_sync(partner=selected_partner)
                         messages.success(request, _("Partner defaults saved."))
                         return HttpResponseRedirect(
                             _workspace_url(
@@ -441,6 +469,23 @@ def workspace(request):
                                 _("Telegram did not accept the chat menu button: %(error)s.")
                                 % {"error": saved.menu_button_error},
                             )
+                        return HttpResponseRedirect(
+                            _workspace_url(partner_id=selected_partner.id, tab="mini_app")
+                        )
+            elif action == BOT_WORKSPACE_ACTION_SAVE_MINI_APP_LOOK:
+                mini_app_look_form = BotMiniAppLookWorkspaceForm(request.POST)
+                if mini_app_look_form.is_valid():
+                    try:
+                        update_mini_app_look(
+                            actor=request.user,
+                            partner=selected_partner,
+                            accent_color=mini_app_look_form.cleaned_data["accent_color"],
+                            tint_background=mini_app_look_form.cleaned_data["tint_background"],
+                        )
+                    except (PermissionDenied, ValidationError) as exc:
+                        mini_app_look_form.add_error(None, _error_text(exc))
+                    else:
+                        messages.success(request, _("Mini App colors saved."))
                         return HttpResponseRedirect(
                             _workspace_url(partner_id=selected_partner.id, tab="mini_app")
                         )
@@ -741,6 +786,7 @@ def workspace(request):
             )
         )
         context["mini_app_form"] = mini_app_form
+        context["mini_app_look_form"] = mini_app_look_form
         context["mini_app_settings"] = (
             mini_app_settings_for_partner(selected_partner) if selected_tab == "mini_app" else None
         )
@@ -795,7 +841,11 @@ BOT_WORKSPACE_TAB_AUDIT_EVENTS = {
     "booking": ("schedule.settings_updated",),
     "penalties": ("penalty.settings_updated",),
     "menu": ("bot.menus_updated",),
-    "mini_app": ("bot.mini_app_settings_updated", "bot.mini_app_texts_updated"),
+    "mini_app": (
+        "bot.mini_app_settings_updated",
+        "bot.mini_app_look_updated",
+        "bot.mini_app_texts_updated",
+    ),
 }
 RECENT_SETTING_CHANGES_LIMIT = 5
 
@@ -903,6 +953,16 @@ def _workspace_context(
             )
         )
     return context
+
+
+def _mini_app_look_form(stored) -> BotMiniAppLookWorkspaceForm:
+    return BotMiniAppLookWorkspaceForm(
+        initial={
+            "use_accent_color": bool(stored.accent_color),
+            "accent_color": stored.accent_color or "#2481cc",
+            "tint_background": stored.tint_background,
+        }
+    )
 
 
 def _partner_menus(partner: Partner) -> dict:

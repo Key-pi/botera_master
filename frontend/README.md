@@ -15,9 +15,18 @@ endpoints, and error codes: `../docs/spec/MINI_APP_PLAN.md`.
 - `src/screens/` are the client screens, `src/screens/master/` the master's (calendar, appointment
   card, schedule, conflicts); rules (what is free, what may be cancelled, moved, or offered on a
   card) come from the API, never from the frontend. Someone with both roles switches sides on the
-  home screen; `src/shared/navigation.tsx` picks the first side from the link (`a_…`/`book` for
+  home screen (the switch in its header); `src/shared/navigation.tsx` picks the first side from the link (`a_…`/`book` for
   the client, `m_…`/`cal` for the master). The bot's buttons put that hint in `?start=`, a direct
   link in Telegram's `start_param`.
+- Design (`MINI_APP_PLAN.md` > Design): `src/styles.css` maps Telegram's theme variables
+  (`--tg-theme-*`) to the app's tokens (`--page`, `--surface`, `--ink`, `--quiet`, `--accent`,
+  status tones), with Telegram's defaults as fallbacks; `<html data-scheme>` says light or
+  dark. Screens are built from `src/components/ui.tsx` (Screen, Section and Row, Ticket, Badge,
+  Count, Segmented, Notice, EmptyState, Loading, BottomBar) and `src/components/icons.tsx`, and
+  use the tokens, never raw colors. The tab bar is `src/shared/TabBar.tsx`; a screen with steps
+  takes Telegram's back button with `useBackStep`. A partner's own color (`/me`
+  `accent_color`, `tint_background`) is laid over the theme by `src/shared/appearance.ts`, with
+  the readability math in `src/shared/color.ts`.
 - `src/i18n/<language>.json` hold the `uk`, `ru`, and `en` texts (a test checks that every key
   exists in all three). Django reads the same files to let partners override any text in admin
   (Bot > Mini App > Texts); `/me` returns those overrides and `translate` prefers them.

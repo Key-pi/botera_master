@@ -135,6 +135,7 @@ def me_payload(session: AppSession, *, roles: list[str] | None = None) -> dict:
         if ROLE_CLIENT in roles
         else None
     )
+    app_settings = mini_app_settings_for_partner(partner)
     client = None
     if profile is not None:
         client = {
@@ -155,7 +156,9 @@ def me_payload(session: AppSession, *, roles: list[str] | None = None) -> dict:
             "currency": DEFAULT_CURRENCY,
         },
         "client": client,
-        "text_overrides": mini_app_settings_for_partner(partner).text_overrides or {},
+        "text_overrides": app_settings.text_overrides or {},
+        "accent_color": app_settings.accent_color,
+        "tint_background": app_settings.tint_background,
     }
 
 

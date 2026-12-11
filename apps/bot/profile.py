@@ -57,7 +57,7 @@ from core.timezones import to_partner_time
 
 from .appointment_display import appointment_service_details, telegram_safe_appointment_text
 from .content import common_label, system_text
-from .menus import CLIENT_MENU, menu_items_for_partner, menu_rows
+from .menus import CLIENT_MENU, menu_items_for_partner, menu_label, menu_rows
 from .mini_app import mini_app_button
 from .pagination import paginate_telegram_entities
 from .selectors import MINI_APP_AUDIENCE_CLIENT
@@ -130,18 +130,20 @@ def _profile_main_markup(*, partner: Partner, language: str) -> InlineKeyboardMa
                 audience=MINI_APP_AUDIENCE_CLIENT,
                 language=language,
             )
-        if code == "book":
-            return InlineKeyboardButton(text=_label("book", language), callback_data="bk:cat:1")
-        label, callback = {
-            "my_appointments": ("my_appointments", _callback("future", 1)),
-            "history": ("history", _callback("history", 1)),
-            "edit_profile": ("edit_profile", _callback("edit")),
-            "contact_master": ("contact_master", _callback("contact")),
-            "marketing": ("marketing", _callback("marketing")),
-            "penalties": ("penalties", _callback("penalties", 1)),
-            "language": ("language", _callback("lang")),
+        callback = {
+            "book": "bk:cat:1",
+            "my_appointments": _callback("future", 1),
+            "history": _callback("history", 1),
+            "edit_profile": _callback("edit"),
+            "contact_master": _callback("contact"),
+            "marketing": _callback("marketing"),
+            "penalties": _callback("penalties", 1),
+            "language": _callback("lang"),
         }[code]
-        return InlineKeyboardButton(text=_label(label, language), callback_data=callback)
+        return InlineKeyboardButton(
+            text=menu_label(partner=partner, menu=CLIENT_MENU, item=code, language=language),
+            callback_data=callback,
+        )
 
     rows = []
     for codes in menu_rows(menu_items_for_partner(partner, CLIENT_MENU)):

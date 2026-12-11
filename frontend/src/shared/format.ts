@@ -135,3 +135,42 @@ export function localDateInput(iso: string, timeZone: string): string {
   const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
+
+/** "пт, 12 грудня" for an ISO time in the partner's time zone. */
+export function formatDate(iso: string, timeZone: string, language: string): string {
+  return new Intl.DateTimeFormat(locale(language), {
+    weekday: "short",
+    day: "numeric",
+    month: "long",
+    timeZone,
+  }).format(new Date(iso));
+}
+
+/** "14:30–15:30" in the partner's time zone. */
+export function formatTimeRange(startIso: string, endIso: string, timeZone: string, language: string): string {
+  return `${formatTime(startIso, timeZone, language)}–${formatTime(endIso, timeZone, language)}`;
+}
+
+/** Short weekday of a "YYYY-MM-DD" date ("пт"). */
+export function formatWeekdayOf(value: string, language: string): string {
+  return formatWeekdayShort(weekday(value), language);
+}
+
+/** Partner-local hour (0–23) of an ISO time. */
+export function localHour(iso: string, timeZone: string): number {
+  return Number(localTimeInput(iso, timeZone).slice(0, 2));
+}
+
+/** Today's "YYYY-MM-DD" in the partner's time zone. */
+export function todayIn(timeZone: string, now: Date = new Date()): string {
+  return localDateInput(now.toISOString(), timeZone);
+}
+
+export type DayPart = "morning" | "afternoon" | "evening";
+
+/** Morning before 12:00, afternoon before 17:00, evening after (partner-local). */
+export function dayPart(iso: string, timeZone: string): DayPart {
+  const hour = localHour(iso, timeZone);
+  if (hour < 12) return "morning";
+  return hour < 17 ? "afternoon" : "evening";
+}

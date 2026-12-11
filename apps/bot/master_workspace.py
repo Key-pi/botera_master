@@ -64,7 +64,7 @@ from core.timezones import to_partner_time
 
 from .appointment_display import appointment_service_details, telegram_safe_appointment_text
 from .content import common_label
-from .menus import MASTER_MENU, menu_items_for_partner, menu_rows
+from .menus import MASTER_MENU, menu_items_for_partner, menu_label, menu_rows
 from .mini_app import mini_app_button
 from .selectors import MINI_APP_AUDIENCE_MASTER
 from .services import render_content_template
@@ -158,6 +158,9 @@ def build_master_workspace_reply(
             "conflict_count": str(snapshot.schedule_conflict_count),
         },
     )
+    def label(item: str) -> str:
+        return menu_label(partner=partner, menu=MASTER_MENU, item=item, language=language)
+
     buttons = {
         "open_app": mini_app_button(
             partner=partner,
@@ -166,23 +169,23 @@ def build_master_workspace_reply(
             route="cal",
         ),
         "requests": InlineKeyboardButton(
-            text=f"{_label('requests', language)} ({snapshot.pending_request_count})",
+            text=f"{label('requests')} ({snapshot.pending_request_count})",
             callback_data=_list_callback(PERIOD_REQUESTS, 1),
         ),
         "today": InlineKeyboardButton(
-            text=f"{_label('today', language)} ({snapshot.today_appointment_count})",
+            text=f"{label('today')} ({snapshot.today_appointment_count})",
             callback_data=_list_callback(PERIOD_TODAY, 1),
         ),
         "tomorrow": InlineKeyboardButton(
-            text=f"{_label('tomorrow', language)} ({snapshot.tomorrow_appointment_count})",
+            text=f"{label('tomorrow')} ({snapshot.tomorrow_appointment_count})",
             callback_data=_list_callback(PERIOD_TOMORROW, 1),
         ),
         "upcoming": InlineKeyboardButton(
-            text=_label("upcoming", language),
+            text=label("upcoming"),
             callback_data=_list_callback(PERIOD_UPCOMING, 1),
         ),
         "language": InlineKeyboardButton(
-            text=_label("language", language),
+            text=label("language"),
             callback_data=_callback("lang"),
         ),
     }

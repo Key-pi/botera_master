@@ -30,8 +30,9 @@
 | Решения, которых ждём от пользователя | `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance |
 | Принятые решения | `docs/discovery/DECISION_LOG.md` |
 | План мини-аппа и что уже построено (API: `apps/app_api`) | `docs/spec/MINI_APP_PLAN.md` |
-| Тексты бота (uk/ru/en) | `apps/bot/content.py` (реестр, 164 ключа) |
+| Тексты бота (uk/ru/en) | `apps/bot/content.py` (реестр, 177 ключей) |
 | Тексты мини-аппа (uk/ru/en) | `frontend/src/i18n/<язык>.json`; правки партнёра — `PartnerMiniAppSettings.text_overrides` |
+| Дизайн мини-аппа | `docs/spec/MINI_APP_PLAN.md` > Design; токены — `frontend/src/styles.css`, компоненты — `frontend/src/components/ui.tsx`, цвет партнёра — `PartnerMiniAppSettings.accent_color` + `frontend/src/shared/appearance.ts` |
 | Какой сервис вызывать из канала (бот, админка, мини-апп) | `docs/spec/ARCHITECTURE_DECISIONS.md` > Channel Parity |
 | Права владельца партнёра в админке | `apps/accounts/permissions.py` |
 | Коды диагностики и что реально пишется | `docs/spec/DIAGNOSTICS_TAXONOMY.md` > Implementation Status |
@@ -49,11 +50,11 @@
   - `DJANGO_SETTINGS_MODULE=core.settings.test .venv/Scripts/python manage.py check`
   - `DJANGO_SETTINGS_MODULE=core.settings.test .venv/Scripts/python manage.py makemigrations --check --dry-run`
   - `.venv/Scripts/python -m pytest -q`
-- Ожидаемые падения на Windows-хосте, не регрессии: 9 тестов в `test_docker_workflow.py`,
+- Ожидаемые падения на Windows-хосте, не регрессии: 10 тестов в `test_docker_workflow.py`,
   `test_operations_scripts.py`, `test_production_ingress.py` (запускают `.sh`, WinError 193).
   `.mo` не коммитятся: тестовая сессия сама компилирует устаревшие каталоги
   (`tests/conftest.py`, `tests/po_compile.py`), gettext для тестов не нужен. Всё остальное
-  должно проходить. На 2026-12-11 собирается 630 тестов; на Linux с Docker CLI проходят все, без
+  должно проходить. На 2026-12-11 собирается 642 теста; на Linux с Docker CLI проходят все, без
   `docker` в PATH четыре пропускаются (`skipif`, они вызывают `scripts/compose.sh … config`).
 - Мини-апп: `frontend/` (React + TypeScript + Vite, Node 22). Проверки — `npm --prefix frontend
   run check`, `npm --prefix frontend test`, `npm --prefix frontend run build`; после изменения API

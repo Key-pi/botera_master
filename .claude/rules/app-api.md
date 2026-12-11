@@ -47,3 +47,10 @@ paths:
 - Фронтенд: с Telegram говорит только `frontend/src/platform/`; правила (что свободно, что можно
   отменить или перенести) приходят из API, во фронтенде их не вычислять; тексты — во всех трёх
   языках `frontend/src/i18n/`; время показывать в часовом поясе партнёра из `/me`.
+- Дизайн (`MINI_APP_PLAN.md` > Design): цвета только через переменные `styles.css` поверх темы
+  Telegram, без своих hex в экранах и без веб-шрифтов; экраны собираются из
+  `components/ui.tsx` (Screen, Section/Row, Ticket, Badge, Segmented, EmptyState, Loading,
+  BottomBar) и `components/icons.tsx`. Шаги внутри одного экрана отдают кнопку «Назад»
+  через `useBackStep`. Тексты, которые уходят в `platform.confirm`, держать короче 200 символов.
+  Цвет партнёра (`/me` `accent_color`, `tint_background`) применяет только
+  `shared/appearance.ts`; новый цветной элемент берёт `--accent`/`--accent-text`, а не свой цвет.

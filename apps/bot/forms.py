@@ -9,7 +9,7 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.bot.content import TemplateDefinition
 from apps.bot.menus import MENU_ITEMS
-from apps.bot.mini_app_texts import MAX_MINI_APP_TEXT_LENGTH
+from apps.bot.mini_app_texts import mini_app_text_limit
 from apps.bot.models import BotInstance, PartnerTemplateOverride
 from apps.bot.services import (
     validate_bot_token_for_partner,
@@ -50,6 +50,7 @@ BOT_WORKSPACE_ACTION_SAVE_PENALTY_SETTINGS = "save_penalty_settings"
 BOT_WORKSPACE_ACTION_SAVE_PARTNER_SETTINGS = "save_partner_settings"
 BOT_WORKSPACE_ACTION_SAVE_MINI_APP = "save_mini_app"
 BOT_WORKSPACE_ACTION_SAVE_MINI_APP_TEXTS = "save_mini_app_texts"
+BOT_WORKSPACE_ACTION_SAVE_MINI_APP_LOOK = "save_mini_app_look"
 BOT_WORKSPACE_ACTION_SAVE_MENUS = "save_menus"
 BOT_WORKSPACE_ACTION_RESET_MENUS = "reset_menus"
 
@@ -235,10 +236,43 @@ class BotMiniAppWorkspaceForm(forms.Form):
         label=_("Chat menu button opens the app"),
         required=False,
         help_text=_(
-            "The button next to the message field opens the app for everyone in the bot "
-            "(clients and the master). Its label is the content key profile.menu_button."
+            "The button next to the message field opens the app in every chat with the bot, "
+            "so it works only while the Mini App for clients is on. Its label is the content "
+            "key profile.menu_button."
         ),
     )
+
+
+class BotMiniAppLookWorkspaceForm(forms.Form):
+    """The partner's own colors in the Mini App, over the user's Telegram theme."""
+
+    use_accent_color = forms.BooleanField(
+        label=_("Use our own main color"),
+        required=False,
+        help_text=_(
+            "Buttons, the chosen date and time, the active tab, and links take this color "
+            "instead of the accent of the client's Telegram theme. The app adjusts its shade "
+            "where needed so text stays readable in light and dark themes."
+        ),
+    )
+    accent_color = forms.CharField(
+        label=_("Main color"),
+        required=False,
+        initial="#2481cc",
+        widget=forms.TextInput(attrs={"type": "color"}),
+    )
+    tint_background = forms.BooleanField(
+        label=_("Tint the background"),
+        required=False,
+        help_text=_("A light tint of the main color on the page; cards keep the theme's color."),
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get("use_accent_color"):
+            cleaned["accent_color"] = ""
+            cleaned["tint_background"] = False
+        return cleaned
 
 
 class BotMiniAppTextsWorkspaceForm(forms.Form):
@@ -251,7 +285,7 @@ class BotMiniAppTextsWorkspaceForm(forms.Form):
             self.fields[key] = forms.CharField(
                 label=key,
                 required=False,
-                max_length=MAX_MINI_APP_TEXT_LENGTH,
+                max_length=mini_app_text_limit(key),
                 initial=overrides.get(key, ""),
                 help_text=default,
                 widget=(
@@ -288,6 +322,21 @@ class BotMenusWorkspaceForm(forms.Form):
                 self.fields[f"{menu}__{code}__inline"] = inline
                 rows.append(code)
             self.menu_rows[menu] = rows
+
+    def clean(self):
+        cleaned = super().clean()
+        for menu in MENU_ITEMS:
+            # An empty saved menu would quietly mean "the built-in menu" (reset does that),
+            # and the app button alone disappears whenever the app is off.
+            shown = [code for code in MENU_ITEMS[menu] if cleaned.get(f"{menu}__{code}__show")]
+            if not [code for code in shown if code != "open_app"]:
+                raise forms.ValidationError(
+                    _(
+                        "Keep at least one button besides the app button in each menu, or restore "
+                        "the built-in menus."
+                    )
+                )
+        return cleaned
 
     def menu_items(self, menu: str) -> list[dict]:
         """The shown buttons of ``menu`` sorted by their order, in the stored form."""

@@ -265,6 +265,15 @@ def test_start_router_sends_client_navigation_with_welcome(monkeypatch):
         "apps.bot.profile.menu_items_for_partner",
         lambda _partner, menu: DEFAULT_MENUS[menu],
     )
+    # ...and the built-in labels (no partner overrides to look up).
+    from apps.bot.content import SYSTEM_TEMPLATE_DEFINITION_BY_KEY
+
+    monkeypatch.setattr(
+        "apps.bot.profile.menu_label",
+        lambda *, partner, menu, item, language: SYSTEM_TEMPLATE_DEFINITION_BY_KEY[
+            f"menu.{menu}.{item}"
+        ].translations[language],
+    )
     router = build_partner_router()
     start_handler = next(
         handler.callback

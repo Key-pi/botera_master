@@ -1484,6 +1484,12 @@ export interface components {
         };
         /** MeOut */
         MeOut: {
+            /**
+             * Accent Color
+             * @description The partner's main color (#rrggbb); empty: the Telegram theme's accent
+             * @default
+             */
+            accent_color: string;
             client?: components["schemas"]["ClientOut"] | null;
             /** Language */
             language: string;
@@ -1499,6 +1505,12 @@ export interface components {
                     [key: string]: string;
                 };
             };
+            /**
+             * Tint Background
+             * @description Give the page background a light tint of the main color
+             * @default false
+             */
+            tint_background: boolean;
         };
         /** NoteIn */
         NoteIn: {
@@ -1723,6 +1735,12 @@ export interface components {
         };
         /** TelegramLoginOut */
         TelegramLoginOut: {
+            /**
+             * Accent Color
+             * @description The partner's main color (#rrggbb); empty: the Telegram theme's accent
+             * @default
+             */
+            accent_color: string;
             client?: components["schemas"]["ClientOut"] | null;
             /**
              * Expires In
@@ -1743,6 +1761,12 @@ export interface components {
                     [key: string]: string;
                 };
             };
+            /**
+             * Tint Background
+             * @description Give the page background a light tint of the main color
+             * @default false
+             */
+            tint_background: boolean;
             /** Token */
             token: string;
         };

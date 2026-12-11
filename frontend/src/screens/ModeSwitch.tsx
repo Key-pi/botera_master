@@ -1,4 +1,4 @@
-import { Button } from "../components/ui";
+import { Icon } from "../components/icons";
 import { useI18n } from "../i18n";
 import { useSession } from "../shared/session";
 
@@ -8,8 +8,9 @@ export function ModeSwitch() {
   const { me, mode, setMode } = useSession();
   if (!(me.roles.includes("master") && me.roles.includes("client"))) return null;
   return (
-    <Button variant="plain" onClick={() => setMode(mode === "master" ? "client" : "master")}>
+    <button type="button" className="mode-switch" onClick={() => setMode(mode === "master" ? "client" : "master")}>
+      <Icon name="swap" size={18} />
       {t(mode === "master" ? "app.asClient" : "app.asMaster")}
-    </Button>
+    </button>
   );
 }
