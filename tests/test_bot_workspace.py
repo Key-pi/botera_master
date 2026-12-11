@@ -463,6 +463,9 @@ def test_booking_workspace_saves_complete_rules_and_audit(bot_workspace_context)
         "near_fit_tolerance_minutes": 12,
         "cancellation_deadline_hours": 8,
         "required_booking_fields": ["phone"],
+        # The form was posted without the salon fields: the order stays, the box is unticked.
+        "booking_flow": "service_first",
+        "offer_any_master": False,
     }
 
 

@@ -66,15 +66,22 @@ export function BookingRow({
   );
 }
 
+/** In a salon the master's name leads the booking's line; a solo master's clients never see it. */
+export function useMasterName(appointment: { master_name?: string }): string {
+  const { me } = useSession();
+  return me.partner.has_several_masters ? (appointment.master_name ?? "") : "";
+}
+
 export function AppointmentRow({ appointment }: { appointment: AppointmentSummary }) {
   const { language, t } = useI18n();
   const { push } = useNavigation();
+  const masterName = useMasterName(appointment);
   return (
     <BookingRow
       startAt={appointment.start_at}
       endAt={appointment.end_at}
       badge={<Badge tone={statusTone(appointment.status)}>{t(statusKey(appointment.status))}</Badge>}
-      subtitle={`${appointment.lines.map((line) => line.name).join(", ")} · ${formatMoney(
+      subtitle={`${masterName ? `${masterName} · ` : ""}${appointment.lines.map((line) => line.name).join(", ")} · ${formatMoney(
         appointment.total_amount,
         appointment.currency,
         language,
@@ -101,9 +108,10 @@ export function NextVisitTicket({ appointment }: { appointment: AppointmentSumma
   const { language, t } = useI18n();
   const { timeZone } = useSession();
   const { push } = useNavigation();
+  const masterName = useMasterName(appointment);
   return (
     <Ticket
-      label={t("home.nextVisit")}
+      label={masterName ? `${t("home.nextVisit")} · ${masterName}` : t("home.nextVisit")}
       time={<TicketTime startAt={appointment.start_at} endAt={appointment.end_at} />}
       date={formatDate(appointment.start_at, timeZone, language)}
       status={<Badge tone={statusTone(appointment.status)}>{t(statusKey(appointment.status))}</Badge>}

@@ -46,6 +46,10 @@ class AppointmentServiceItemInput:
     currency: str = ""
     duration_minutes: int | None = None
     sort_order: int = 0
+    # What the line counts as its standard terms (a salon master's own price and duration);
+    # empty: the catalog. A line is marked overridden only when it differs from these.
+    standard_price_amount: int | None = None
+    standard_duration_minutes: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1065,8 +1069,18 @@ def _snapshot_catalog_service(
         "currency": currency,
         "duration_minutes": duration_minutes,
         "is_custom": False,
-        "is_overridden": price_amount != service.price_amount
-        or duration_minutes != service.duration_minutes,
+        "is_overridden": price_amount
+        != (
+            service.price_amount
+            if item.standard_price_amount is None
+            else item.standard_price_amount
+        )
+        or duration_minutes
+        != (
+            service.duration_minutes
+            if item.standard_duration_minutes is None
+            else item.standard_duration_minutes
+        ),
         "sort_order": item.sort_order or index,
     }
 

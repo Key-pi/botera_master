@@ -330,6 +330,8 @@ def update_schedule_settings(
     near_fit_tolerance_minutes: int | None = None,
     cancellation_deadline_hours: int | None = None,
     require_phone_for_booking: bool | None = None,
+    booking_flow: str | None = None,
+    offer_any_master: bool | None = None,
 ) -> PartnerScheduleSettings:
     """Update partner-owned schedule settings through explicit validation."""
 
@@ -346,6 +348,8 @@ def update_schedule_settings(
         _validate_cancellation_deadline(cancellation_deadline_hours)
     if require_phone_for_booking is not None:
         _validate_require_phone_for_booking(require_phone_for_booking)
+    if booking_flow is not None and booking_flow not in PartnerScheduleSettings.BookingFlow.values:
+        raise ValidationError({"booking_flow": "Choose the booking order."})
 
     with transaction.atomic():
         schedule_settings, _created = (
@@ -363,6 +367,10 @@ def update_schedule_settings(
             schedule_settings.cancellation_deadline_hours = cancellation_deadline_hours
         if require_phone_for_booking is not None:
             schedule_settings.require_phone_for_booking = require_phone_for_booking
+        if booking_flow is not None:
+            schedule_settings.booking_flow = booking_flow
+        if offer_any_master is not None:
+            schedule_settings.offer_any_master = bool(offer_any_master)
         schedule_settings.save()
         record_audit_event(
             partner=partner,
@@ -379,6 +387,8 @@ def update_schedule_settings(
                 "required_booking_fields": (
                     ["phone"] if schedule_settings.require_phone_for_booking else []
                 ),
+                "booking_flow": schedule_settings.booking_flow,
+                "offer_any_master": schedule_settings.offer_any_master,
             },
         )
     return schedule_settings

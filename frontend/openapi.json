@@ -46,6 +46,11 @@
             "title": "Lines",
             "type": "array"
           },
+          "master_name": {
+            "default": "",
+            "title": "Master Name",
+            "type": "string"
+          },
           "master_proposal": {
             "anyOf": [
               {
@@ -156,6 +161,11 @@
             "title": "Lines",
             "type": "array"
           },
+          "master_name": {
+            "default": "",
+            "title": "Master Name",
+            "type": "string"
+          },
           "penalties_total_amount": {
             "title": "Penalties Total Amount",
             "type": "integer"
@@ -264,6 +274,18 @@
             "title": "Comment",
             "type": "string"
           },
+          "master_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The slot's master (salons); empty: the salon's first master",
+            "title": "Master Id"
+          },
           "service_ids": {
             "items": {
               "type": "string"
@@ -284,6 +306,65 @@
           "start_at"
         ],
         "title": "BookingIn",
+        "type": "object"
+      },
+      "BookingMasterOut": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "duration_minutes": {
+            "title": "Duration Minutes",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "service_total_amount": {
+            "title": "Service Total Amount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "service_total_amount",
+          "duration_minutes",
+          "currency"
+        ],
+        "title": "BookingMasterOut",
+        "type": "object"
+      },
+      "BookingMastersOut": {
+        "properties": {
+          "masters": {
+            "items": {
+              "$ref": "#/components/schemas/BookingMasterOut"
+            },
+            "title": "Masters",
+            "type": "array"
+          },
+          "offer_any_master": {
+            "title": "Offer Any Master",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "masters",
+          "offer_any_master"
+        ],
+        "title": "BookingMastersOut",
         "type": "object"
       },
       "BookingResultOut": {
@@ -568,12 +649,31 @@
       },
       "CatalogOut": {
         "properties": {
+          "booking_flow": {
+            "default": "service_first",
+            "description": "service_first or master_first (salons)",
+            "title": "Booking Flow",
+            "type": "string"
+          },
           "categories": {
             "items": {
               "$ref": "#/components/schemas/CategoryOut"
             },
             "title": "Categories",
             "type": "array"
+          },
+          "masters": {
+            "description": "Working masters; more than one means a salon",
+            "items": {
+              "$ref": "#/components/schemas/MasterOut"
+            },
+            "title": "Masters",
+            "type": "array"
+          },
+          "offer_any_master": {
+            "default": true,
+            "title": "Offer Any Master",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1329,6 +1429,29 @@
         "title": "MasterClientOut",
         "type": "object"
       },
+      "MasterOut": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description"
+        ],
+        "title": "MasterOut",
+        "type": "object"
+      },
       "MasterServiceOut": {
         "properties": {
           "category_name": {
@@ -1487,6 +1610,12 @@
           "currency": {
             "title": "Currency",
             "type": "string"
+          },
+          "has_several_masters": {
+            "default": false,
+            "description": "A salon: clients choose a master when booking",
+            "title": "Has Several Masters",
+            "type": "boolean"
           },
           "language": {
             "title": "Language",
@@ -1860,6 +1989,18 @@
       },
       "ServiceSelectionIn": {
         "properties": {
+          "master_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The chosen master (salons)",
+            "title": "Master Id"
+          },
           "service_ids": {
             "items": {
               "type": "string"
@@ -1885,6 +2026,23 @@
           "is_near_fit": {
             "title": "Is Near Fit",
             "type": "boolean"
+          },
+          "master_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The master of this slot (salons)",
+            "title": "Master Id"
+          },
+          "master_name": {
+            "default": "",
+            "title": "Master Name",
+            "type": "string"
           },
           "start_at": {
             "title": "Start At",
@@ -3037,6 +3195,7 @@
     },
     "/api/app/v1/client/booking/dates": {
       "get": {
+        "description": "``master``: a master's id, ``any`` for any free master, empty for the first master.",
         "operationId": "apps_app_api_client_booking_dates",
         "parameters": [
           {
@@ -3045,6 +3204,16 @@
             "required": true,
             "schema": {
               "title": "Services",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "master",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Master",
               "type": "string"
             }
           }
@@ -3132,6 +3301,103 @@
         ]
       }
     },
+    "/api/app/v1/client/booking/masters": {
+      "get": {
+        "operationId": "apps_app_api_client_booking_masters",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "services",
+            "required": true,
+            "schema": {
+              "title": "Services",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingMastersOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Masters who perform the chosen services (salons)",
+        "tags": [
+          "client"
+        ]
+      }
+    },
     "/api/app/v1/client/booking/slots": {
       "get": {
         "operationId": "apps_app_api_client_booking_slots",
@@ -3151,6 +3417,16 @@
             "required": true,
             "schema": {
               "title": "Date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "master",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Master",
               "type": "string"
             }
           }
@@ -3461,8 +3737,20 @@
     },
     "/api/app/v1/client/catalog": {
       "get": {
+        "description": "The salon's services; with ``master`` (salons, master first) only theirs, at their terms.",
         "operationId": "apps_app_api_client_catalog",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "master",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Master",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

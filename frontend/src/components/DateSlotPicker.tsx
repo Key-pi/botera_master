@@ -27,6 +27,7 @@ export function DateSlotPicker({
   loadSlots,
   onPick,
   selected = [],
+  showMaster = false,
 }: {
   queryKey: readonly unknown[];
   loadDates: () => Promise<{ dates: DateOption[] }>;
@@ -34,6 +35,8 @@ export function DateSlotPicker({
   onPick: (slot: SlotOption) => void;
   /** Slots already chosen (several can be picked, e.g. a master's proposal). */
   selected?: string[];
+  /** Salons, any free master: name the master under each time. */
+  showMaster?: boolean;
 }) {
   const { language, t } = useI18n();
   const { timeZone, platform } = useSession();
@@ -97,6 +100,9 @@ export function DateSlotPicker({
                     onClick={() => onPick(slot)}
                   >
                     {formatTime(slot.start_at, timeZone, language)}
+                    {showMaster && slot.master_name ? (
+                      <span className="time-chip-master">{slot.master_name.split(" ")[0]}</span>
+                    ) : null}
                     {slot.is_near_fit ? <span className="time-chip-note">{t("booking.nearFit")}</span> : null}
                   </button>
                 );

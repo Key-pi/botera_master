@@ -12,7 +12,9 @@ import {
   ErrorView,
   Field,
   Loading,
+  Monogram,
   Notice,
+  Row,
   Screen,
   Section,
   Ticket,
@@ -23,7 +25,10 @@ import { useBackStep, useNavigation } from "../shared/navigation";
 import { useSession } from "../shared/session";
 import { TicketTime } from "./AppointmentCard";
 
-type Step = "services" | "time" | "confirm" | "done";
+type Step = "master" | "services" | "time" | "confirm" | "done";
+
+/** "Any free master" in the master step (salons). */
+const ANY = "any";
 
 export function Booking() {
   const { language, t } = useI18n();
@@ -31,14 +36,9 @@ export function Booking() {
   const { reset, markDirection } = useNavigation();
   const queryClient = useQueryClient();
   const [step, setStepState] = useState<Step>("services");
-  const setStep = useCallback(
-    (next: Step) => {
-      markDirection(next === "services" || (next === "time" && step === "confirm") ? "back" : "forward");
-      setStepState(next);
-    },
-    [markDirection, step],
-  );
   const [selected, setSelected] = useState<string[]>([]);
+  // A master's id, ANY, or null (none chosen yet, or a solo master's salon).
+  const [master, setMaster] = useState<string | null>(null);
   const [slot, setSlot] = useState<SlotOption | null>(null);
   const [comment, setComment] = useState("");
   const [phone, setPhone] = useState("");
@@ -46,17 +46,54 @@ export function Booking() {
   const idempotencyKey = useRef(newIdempotencyKey());
 
   const catalog = useQuery({
-    queryKey: ["catalog"],
+    queryKey: ["catalog", ""],
     queryFn: () => call(api.GET("/api/app/v1/client/catalog")),
   });
-  const summary = useQuery({
-    queryKey: ["summary", selected],
+  const salon = (catalog.data?.masters?.length ?? 0) > 1;
+  const masterFirst = salon && catalog.data?.booking_flow === "master_first";
+  const chosenMaster = master && master !== ANY ? master : null;
+  // Master first: the chosen master's own services and prices.
+  const masterCatalog = useQuery({
+    queryKey: ["catalog", chosenMaster],
     queryFn: () =>
-      call(api.POST("/api/app/v1/client/booking/summary", { body: { service_ids: selected } })),
+      call(api.GET("/api/app/v1/client/catalog", { params: { query: { master: chosenMaster ?? "" } } })),
+    enabled: masterFirst && chosenMaster !== null,
+  });
+  const shownCatalog = masterFirst && chosenMaster ? masterCatalog : catalog;
+  const summaryMaster = slot?.master_id ?? chosenMaster;
+  const summary = useQuery({
+    queryKey: ["summary", selected, summaryMaster],
+    queryFn: () =>
+      call(
+        api.POST("/api/app/v1/client/booking/summary", {
+          body: { service_ids: selected, master_id: summaryMaster },
+        }),
+      ),
     enabled: selected.length > 0,
   });
   const services = useMemo(() => selected.join(","), [selected]);
   const needsPhone = summary.data?.missing_profile_fields.includes("phone") ?? false;
+
+  // The order of steps: a solo master's clients never see a master step.
+  const order: Step[] = !salon
+    ? ["services", "time", "confirm"]
+    : masterFirst
+      ? ["master", "services", "time", "confirm"]
+      : ["services", "master", "time", "confirm"];
+  const current: Step = step === "services" && masterFirst && master === null ? "master" : step;
+  const previous: Step | null = (() => {
+    const index = order.indexOf(current);
+    return index > 0 ? (order[index - 1] ?? null) : null;
+  })();
+  const next = (from: Step): Step => order[order.indexOf(from) + 1] ?? "confirm";
+
+  const go = useCallback(
+    (to: Step, direction: "forward" | "back") => {
+      markDirection(direction);
+      setStepState(to);
+    },
+    [markDirection],
+  );
 
   const book = useMutation({
     mutationFn: async () => {
@@ -65,7 +102,12 @@ export function Booking() {
       }
       return call(
         api.POST("/api/app/v1/client/bookings", {
-          body: { service_ids: selected, start_at: slot?.start_at ?? "", comment },
+          body: {
+            service_ids: selected,
+            start_at: slot?.start_at ?? "",
+            comment,
+            master_id: slot?.master_id ?? chosenMaster,
+          },
           params: { header: { "Idempotency-Key": idempotencyKey.current } },
         }),
       );
@@ -74,23 +116,28 @@ export function Booking() {
       platform.haptic("success");
       queryClient.setQueryData(["appointment", result.appointment.id], result.appointment);
       void queryClient.invalidateQueries({ queryKey: ["appointments"] });
-      setStep("done");
+      go("done", "forward");
     },
     onError: () => platform.haptic("error"),
   });
 
   // Telegram's back button steps back through the booking before it leaves it.
-  const previous: Step | null = step === "time" ? "services" : step === "confirm" ? "time" : null;
   const bookingPending = book.isPending;
   const stepBack = useCallback(() => {
-    if (previous && !bookingPending) setStepState(previous);
-  }, [previous, bookingPending]);
-  useBackStep(previous ? stepBack : null);
+    if (!previous || bookingPending) return;
+    if (previous === "master" && masterFirst) {
+      setMaster(null);
+      setSelected([]);
+    }
+    if (previous === "time") setSlot(null);
+    go(previous, "back");
+  }, [previous, bookingPending, masterFirst, go]);
+  useBackStep(previous && current !== "done" ? stepBack : null);
 
   const toggle = (id: string) =>
-    setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+    setSelected((items) => (items.includes(id) ? items.filter((item) => item !== id) : [...items, id]));
 
-  if (step === "done" && book.data) {
+  if (current === "done" && book.data) {
     return (
       <Screen key="done">
         <div className="success">
@@ -108,31 +155,65 @@ export function Booking() {
     );
   }
 
-  if (step === "time") {
+  if (current === "master") {
+    const pick = (value: string) => {
+      platform.haptic("light");
+      setMaster(value);
+      go(masterFirst ? "services" : "time", "forward");
+    };
+    return (
+      <Screen key="master" title={t("booking.chooseMaster")}>
+        {masterFirst ? (
+          <MasterPicker
+            options={(catalog.data?.masters ?? []).map((item) => ({ ...item, detail: null }))}
+            offerAny={catalog.data?.offer_any_master ?? false}
+            onPick={pick}
+          />
+        ) : (
+          <MastersForServices services={services} onPick={pick} />
+        )}
+      </Screen>
+    );
+  }
+
+  if (current === "time") {
+    const masterParam = master ?? "";
     return (
       <Screen key="time" title={t("booking.chooseTime")}>
         <DateSlotPicker
-          queryKey={["booking", services]}
+          queryKey={["booking", services, masterParam]}
+          showMaster={master === ANY}
           loadDates={() =>
-            call(api.GET("/api/app/v1/client/booking/dates", { params: { query: { services } } }))
+            call(
+              api.GET("/api/app/v1/client/booking/dates", {
+                params: { query: { services, master: masterParam } },
+              }),
+            )
           }
           loadSlots={(date) =>
-            call(api.GET("/api/app/v1/client/booking/slots", { params: { query: { services, date } } }))
+            call(
+              api.GET("/api/app/v1/client/booking/slots", {
+                params: { query: { services, date, master: masterParam } },
+              }),
+            )
           }
           onPick={(picked) => {
             setSlot(picked);
             idempotencyKey.current = newIdempotencyKey();
-            setStep("confirm");
+            go("confirm", "forward");
           }}
         />
       </Screen>
     );
   }
 
-  if (step === "confirm" && slot && summary.data) {
+  if (current === "confirm" && slot && summary.data) {
+    const masterName =
+      slot.master_name || catalog.data?.masters?.find((item) => item.id === chosenMaster)?.name || "";
     return (
       <Screen key="confirm" title={t("booking.confirmTitle")}>
         <Ticket
+          label={salon && masterName ? masterName : undefined}
           time={<TicketTime startAt={slot.start_at} endAt={slot.end_at} />}
           date={formatDate(slot.start_at, timeZone, language)}
         >
@@ -183,12 +264,14 @@ export function Booking() {
 
   return (
     <Screen key="services" title={t("booking.chooseServices")}>
-      {catalog.isPending ? <Loading rows={4} /> : null}
-      {catalog.isError ? <ErrorView error={catalog.error} onRetry={() => catalog.refetch()} /> : null}
-      {catalog.data && !catalog.data.categories.length ? (
+      {shownCatalog.isPending ? <Loading rows={4} /> : null}
+      {shownCatalog.isError ? (
+        <ErrorView error={shownCatalog.error} onRetry={() => shownCatalog.refetch()} />
+      ) : null}
+      {shownCatalog.data && !shownCatalog.data.categories.length ? (
         <EmptyState icon="sparkle" text={t("booking.noServices")} />
       ) : null}
-      {catalog.data?.categories.map((category) => (
+      {shownCatalog.data?.categories.map((category) => (
         <Section key={category.id} title={category.name}>
           {category.services.map((service) => (
             <label key={service.id} className={`option${selected.includes(service.id) ? " option-on" : ""}`}>
@@ -223,12 +306,96 @@ export function Booking() {
               <span className="bottom-total-note">{formatDuration(summary.data.duration_minutes, language)}</span>
             </span>
           ) : null}
-          <Button disabled={!summary.data} onClick={() => setStep("time")}>
+          <Button disabled={!summary.data} onClick={() => go(next("services"), "forward")}>
             {t("booking.next")}
           </Button>
         </BottomBar>
       ) : null}
       {summary.isError ? <ErrorView error={summary.error} /> : null}
     </Screen>
+  );
+}
+
+interface MasterOption {
+  id: string;
+  name: string;
+  description: string;
+  /** Total price and time for the chosen services (service first). */
+  detail: { amount: number; currency: string; minutes: number } | null;
+}
+
+/** Service first: the masters who perform every chosen service, with their totals. */
+function MastersForServices({ services, onPick }: { services: string; onPick: (value: string) => void }) {
+  const masters = useQuery({
+    queryKey: ["booking", "masters", services],
+    queryFn: () =>
+      call(api.GET("/api/app/v1/client/booking/masters", { params: { query: { services } } })),
+  });
+  const { t } = useI18n();
+  if (masters.isPending) return <Loading rows={3} />;
+  if (masters.isError) return <ErrorView error={masters.error} onRetry={() => masters.refetch()} />;
+  if (!masters.data.masters.length) return <EmptyState icon="profile" text={t("booking.noMaster")} />;
+  return (
+    <MasterPicker
+      options={masters.data.masters.map((item) => ({
+        id: item.id,
+        name: item.name,
+        description: item.description,
+        detail: { amount: item.service_total_amount, currency: item.currency, minutes: item.duration_minutes },
+      }))}
+      offerAny={masters.data.offer_any_master && masters.data.masters.length > 1}
+      onPick={onPick}
+    />
+  );
+}
+
+function MasterPicker({
+  options,
+  offerAny,
+  onPick,
+}: {
+  options: MasterOption[];
+  offerAny: boolean;
+  onPick: (value: string) => void;
+}) {
+  const { language, t } = useI18n();
+  return (
+    <>
+      {offerAny ? (
+        <Section>
+          <Row
+            leading={
+              <span className="icon-tile tone-accent">
+                <Icon name="sparkle" size={20} />
+              </span>
+            }
+            title={t("booking.anyMaster")}
+            subtitle={t("booking.anyMasterHint")}
+            chevron
+            onClick={() => onPick(ANY)}
+          />
+        </Section>
+      ) : null}
+      <Section>
+        {options.map((option) => (
+          <Row
+            key={option.id}
+            leading={<Monogram name={option.name} />}
+            title={option.name}
+            subtitle={option.description || undefined}
+            detail={
+              option.detail ? (
+                <span className="master-detail">
+                  <span className="strong">{formatMoney(option.detail.amount, option.detail.currency, language)}</span>
+                  <span className="small">{formatDuration(option.detail.minutes, language)}</span>
+                </span>
+              ) : undefined
+            }
+            chevron
+            onClick={() => onPick(option.id)}
+          />
+        ))}
+      </Section>
+    </>
   );
 }

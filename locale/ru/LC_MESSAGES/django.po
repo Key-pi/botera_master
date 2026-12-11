@@ -6087,3 +6087,15 @@ msgstr "Сохранить услуги"
 
 msgid "Service from the catalog"
 msgstr "Услуга из каталога"
+
+msgid "Booking order in a salon"
+msgstr "Порядок записи в салоне"
+
+msgid "Used once the salon has more than one working master (Masters page)."
+msgstr "Действует, когда в салоне больше одного мастера (страница «Мастера»)."
+
+msgid "Offer any free master"
+msgstr "Предлагать любого свободного мастера"
+
+msgid "Clients can skip choosing and see every free time; the first free master in the salon's order gets the booking."
+msgstr "Клиент может не выбирать мастера и увидеть всё свободное время; запись получает первый свободный мастер по порядку салона."

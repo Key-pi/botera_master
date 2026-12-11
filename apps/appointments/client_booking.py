@@ -49,6 +49,9 @@ from apps.schedule.selectors import (
     availability_windows_for_resource,
     blocked_times_for_resource,
     effective_schedule_settings,
+    master_for_partner,
+    master_service_terms,
+    masters_for_services,
 )
 from apps.schedule.services import (
     GeneratedSlot,
@@ -121,6 +124,17 @@ class BookingSlotOption:
     start_at: datetime
     end_at: datetime
     is_near_fit: bool
+    # Salons: the master this slot is with (set when searching "any free master").
+    booking_resource: BookingResource | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class BookingMasterOption:
+    """A master who performs every selected service, with their total price and time."""
+
+    booking_resource: BookingResource
+    service_total_amount: int
+    duration_minutes: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,13 +275,22 @@ def build_booking_summary(
     *,
     partner: Partner,
     selected_service_ids: Iterable[UUID | str],
+    booking_resource: BookingResource | None = None,
 ) -> BookingSummary:
-    """Validate selected services and build a client-visible summary."""
+    """Validate selected services and build a client-visible summary.
+
+    With a master (salons), lines carry that master's own price and duration; without one,
+    the catalog's.
+    """
 
     services = _active_services_for_selection(
         partner=partner,
         selected_service_ids=selected_service_ids,
     )
+    if booking_resource is not None:
+        return _master_booking_summary(
+            partner=partner, booking_resource=booking_resource, services=services
+        )
     service_lines = tuple(_service_line(service) for service in services)
     service_total_amount = sum(line.price_amount for line in service_lines)
     duration_minutes = sum(line.duration_minutes for line in service_lines)
@@ -282,6 +305,50 @@ def build_booking_summary(
     )
 
 
+def booking_masters_for_services(
+    *,
+    partner: Partner,
+    selected_service_ids: Iterable[UUID | str],
+) -> tuple[BookingMasterOption, ...]:
+    """Active masters who perform every selected service, in the salon's order (salons)."""
+
+    services = _active_services_for_selection(
+        partner=partner,
+        selected_service_ids=selected_service_ids,
+    )
+    return tuple(
+        BookingMasterOption(
+            booking_resource=master,
+            service_total_amount=sum(term.price_amount for term in terms),
+            duration_minutes=sum(term.duration_minutes for term in terms),
+        )
+        for master, terms in masters_for_services(partner=partner, services=services)
+    )
+
+
+def resolve_booking_master(
+    *,
+    partner: Partner,
+    booking_resource_id: UUID | str | None,
+) -> BookingResource:
+    """The master a client named, or the salon's first master when none is named.
+
+    Raises when the id is not an active master of this partner, so callback data or a request
+    body can never pick another partner's calendar.
+    """
+
+    if booking_resource_id in (None, ""):
+        return get_or_create_default_booking_resource(partner=partner)
+    try:
+        master_id = UUID(str(booking_resource_id))
+    except (TypeError, ValueError) as exc:
+        raise ValidationError({"master": "Unknown master."}) from exc
+    master = master_for_partner(partner=partner, master_id=master_id)
+    if master is None or not master.is_active:
+        raise ValidationError({"master": "Unknown master."})
+    return master
+
+
 def available_booking_dates(
     *,
     partner: Partner,
@@ -289,6 +356,7 @@ def available_booking_dates(
     start_date: date,
     days: int,
     booking_resource: BookingResource | None = None,
+    any_master: bool = False,
     page: int = 1,
     per_page: int | None = BOOKING_DATES_PAGE_SIZE,
     now: datetime | None = None,
@@ -304,6 +372,7 @@ def available_booking_dates(
         start_date=start_date,
         days=days,
         booking_resource=booking_resource,
+        any_master=any_master,
         now=now,
     )
     return _paginate(options, page=page, per_page=per_page)
@@ -316,6 +385,7 @@ def available_booking_months(
     start_date: date,
     days: int,
     booking_resource: BookingResource | None = None,
+    any_master: bool = False,
     page: int = 1,
     per_page: int | None = BOOKING_MONTHS_PAGE_SIZE,
     now: datetime | None = None,
@@ -330,6 +400,7 @@ def available_booking_months(
         start_date=start_date,
         days=days,
         booking_resource=booking_resource,
+        any_master=any_master,
         now=now,
     )
     date_counts: dict[date, int] = {}
@@ -349,20 +420,40 @@ def available_booking_slots(
     selected_service_ids: Iterable[UUID | str],
     local_date: date,
     booking_resource: BookingResource | None = None,
+    any_master: bool = False,
     page: int = 1,
     per_page: int | None = BOOKING_SLOTS_PAGE_SIZE,
     now: datetime | None = None,
 ) -> Page[BookingSlotOption]:
-    """Return concrete slots for a selected local date."""
+    """Return concrete slots for a selected local date.
 
+    ``any_master`` (salons): every start time at which some suitable master is free; each
+    slot names the first such master in the salon's order, with that master's duration.
+    """
+
+    if any_master:
+        slots = _any_master_slot_options(
+            partner=partner,
+            selected_service_ids=selected_service_ids,
+            local_date=local_date,
+            now=now,
+        )
+        return _paginate(slots, page=page, per_page=per_page)
     booking_resource = booking_resource or get_or_create_default_booking_resource(partner=partner)
-    summary = build_booking_summary(partner=partner, selected_service_ids=selected_service_ids)
-    slots = _slot_options_for_local_date(
+    summary = build_booking_summary(
         partner=partner,
+        selected_service_ids=selected_service_ids,
         booking_resource=booking_resource,
-        duration_minutes=summary.duration_minutes,
-        local_date=local_date,
-        now=now,
+    )
+    slots = tuple(
+        _with_master(slot, booking_resource)
+        for slot in _slot_options_for_local_date(
+            partner=partner,
+            booking_resource=booking_resource,
+            duration_minutes=summary.duration_minutes,
+            local_date=local_date,
+            now=now,
+        )
     )
     return _paginate(slots, page=page, per_page=per_page)
 
@@ -384,7 +475,11 @@ def confirm_client_booking(
     _validate_aware_datetime(start_at, "start_at")
 
     booking_resource = booking_resource or get_or_create_default_booking_resource(partner=partner)
-    summary = build_booking_summary(partner=partner, selected_service_ids=selected_service_ids)
+    summary = build_booking_summary(
+        partner=partner,
+        selected_service_ids=selected_service_ids,
+        booking_resource=booking_resource,
+    )
     schedule_settings = _schedule_settings_for_booking(partner)
     if BOOKING_PROFILE_FIELD_PHONE in missing_booking_profile_fields(
         partner=partner,
@@ -1037,11 +1132,24 @@ def _available_booking_date_options(
     days: int,
     booking_resource: BookingResource | None,
     now: datetime | None,
+    any_master: bool = False,
 ) -> tuple[BookingDateOption, ...]:
     """Compute a date range while loading schedule and busy data only once."""
 
+    if any_master:
+        return _any_master_date_options(
+            partner=partner,
+            selected_service_ids=selected_service_ids,
+            start_date=start_date,
+            days=days,
+            now=now,
+        )
     booking_resource = booking_resource or get_or_create_default_booking_resource(partner=partner)
-    summary = build_booking_summary(partner=partner, selected_service_ids=selected_service_ids)
+    summary = build_booking_summary(
+        partner=partner,
+        selected_service_ids=selected_service_ids,
+        booking_resource=booking_resource,
+    )
     return _available_date_options_for_duration(
         partner=partner,
         booking_resource=booking_resource,
@@ -1049,6 +1157,125 @@ def _available_booking_date_options(
         start_date=start_date,
         days=days,
         now=now,
+    )
+
+
+def _any_master_date_options(
+    *,
+    partner: Partner,
+    selected_service_ids: Iterable[UUID | str],
+    start_date: date,
+    days: int,
+    now: datetime | None,
+) -> tuple[BookingDateOption, ...]:
+    """Dates on which some suitable master is free; slot counts are distinct start times."""
+
+    by_date: dict[date, list[BookingDateOption]] = {}
+    for option in booking_masters_for_services(
+        partner=partner, selected_service_ids=selected_service_ids
+    ):
+        for day in _available_date_options_for_duration(
+            partner=partner,
+            booking_resource=option.booking_resource,
+            duration_minutes=option.duration_minutes,
+            start_date=start_date,
+            days=days,
+            now=now,
+        ):
+            by_date.setdefault(day.local_date, []).append(day)
+    merged = []
+    for local_date in sorted(by_date):
+        slots = _any_master_slot_options(
+            partner=partner,
+            selected_service_ids=selected_service_ids,
+            local_date=local_date,
+            now=now,
+        )
+        if slots:
+            merged.append(
+                BookingDateOption(
+                    local_date=local_date,
+                    slot_count=len(slots),
+                    first_slot_at=slots[0].start_at,
+                    has_near_fit=any(slot.is_near_fit for slot in slots),
+                )
+            )
+    return tuple(merged)
+
+
+def _any_master_slot_options(
+    *,
+    partner: Partner,
+    selected_service_ids: Iterable[UUID | str],
+    local_date: date,
+    now: datetime | None,
+) -> tuple[BookingSlotOption, ...]:
+    """Each free start time once, with the first suitable master in the salon's order.
+
+    A normal fit by a later master wins over a near-fit by an earlier one, so "any master"
+    never asks the client to wait for a confirmation another master would not need.
+    """
+
+    chosen: dict[datetime, BookingSlotOption] = {}
+    for option in booking_masters_for_services(
+        partner=partner, selected_service_ids=selected_service_ids
+    ):
+        for slot in _slot_options_for_local_date(
+            partner=partner,
+            booking_resource=option.booking_resource,
+            duration_minutes=option.duration_minutes,
+            local_date=local_date,
+            now=now,
+        ):
+            previous = chosen.get(slot.start_at)
+            if previous is None or (previous.is_near_fit and not slot.is_near_fit):
+                chosen[slot.start_at] = _with_master(slot, option.booking_resource)
+    return tuple(chosen[start] for start in sorted(chosen))
+
+
+def _with_master(slot: BookingSlotOption, booking_resource: BookingResource) -> BookingSlotOption:
+    return BookingSlotOption(
+        start_at=slot.start_at,
+        end_at=slot.end_at,
+        is_near_fit=slot.is_near_fit,
+        booking_resource=booking_resource,
+    )
+
+
+def _master_booking_summary(
+    *,
+    partner: Partner,
+    booking_resource: BookingResource,
+    services: tuple[Service, ...],
+) -> BookingSummary:
+    terms = (
+        master_service_terms(partner=partner, master=booking_resource, services=services)
+        if booking_resource.is_active
+        else None
+    )
+    if terms is None:
+        raise ValidationError({"master": "This master does not perform the selected services."})
+    service_lines = tuple(
+        _service_line(
+            term.service, price_amount=term.price_amount, duration_minutes=term.duration_minutes
+        )
+        for term in terms
+    )
+    return BookingSummary(
+        service_lines=service_lines,
+        service_inputs=tuple(
+            AppointmentServiceItemInput(
+                service=term.service,
+                price_amount=term.price_amount if term.is_own_price else None,
+                duration_minutes=term.duration_minutes if term.is_own_duration else None,
+                standard_price_amount=term.price_amount,
+                standard_duration_minutes=term.duration_minutes,
+            )
+            for term in terms
+        ),
+        duration_minutes=sum(line.duration_minutes for line in service_lines),
+        service_total_amount=sum(line.price_amount for line in service_lines),
+        currency=_single_currency(line.currency for line in service_lines),
     )
 
 
@@ -1481,16 +1708,21 @@ def _unique_service_ids(selected_service_ids: Iterable[UUID | str]) -> tuple[UUI
     return tuple(ids)
 
 
-def _service_line(service: Service) -> BookingServiceLine:
+def _service_line(
+    service: Service,
+    *,
+    price_amount: int | None = None,
+    duration_minutes: int | None = None,
+) -> BookingServiceLine:
     return BookingServiceLine(
         service_id=service.id,
         category_id=service.category_id,
         category_name=service.category.name,
         name=service.name,
         description=service.description,
-        price_amount=service.price_amount,
+        price_amount=service.price_amount if price_amount is None else price_amount,
         currency=service.currency,
-        duration_minutes=service.duration_minutes,
+        duration_minutes=service.duration_minutes if duration_minutes is None else duration_minutes,
     )
 
 

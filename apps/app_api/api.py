@@ -25,6 +25,7 @@ from apps.appointments.client_booking import missing_booking_profile_fields
 from apps.bot.selectors import mini_app_settings_for_partner
 from apps.catalog.models import DEFAULT_CURRENCY
 from apps.clients.selectors import client_profile_for_telegram_identity
+from apps.schedule.selectors import partner_has_several_masters
 
 api = NinjaAPI(
     title="BoteraMaster App API",
@@ -154,6 +155,7 @@ def me_payload(session: AppSession, *, roles: list[str] | None = None) -> dict:
             "timezone": partner.timezone,
             "language": partner.default_language,
             "currency": DEFAULT_CURRENCY,
+            "has_several_masters": partner_has_several_masters(partner),
         },
         "client": client,
         "text_overrides": app_settings.text_overrides or {},

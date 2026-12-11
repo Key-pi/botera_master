@@ -73,6 +73,12 @@ def dates_out(horizon, options) -> dict:
     }
 
 
+def _slot_master(booking_resource) -> dict:
+    if booking_resource is None:
+        return {}
+    return {"master_id": str(booking_resource.id), "master_name": booking_resource.name}
+
+
 def slots_out(local_date: date, options) -> dict:
     return {
         "date": local_date.isoformat(),
@@ -81,6 +87,7 @@ def slots_out(local_date: date, options) -> dict:
                 "start_at": option.start_at.isoformat(),
                 "end_at": option.end_at.isoformat(),
                 "is_near_fit": option.is_near_fit,
+                **_slot_master(getattr(option, "booking_resource", None)),
             }
             for option in options
         ],

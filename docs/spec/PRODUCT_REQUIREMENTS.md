@@ -602,8 +602,13 @@ Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
   unticks a service or sets an own price or duration for that master.
 - Each master has an own calendar: working hours, blocked time, and bookings added in the admin
   calendar (its Master selector) belong to that master and never overlap within it.
-- Clients still book the first master in the bot and the Mini App; choosing a master comes in
-  phase 2.
+- One product for any business (user, 2026-12-11): a solo master sees no salon step while they
+  have one working master.
+- In the Mini App a salon's client picks a master (or "any free master" if the salon offers it)
+  before or after the services, as set in Bot > Booking (booking order); the client sees the
+  master's own price and duration, and the master's name on the booking. With "any free master"
+  each free time is offered once and goes to the first free master in the salon's order. The
+  Telegram bot still books the first master until its master step ships.
 
 ### Telegram Mini App
 

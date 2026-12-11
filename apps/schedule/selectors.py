@@ -165,6 +165,18 @@ def master_for_partner(*, partner: Partner, master_id) -> BookingResource | None
     return BookingResource.objects.filter(partner=partner, id=master_id).first()
 
 
+def partner_has_several_masters(partner: Partner) -> bool:
+    """A salon with more than one working master: clients choose a master (salons)."""
+
+    return active_booking_resources_for_partner(partner).count() > 1
+
+
+def master_service_rows_by_id(master: BookingResource) -> dict:
+    """The master's exception rows by service id (catalog listings for one master)."""
+
+    return {row.service_id: row for row in MasterService.objects.filter(booking_resource=master)}
+
+
 def master_in_partners(*, partners, master_id) -> BookingResource | None:
     """A master of one of the given (visible) partners, with its partner loaded."""
 

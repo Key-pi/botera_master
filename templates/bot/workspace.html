@@ -1069,6 +1069,16 @@
                   <label class="bot-toggle" for="{{ booking_settings_form.require_phone_for_booking.id_for_label }}">{{ booking_settings_form.require_phone_for_booking }} <span>{{ booking_settings_form.require_phone_for_booking.label }}</span></label>
                   {% for error in booking_settings_form.require_phone_for_booking.errors %}<p class="bot-field-errors">{{ error }}</p>{% endfor %}
                 </div>
+                <div class="bot-form-field">
+                  {{ booking_settings_form.booking_flow.label_tag }}
+                  {{ booking_settings_form.booking_flow }}
+                  <span class="bot-help">{{ booking_settings_form.booking_flow.help_text }}</span>
+                  {% for error in booking_settings_form.booking_flow.errors %}<p class="bot-field-errors">{{ error }}</p>{% endfor %}
+                </div>
+                <div class="bot-form-field">
+                  <label class="bot-toggle" for="{{ booking_settings_form.offer_any_master.id_for_label }}">{{ booking_settings_form.offer_any_master }} <span>{{ booking_settings_form.offer_any_master.label }}</span></label>
+                  <span class="bot-help">{{ booking_settings_form.offer_any_master.help_text }}</span>
+                </div>
               </div>
               <button class="default bot-form-submit" type="submit">{% translate "Save booking rules" %}</button>
             </form>

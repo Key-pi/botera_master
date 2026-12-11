@@ -407,8 +407,8 @@ Implemented fields:
 - `near_fit_tolerance_minutes`: min 0, max 30; default 10
 - `cancellation_deadline_hours`: min 0, max 168; default 6
 - `require_phone_for_booking`: default false
-- `booking_flow`: `service_first` (default) or `master_first`; salons, used from phase 2
-- `offer_any_master`: default true; salons, used from phase 2
+- `booking_flow`: `service_first` (default) or `master_first`; salons, edited in Bot > Booking
+- `offer_any_master`: default true; salons, edited in Bot > Booking
 
 Rules:
 - `confirmation_mode` completes the booking confirmation setup step only when set to auto or manual.

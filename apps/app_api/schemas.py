@@ -21,6 +21,9 @@ class PartnerOut(Schema):
     timezone: str
     language: str
     currency: str
+    has_several_masters: bool = Field(
+        default=False, description="A salon: clients choose a master when booking"
+    )
 
 
 class ClientOut(Schema):
@@ -69,12 +72,40 @@ class CategoryOut(Schema):
     services: list[ServiceOut]
 
 
+class MasterOut(Schema):
+    id: str
+    name: str
+    description: str
+
+
 class CatalogOut(Schema):
     categories: list[CategoryOut]
+    masters: list[MasterOut] = Field(
+        default_factory=list, description="Working masters; more than one means a salon"
+    )
+    booking_flow: str = Field(
+        default="service_first", description="service_first or master_first (salons)"
+    )
+    offer_any_master: bool = True
+
+
+class BookingMasterOut(Schema):
+    id: str
+    name: str
+    description: str
+    service_total_amount: int
+    duration_minutes: int
+    currency: str
+
+
+class BookingMastersOut(Schema):
+    masters: list[BookingMasterOut]
+    offer_any_master: bool
 
 
 class ServiceSelectionIn(Schema):
     service_ids: list[str] = Field(min_length=1, max_length=20)
+    master_id: str | None = Field(default=None, description="The chosen master (salons)")
 
 
 class SummaryLineOut(Schema):
@@ -111,6 +142,8 @@ class SlotOptionOut(Schema):
     start_at: str
     end_at: str
     is_near_fit: bool
+    master_id: str | None = Field(default=None, description="The master of this slot (salons)")
+    master_name: str = ""
 
 
 class SlotsOut(Schema):
@@ -122,6 +155,9 @@ class BookingIn(Schema):
     service_ids: list[str] = Field(min_length=1, max_length=20)
     start_at: str = Field(description="ISO 8601 with offset, one of the offered slots")
     comment: str = Field(default="", max_length=1000)
+    master_id: str | None = Field(
+        default=None, description="The slot's master (salons); empty: the salon's first master"
+    )
 
 
 class AppointmentLineOut(Schema):
@@ -142,6 +178,7 @@ class AppointmentOut(Schema):
     currency: str
     comment: str
     client_visible_reason: str
+    master_name: str = ""
 
 
 class ProposalOptionOut(Schema):

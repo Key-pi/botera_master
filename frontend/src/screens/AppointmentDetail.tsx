@@ -7,7 +7,7 @@ import { errorMessage, useI18n } from "../i18n";
 import { formatDate, formatDateTime, formatMoney, formatTimeRange } from "../shared/format";
 import { useNavigation } from "../shared/navigation";
 import { useSession } from "../shared/session";
-import { statusKey, TicketTime } from "./AppointmentCard";
+import { statusKey, TicketTime, useMasterName } from "./AppointmentCard";
 
 export function AppointmentDetail({ id }: { id: string }) {
   const { language, t } = useI18n();
@@ -67,6 +67,7 @@ export function AppointmentDetail({ id }: { id: string }) {
     },
   });
 
+  const masterName = useMasterName(detail.data ?? {});
   if (detail.isPending) return <Screen><Loading /></Screen>;
   if (detail.isError) return <Screen><ErrorView error={detail.error} onRetry={() => detail.refetch()} /></Screen>;
   const appointment = detail.data;
@@ -74,6 +75,7 @@ export function AppointmentDetail({ id }: { id: string }) {
   return (
     <Screen>
       <Ticket
+        label={masterName || undefined}
         time={<TicketTime startAt={appointment.start_at} endAt={appointment.end_at} />}
         date={formatDate(appointment.start_at, timeZone, language)}
         status={<Badge tone={statusTone(appointment.status)}>{t(statusKey(appointment.status))}</Badge>}

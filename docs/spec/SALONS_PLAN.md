@@ -6,6 +6,10 @@ Far); each phase updates this file and the current references when it ships.
 
 ## Goal
 
+Principle (user, 2026-12-11: "нужно что б через наше приложение мог и салон вести бизнес и соло
+мастер - любой"): one product for any business. Every feature works for a solo master and for a
+salon; a solo master never sees a salon step while they have one working master.
+
 A partner can be a salon: one bot, one admin, one set of clients, and several masters, each with
 an own calendar, working hours, and services. A solo master stays exactly as today: a salon with
 one master, with no new steps and no new screens until a second master is added.
@@ -99,8 +103,26 @@ Phase 1, 2026-12-11 (`tests/test_salon_masters.py`):
 - Admin: the Masters page (`/partner/calendar/masters/`) and a page per master with the services
   table; a Masters link in every workspace menu; the calendar's resource selector is labelled
   Master.
-- Not yet in phase 1: slot search for a chosen master and for "any master" with the master's own
-  durations (moves to phase 2 together with the client flows that use it).
+- Slot search for a chosen master and for "any master" moved to phase 2 with the client flows.
+
+Phase 2, 2026-12-11 (part 1):
+
+- Engine (`appointments.client_booking`): `build_booking_summary`, dates, months, and slots take a
+  master (`booking_resource`) or `any_master`; a master's own price and duration flow into the
+  appointment lines without the "changed by the master" marker (`AppointmentServiceItemInput`
+  `standard_price_amount` / `standard_duration_minutes`); "any master" offers each start time
+  once with the first suitable master in the salon's order (a normal fit by a later master wins
+  over a near-fit); `booking_masters_for_services`; `resolve_booking_master` refuses another
+  partner's or a switched-off master.
+- App API: `/me` `partner.has_several_masters`; catalog lists masters, the booking order, and
+  "any master", and filters by `master`; `/client/booking/masters`; `master` (`<id>`, `any`, or
+  empty) on dates and slots, `master_id` on summary and booking; slots and appointments carry
+  the master's name.
+- Mini App: the master step in both orders with "Any free master" (master names on times),
+  the master on the confirmation ticket, the next visit, and the booking lists in a salon.
+- Admin: Bot > Booking gets the booking order and "Offer any free master".
+- Not yet: the master step in the Telegram bot (it still books the first master), and the master
+  in client notifications.
 
 ## Not In Scope Yet
 

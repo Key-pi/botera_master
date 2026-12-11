@@ -1,6 +1,6 @@
 """Salons, phase 1: several masters under one partner (docs/spec/SALONS_PLAN.md)."""
 
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -280,3 +280,211 @@ def test_another_partners_owner_cannot_open_or_change_a_master(client, salon):
     )
     anna.refresh_from_db()
     assert anna.name == "Anna"
+
+
+def _hours(salon, master, start, end, day=None):
+    from apps.schedule.services import create_availability_window
+
+    day = day or salon["tomorrow"]
+    create_availability_window(
+        actor=salon["owner"],
+        partner=salon["partner"],
+        booking_resource=master,
+        start_at=datetime.combine(day, time(*start), tzinfo=salon["zone"]),
+        end_at=datetime.combine(day, time(*end), tzinfo=salon["zone"]),
+    )
+
+
+def _client(salon, telegram_id=861001):
+    identity = upsert_telegram_identity(telegram_user_id=telegram_id, first_name="Olena")
+    return resolve_client_profile_for_telegram_identity(
+        partner=salon["partner"], telegram_identity=identity
+    )
+
+
+@pytest.mark.django_db
+def test_booking_with_a_master_uses_their_terms_without_marking_a_change(salon):
+    from apps.appointments.client_booking import (
+        available_booking_slots,
+        build_booking_summary,
+        confirm_client_booking,
+    )
+
+    anna = create_master(actor=salon["owner"], partner=salon["partner"], name="Anna")
+    cut = salon["service"]
+    set_master_service_terms(
+        actor=salon["owner"],
+        master=anna,
+        terms=[
+            MasterServiceTermsInput(
+                service_id=cut.id, is_offered=True, price_amount=55_000, duration_minutes=45
+            )
+        ],
+    )
+    _hours(salon, anna, (15, 0), (18, 0))
+    summary = build_booking_summary(
+        partner=salon["partner"], selected_service_ids=[cut.id], booking_resource=anna
+    )
+    assert (summary.service_total_amount, summary.duration_minutes) == (55_000, 45)
+    slots = available_booking_slots(
+        partner=salon["partner"],
+        selected_service_ids=[cut.id],
+        local_date=salon["tomorrow"],
+        booking_resource=anna,
+        per_page=None,
+    ).items
+    assert slots[0].start_at.astimezone(salon["zone"]).time() == time(15, 0)
+    assert slots[0].end_at - slots[0].start_at == timedelta(minutes=45)
+    assert all(slot.booking_resource == anna for slot in slots)
+
+    result = confirm_client_booking(
+        partner=salon["partner"],
+        client_profile=_client(salon),
+        selected_service_ids=[cut.id],
+        start_at=slots[0].start_at,
+        booking_resource=anna,
+    )
+    appointment = result.appointment
+    (line,) = appointment.service_items.all()
+    assert appointment.booking_resource_id == anna.id
+    assert (appointment.total_amount, line.price_amount, line.duration_minutes) == (
+        55_000,
+        55_000,
+        45,
+    )
+    assert line.is_overridden is False
+
+
+@pytest.mark.django_db
+def test_any_master_offers_each_free_time_once_with_the_first_free_master(salon):
+    from apps.appointments.client_booking import (
+        available_booking_dates,
+        available_booking_slots,
+        booking_masters_for_services,
+    )
+
+    first = salon["resource"]  # 10:00-14:00 from the helper
+    anna = create_master(actor=salon["owner"], partner=salon["partner"], name="Anna")
+    bohdan = create_master(actor=salon["owner"], partner=salon["partner"], name="Bohdan")
+    set_master_service_terms(
+        actor=salon["owner"],
+        master=bohdan,
+        terms=[MasterServiceTermsInput(service_id=salon["service"].id, is_offered=False)],
+    )
+    _hours(salon, anna, (12, 0), (16, 0))
+    _hours(salon, bohdan, (16, 0), (20, 0))
+    assert [
+        option.booking_resource
+        for option in booking_masters_for_services(
+            partner=salon["partner"], selected_service_ids=[salon["service"].id]
+        )
+    ] == [first, anna]
+
+    slots = available_booking_slots(
+        partner=salon["partner"],
+        selected_service_ids=[salon["service"].id],
+        local_date=salon["tomorrow"],
+        any_master=True,
+        per_page=None,
+    ).items
+    by_time = {
+        slot.start_at.astimezone(salon["zone"]).time(): slot.booking_resource for slot in slots
+    }
+    assert by_time[time(10, 0)] == first
+    assert by_time[time(12, 0)] == first  # both free: the earlier master in order
+    assert by_time[time(14, 0)] == anna  # only Anna works then
+    assert time(16, 0) not in by_time  # Bohdan does not perform the cut
+    assert len(by_time) == len(slots)
+
+    dates = available_booking_dates(
+        partner=salon["partner"],
+        selected_service_ids=[salon["service"].id],
+        start_date=salon["tomorrow"],
+        days=1,
+        any_master=True,
+        per_page=None,
+    ).items
+    assert dates[0].slot_count == len(slots)
+
+
+@pytest.mark.django_db
+def test_a_client_cannot_name_another_salons_or_a_switched_off_master(salon):
+    from apps.appointments.client_booking import resolve_booking_master
+
+    other = _partner("Fourth Salon", bot_id=760004)
+    off = create_master(actor=salon["owner"], partner=salon["partner"], name="Off")
+    update_master(
+        actor=salon["owner"], master=off, name="Off", description="", sort_order=9, is_active=False
+    )
+    for master_id in (other["resource"].id, off.id, "not-a-uuid"):
+        with pytest.raises(ValidationError):
+            resolve_booking_master(partner=salon["partner"], booking_resource_id=master_id)
+    assert (
+        resolve_booking_master(partner=salon["partner"], booking_resource_id=None)
+        == salon["resource"]
+    )
+
+
+@pytest.mark.django_db
+def test_the_app_api_books_a_chosen_or_any_master(client, salon):
+    from tests.app_api_support import Api, _login
+
+    first = salon["resource"]
+    anna = create_master(
+        actor=salon["owner"], partner=salon["partner"], name="Anna", description="Colourist"
+    )
+    set_master_service_terms(
+        actor=salon["owner"],
+        master=anna,
+        terms=[
+            MasterServiceTermsInput(
+                service_id=salon["service"].id, is_offered=True, price_amount=55_000
+            ),
+            MasterServiceTermsInput(service_id=salon["second_service"].id, is_offered=False),
+        ],
+    )
+    _hours(salon, anna, (14, 0), (18, 0))
+    api = Api(client, _login(client, salon, user_id=861101))
+    assert api.get("/me").json()["partner"]["has_several_masters"] is True
+
+    catalog = api.get("/client/catalog").json()
+    assert [m["name"] for m in catalog["masters"]] == [first.name, "Anna"]
+    assert (catalog["booking_flow"], catalog["offer_any_master"]) == ("service_first", True)
+    anna_catalog = api.get("/client/catalog", master=str(anna.id)).json()
+    assert [s["price_amount"] for c in anna_catalog["categories"] for s in c["services"]] == [
+        55_000
+    ]
+
+    cut = str(salon["service"].id)
+    masters = api.get("/client/booking/masters", services=cut).json()
+    assert [(m["name"], m["service_total_amount"]) for m in masters["masters"]] == [
+        (first.name, 40_000),
+        ("Anna", 55_000),
+    ]
+    summary = api.post("/client/booking/summary", {"service_ids": [cut], "master_id": str(anna.id)})
+    assert summary.json()["service_total_amount"] == 55_000
+
+    day = salon["tomorrow"].isoformat()
+    any_slots = api.get("/client/booking/slots", services=cut, date=day, master="any").json()[
+        "slots"
+    ]
+    late = next(
+        slot
+        for slot in any_slots
+        if "T15:00" in slot["start_at"] or "T15:00:00" in slot["start_at"]
+    )
+    assert (late["master_id"], late["master_name"]) == (str(anna.id), "Anna")
+    booked = api.post(
+        "/client/bookings",
+        {"service_ids": [cut], "start_at": late["start_at"], "master_id": late["master_id"]},
+        key="salon-booking-1",
+    )
+    assert booked.status_code == 201, booked.content
+    appointment = booked.json()["appointment"]
+    assert (appointment["master_name"], appointment["total_amount"]) == ("Anna", 55_000)
+
+    other = _partner("Fifth Salon", bot_id=760005)
+    refused = api.get(
+        "/client/booking/slots", services=cut, date=day, master=str(other["resource"].id)
+    )
+    assert refused.status_code in (400, 422)

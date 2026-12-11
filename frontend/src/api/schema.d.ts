@@ -147,8 +147,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Dates with free slots in the booking horizon */
+        /**
+         * Dates with free slots in the booking horizon
+         * @description ``master``: a master's id, ``any`` for any free master, empty for the first master.
+         */
         get: operations["apps_app_api_client_booking_dates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/client/booking/masters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Masters who perform the chosen services (salons) */
+        get: operations["apps_app_api_client_booking_masters"];
         put?: never;
         post?: never;
         delete?: never;
@@ -215,7 +235,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Bookable services */
+        /**
+         * Bookable services
+         * @description The salon's services; with ``master`` (salons, master first) only theirs, at their terms.
+         */
         get: operations["apps_app_api_client_catalog"];
         put?: never;
         post?: never;
@@ -896,6 +919,11 @@ export interface components {
             id: string;
             /** Lines */
             lines: components["schemas"]["AppointmentLineOut"][];
+            /**
+             * Master Name
+             * @default
+             */
+            master_name: string;
             master_proposal?: components["schemas"]["ProposalOut"] | null;
             own_request?: components["schemas"]["ProposalOut"] | null;
             /** Penalties Total Amount */
@@ -932,6 +960,11 @@ export interface components {
             id: string;
             /** Lines */
             lines: components["schemas"]["AppointmentLineOut"][];
+            /**
+             * Master Name
+             * @default
+             */
+            master_name: string;
             /** Penalties Total Amount */
             penalties_total_amount: number;
             /** Service Total Amount */
@@ -984,6 +1017,11 @@ export interface components {
              * @default
              */
             comment: string;
+            /**
+             * Master Id
+             * @description The slot's master (salons); empty: the salon's first master
+             */
+            master_id?: string | null;
             /** Service Ids */
             service_ids: string[];
             /**
@@ -991,6 +1029,28 @@ export interface components {
              * @description ISO 8601 with offset, one of the offered slots
              */
             start_at: string;
+        };
+        /** BookingMasterOut */
+        BookingMasterOut: {
+            /** Currency */
+            currency: string;
+            /** Description */
+            description: string;
+            /** Duration Minutes */
+            duration_minutes: number;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Service Total Amount */
+            service_total_amount: number;
+        };
+        /** BookingMastersOut */
+        BookingMastersOut: {
+            /** Masters */
+            masters: components["schemas"]["BookingMasterOut"][];
+            /** Offer Any Master */
+            offer_any_master: boolean;
         };
         /** BookingResultOut */
         BookingResultOut: {
@@ -1128,8 +1188,24 @@ export interface components {
         };
         /** CatalogOut */
         CatalogOut: {
+            /**
+             * Booking Flow
+             * @description service_first or master_first (salons)
+             * @default service_first
+             */
+            booking_flow: string;
             /** Categories */
             categories: components["schemas"]["CategoryOut"][];
+            /**
+             * Masters
+             * @description Working masters; more than one means a salon
+             */
+            masters?: components["schemas"]["MasterOut"][];
+            /**
+             * Offer Any Master
+             * @default true
+             */
+            offer_any_master: boolean;
         };
         /** CategoryOut */
         CategoryOut: {
@@ -1444,6 +1520,15 @@ export interface components {
             /** Telegram Username */
             telegram_username: string;
         };
+        /** MasterOut */
+        MasterOut: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** MasterServiceOut */
         MasterServiceOut: {
             /** Category Name */
@@ -1524,6 +1609,12 @@ export interface components {
         PartnerOut: {
             /** Currency */
             currency: string;
+            /**
+             * Has Several Masters
+             * @description A salon: clients choose a master when booking
+             * @default false
+             */
+            has_several_masters: boolean;
             /** Language */
             language: string;
             /** Name */
@@ -1670,6 +1761,11 @@ export interface components {
         };
         /** ServiceSelectionIn */
         ServiceSelectionIn: {
+            /**
+             * Master Id
+             * @description The chosen master (salons)
+             */
+            master_id?: string | null;
             /** Service Ids */
             service_ids: string[];
         };
@@ -1679,6 +1775,16 @@ export interface components {
             end_at: string;
             /** Is Near Fit */
             is_near_fit: boolean;
+            /**
+             * Master Id
+             * @description The master of this slot (salons)
+             */
+            master_id?: string | null;
+            /**
+             * Master Name
+             * @default
+             */
+            master_name: string;
             /** Start At */
             start_at: string;
         };
@@ -2463,6 +2569,7 @@ export interface operations {
         parameters: {
             query: {
                 services: string;
+                master?: string;
             };
             header?: never;
             path?: never;
@@ -2535,11 +2642,88 @@ export interface operations {
             };
         };
     };
+    apps_app_api_client_booking_masters: {
+        parameters: {
+            query: {
+                services: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingMastersOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     apps_app_api_client_booking_slots: {
         parameters: {
             query: {
                 services: string;
                 date: string;
+                master?: string;
             };
             header?: never;
             path?: never;
@@ -2781,7 +2965,9 @@ export interface operations {
     };
     apps_app_api_client_catalog: {
         parameters: {
-            query?: never;
+            query?: {
+                master?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

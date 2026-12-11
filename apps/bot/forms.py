@@ -600,6 +600,21 @@ class BotBookingSettingsWorkspaceForm(forms.Form):
         label=_("Require phone for booking"),
         required=False,
     )
+    booking_flow = forms.TypedChoiceField(
+        label=_("Booking order in a salon"),
+        choices=PartnerScheduleSettings.BookingFlow.choices,
+        required=False,
+        empty_value=None,
+        help_text=_("Used once the salon has more than one working master (Masters page)."),
+    )
+    offer_any_master = forms.BooleanField(
+        label=_("Offer any free master"),
+        required=False,
+        help_text=_(
+            "Clients can skip choosing and see every free time; the first free master in the "
+            "salon's order gets the booking."
+        ),
+    )
 
     def clean(self) -> dict:
         cleaned_data = super().clean()

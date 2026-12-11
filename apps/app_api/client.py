@@ -33,6 +33,7 @@ from apps.app_api.schemas import (
     AppointmentDetailOut,
     AppointmentPageOut,
     BookingIn,
+    BookingMastersOut,
     BookingResultOut,
     BookingSummaryOut,
     CancelIn,
@@ -57,6 +58,7 @@ from apps.appointments.client_booking import (
     available_client_reschedule_dates,
     available_client_reschedule_slots,
     booking_horizon,
+    booking_masters_for_services,
     build_booking_summary,
     client_appointment_history_page,
     client_future_appointments_page,
@@ -64,6 +66,7 @@ from apps.appointments.client_booking import (
     confirm_client_booking,
     missing_booking_profile_fields,
     reschedule_client_appointment,
+    resolve_booking_master,
     select_client_requested_alternative_time,
 )
 from apps.appointments.models import Appointment, AppointmentProposal
@@ -83,6 +86,11 @@ from apps.clients.services import (
     update_client_profile_name_from_telegram,
     update_client_profile_phone_from_telegram,
 )
+from apps.schedule.selectors import (
+    active_booking_resources_for_partner,
+    effective_schedule_settings,
+    master_service_rows_by_id,
+)
 
 router = Router(tags=["client"])
 ERRORS = {400: ErrorOut, 401: ErrorOut, 403: ErrorOut, 404: ErrorOut, 409: ErrorOut, 422: ErrorOut}
@@ -93,21 +101,33 @@ APPOINTMENT_PAGE_SIZE = 10
 
 
 @router.get("/catalog", response={200: CatalogOut, **ERRORS}, summary="Bookable services")
-def catalog(request):
+def catalog(request, master: str = ""):
+    """The salon's services; with ``master`` (salons, master first) only theirs, at their terms."""
+
     _client(request)
     partner = request.auth.partner
+    chosen = resolve_booking_master(partner=partner, booking_resource_id=master) if master else None
+    rows = master_service_rows_by_id(chosen) if chosen is not None else {}
     services_by_category: dict = {}
     for service in active_services_for_booking(partner).order_by("sort_order", "name"):
+        row = rows.get(service.id)
+        if row is not None and not row.is_offered:
+            continue
         services_by_category.setdefault(service.category_id, []).append(
             {
                 "id": str(service.id),
                 "name": service.name,
                 "description": service.description,
-                "price_amount": service.price_amount,
+                "price_amount": row.price_amount
+                if row is not None and row.price_amount is not None
+                else service.price_amount,
                 "currency": service.currency,
-                "duration_minutes": service.duration_minutes,
+                "duration_minutes": row.duration_minutes
+                if row is not None and row.duration_minutes is not None
+                else service.duration_minutes,
             }
         )
+    settings_ = effective_schedule_settings(partner)
     return {
         "categories": [
             {
@@ -117,7 +137,43 @@ def catalog(request):
             }
             for category in active_categories_for_booking(partner)
             if category.id in services_by_category
-        ]
+        ],
+        "masters": [
+            {"id": str(item.id), "name": item.name, "description": item.description}
+            for item in active_booking_resources_for_partner(partner)
+        ],
+        "booking_flow": settings_.booking_flow,
+        "offer_any_master": settings_.offer_any_master,
+    }
+
+
+@router.get(
+    "/booking/masters",
+    response={200: BookingMastersOut, **ERRORS},
+    summary="Masters who perform the chosen services (salons)",
+)
+def booking_masters(request, services: str):
+    _client(request)
+    partner = request.auth.partner
+    options = booking_masters_for_services(
+        partner=partner, selected_service_ids=_service_ids_param(services)
+    )
+    currency = build_booking_summary(
+        partner=partner, selected_service_ids=_service_ids_param(services)
+    ).currency
+    return {
+        "masters": [
+            {
+                "id": str(option.booking_resource.id),
+                "name": option.booking_resource.name,
+                "description": option.booking_resource.description,
+                "service_total_amount": option.service_total_amount,
+                "duration_minutes": option.duration_minutes,
+                "currency": currency,
+            }
+            for option in options
+        ],
+        "offer_any_master": effective_schedule_settings(partner).offer_any_master,
     }
 
 
@@ -132,6 +188,9 @@ def booking_summary(request, payload: ServiceSelectionIn):
     summary = build_booking_summary(
         partner=partner,
         selected_service_ids=parse_uuids(payload.service_ids, field="service_ids"),
+        booking_resource=resolve_booking_master(
+            partner=partner, booking_resource_id=payload.master_id
+        ),
     )
     return {
         "lines": [
@@ -159,7 +218,9 @@ def booking_summary(request, payload: ServiceSelectionIn):
     response={200: DatesOut, **ERRORS},
     summary="Dates with free slots in the booking horizon",
 )
-def booking_dates(request, services: str):
+def booking_dates(request, services: str, master: str = ""):
+    """``master``: a master's id, ``any`` for any free master, empty for the first master."""
+
     _client(request)
     partner = request.auth.partner
     now = timezone.now()
@@ -169,6 +230,7 @@ def booking_dates(request, services: str):
         selected_service_ids=_service_ids_param(services),
         start_date=horizon.start_date,
         days=horizon.days,
+        **_master_param(partner, master),
         per_page=None,
         now=now,
     )
@@ -176,13 +238,15 @@ def booking_dates(request, services: str):
 
 
 @router.get("/booking/slots", response={200: SlotsOut, **ERRORS}, summary="Free slots on a date")
-def booking_slots(request, services: str, date: str):
+def booking_slots(request, services: str, date: str, master: str = ""):
     _client(request)
     local_date = parse_date(date)
+    partner = request.auth.partner
     page = available_booking_slots(
-        partner=request.auth.partner,
+        partner=partner,
         selected_service_ids=_service_ids_param(services),
         local_date=local_date,
+        **_master_param(partner, master),
         per_page=None,
     )
     return slots_out(local_date, page.items)
@@ -207,6 +271,9 @@ def create_booking(
             client_profile=profile,
             selected_service_ids=parse_uuids(payload.service_ids, field="service_ids"),
             start_at=parse_datetime(payload.start_at),
+            booking_resource=resolve_booking_master(
+                partner=partner, booking_resource_id=payload.master_id
+            ),
             client_comment=payload.comment,
         )
         return 201, {
@@ -561,6 +628,14 @@ def _live_proposal(request, proposal_id: str) -> AppointmentProposal:
     return proposal
 
 
+def _master_param(partner, value: str) -> dict:
+    """Search arguments for a master's id, ``any`` (any free master), or the first master."""
+
+    if value == "any":
+        return {"any_master": True}
+    return {"booking_resource": resolve_booking_master(partner=partner, booking_resource_id=value)}
+
+
 def _service_ids_param(value: str) -> list[UUID]:
     values = [item for item in value.split(",") if item]
     if not values or len(values) > 20:
@@ -581,6 +656,7 @@ def _appointment_out(appointment: Appointment) -> dict:
         "currency": appointment.currency,
         "comment": appointment.client_comment,
         "client_visible_reason": appointment.client_visible_reason,
+        "master_name": appointment.booking_resource.name,
     }
 
 

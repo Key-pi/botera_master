@@ -705,6 +705,8 @@ def workspace(request):
                             require_phone_for_booking=booking_settings_form.cleaned_data[
                                 "require_phone_for_booking"
                             ],
+                            booking_flow=booking_settings_form.cleaned_data["booking_flow"],
+                            offer_any_master=booking_settings_form.cleaned_data["offer_any_master"],
                         )
                     except (PermissionDenied, ValidationError) as exc:
                         booking_settings_form.add_error(None, _error_text(exc))
@@ -1095,6 +1097,12 @@ def _booking_settings_form(
             "require_phone_for_booking": (
                 settings.require_phone_for_booking if settings is not None else False
             ),
+            "booking_flow": (
+                settings.booking_flow
+                if settings is not None
+                else PartnerScheduleSettings.BookingFlow.SERVICE_FIRST
+            ),
+            "offer_any_master": settings.offer_any_master if settings is not None else True,
         }
     )
 
