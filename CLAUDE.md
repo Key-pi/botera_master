@@ -55,7 +55,7 @@
   `test_operations_scripts.py`, `test_production_ingress.py` (запускают `.sh`, WinError 193).
   `.mo` не коммитятся: тестовая сессия сама компилирует устаревшие каталоги
   (`tests/conftest.py`, `tests/po_compile.py`), gettext для тестов не нужен. Всё остальное
-  должно проходить. На 2026-12-11 собирается 654 теста; на Linux с Docker CLI проходят все, без
+  должно проходить. На 2026-12-11 собирается 665 тестов; на Linux с Docker CLI проходят все, без
   `docker` в PATH четыре пропускаются (`skipif`, они вызывают `scripts/compose.sh … config`).
 - Мини-апп: `frontend/` (React + TypeScript + Vite, Node 22). Проверки — `npm --prefix frontend
   run check`, `npm --prefix frontend test`, `npm --prefix frontend run build`; после изменения API

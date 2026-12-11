@@ -50,6 +50,7 @@ from apps.schedule.selectors import (
     blocked_times_for_resource,
     effective_schedule_settings,
     master_for_partner,
+    master_service_rows_by_id,
     master_service_terms,
     masters_for_services,
 )
@@ -246,11 +247,32 @@ def booking_category_page(
     partner: Partner,
     page: int = 1,
     per_page: int | None = DEFAULT_TELEGRAM_ENTITY_PAGE_SIZE,
+    booking_resource: BookingResource | None = None,
 ) -> Page[ServiceCategory]:
-    """Return active booking categories in Telegram-safe pages."""
+    """Return active booking categories in Telegram-safe pages.
+
+    With a master (salons, master first): only categories with a service that master performs.
+    """
 
     categories = tuple(active_categories_for_booking(partner))
+    if booking_resource is not None:
+        offered = {
+            service.category_id
+            for service in _services_offered_by(partner=partner, booking_resource=booking_resource)
+        }
+        categories = tuple(category for category in categories if category.id in offered)
     return _paginate(categories, page=page, per_page=per_page)
+
+
+def _services_offered_by(*, partner: Partner, booking_resource: BookingResource) -> list[Service]:
+    not_offered = {
+        service_id
+        for service_id, row in master_service_rows_by_id(booking_resource).items()
+        if not row.is_offered
+    }
+    return [
+        service for service in active_services_for_booking(partner) if service.id not in not_offered
+    ]
 
 
 def booking_services_page(
@@ -259,8 +281,9 @@ def booking_services_page(
     category: ServiceCategory,
     page: int = 1,
     per_page: int | None = DEFAULT_TELEGRAM_ENTITY_PAGE_SIZE,
+    booking_resource: BookingResource | None = None,
 ) -> Page[Service]:
-    """Return active services for one selected category."""
+    """Return active services for one selected category (one master's only, if given)."""
 
     _validate_category_available_for_booking(partner=partner, category=category)
     services = tuple(
@@ -268,6 +291,12 @@ def booking_services_page(
         .filter(category=category)
         .order_by("sort_order", "name")
     )
+    if booking_resource is not None:
+        offered = {
+            service.id
+            for service in _services_offered_by(partner=partner, booking_resource=booking_resource)
+        }
+        services = tuple(service for service in services if service.id in offered)
     return _paginate(services, page=page, per_page=per_page)
 
 

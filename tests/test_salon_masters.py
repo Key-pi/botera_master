@@ -488,3 +488,295 @@ def test_the_app_api_books_a_chosen_or_any_master(client, salon):
         "/client/booking/slots", services=cut, date=day, master=str(other["resource"].id)
     )
     assert refused.status_code in (400, 422)
+
+
+class _BotFlow:
+    """Taps bot booking buttons the way the router does, keeping the FSM values."""
+
+    def __init__(self, salon, client):
+        from apps.bot.routers import BookingStateValues
+
+        self.partner = salon["partner"]
+        self.client = client
+        self.state = BookingStateValues()
+        self.reply = None
+
+    def tap(self, data):
+        from apps.bot.routers import BookingStateValues, _booking_reply_from_callback_data
+
+        result = _booking_reply_from_callback_data(
+            partner=self.partner,
+            client_profile=self.client,
+            data=data,
+            selected_service_ids=self.state.selected_service_ids,
+            summary_signature=self.state.summary_signature,
+            client_comment=self.state.client_comment,
+            master_token=self.state.master_token,
+        )
+        self._keep(result, BookingStateValues)
+        return result
+
+    def type_comment(self, text):
+        from apps.bot.routers import BookingStateValues, _booking_reply_from_comment_input
+
+        result = _booking_reply_from_comment_input(
+            partner=self.partner,
+            client_profile=self.client,
+            booking_state=self.state,
+            text=text,
+        )
+        self._keep(result, BookingStateValues)
+        return result
+
+    def _keep(self, result, state_class):
+        previous = self.state
+        self.state = state_class(
+            selected_service_ids=result.selected_service_ids,
+            summary_signature=result.summary_signature,
+            client_comment=(
+                previous.client_comment if result.client_comment is None else result.client_comment
+            ),
+            pending_start_at=result.pending_start_at,
+            date_source=result.date_source,
+            master_token=(
+                previous.master_token if result.master_token is None else result.master_token
+            ),
+            pending_master_token=result.pending_master_token,
+        )
+        self.reply = result.reply
+
+    def buttons(self):
+        markup = self.reply.reply_markup
+        return [(b.text, b.callback_data) for row in markup.inline_keyboard for b in row]
+
+    def callbacks(self, prefix):
+        return [data for _text, data in self.buttons() if data.startswith(prefix)]
+
+
+def _flow_settings(salon, **values):
+    from apps.schedule.services import update_schedule_settings
+
+    update_schedule_settings(actor=salon["owner"], partner=salon["partner"], **values)
+
+
+def _anna_cuts_for_550(salon):
+    anna = create_master(actor=salon["owner"], partner=salon["partner"], name="Anna")
+    set_master_service_terms(
+        actor=salon["owner"],
+        master=anna,
+        terms=[
+            MasterServiceTermsInput(
+                service_id=salon["service"].id, is_offered=True, price_amount=55_000
+            ),
+            MasterServiceTermsInput(service_id=salon["second_service"].id, is_offered=False),
+        ],
+    )
+    _hours(salon, anna, (15, 0), (18, 0))
+    return anna
+
+
+@pytest.mark.django_db
+def test_bot_service_first_salon_asks_for_the_master_before_the_calendar(salon):
+    from apps.appointments.models import Appointment
+    from apps.bot.booking import master_token
+
+    anna = _anna_cuts_for_550(salon)
+    flow = _BotFlow(salon, _client(salon))
+    flow.tap(f"bk:toggle:{salon['service'].id.hex}:1")
+    flow.tap("bk:sum:1")
+    flow.tap("bk:dates:1")
+    # Both masters cut hair; each shows their own total, and "any" comes first.
+    assert flow.callbacks("bk:master:") == [
+        "bk:master:any",
+        f"bk:master:{master_token(salon['resource'])}",
+        f"bk:master:{master_token(anna)}",
+    ]
+    assert any("Anna" in text and "550" in text for text, _ in flow.buttons())
+
+    flow.tap(f"bk:master:{master_token(anna)}")
+    assert flow.state.master_token == master_token(anna)
+    assert "Anna" in flow.reply.text
+    assert "bk:masters:1" in flow.callbacks("bk:masters")
+    (first_date, *_rest) = flow.callbacks("bk:slots:")
+    flow.tap(first_date)
+    finals = flow.callbacks("bk:final:")
+    assert finals and all(data.endswith(f":{master_token(anna)}") for data in finals)
+    flow.tap(finals[0])
+    assert "Anna" in flow.reply.text and "550" in flow.reply.text
+
+    (create,) = flow.callbacks("bk:create:")
+    result = flow.tap(create)
+    assert result.complete is True
+    appointment = Appointment.objects.get(client_profile=flow.client)
+    assert appointment.booking_resource_id == anna.id
+    assert appointment.total_amount == 55_000
+    assert "Anna" in result.reply.text
+
+
+@pytest.mark.django_db
+def test_bot_changing_services_in_service_first_order_drops_the_master(salon):
+    from apps.bot.booking import master_token
+
+    anna = _anna_cuts_for_550(salon)
+    flow = _BotFlow(salon, _client(salon))
+    flow.tap(f"bk:toggle:{salon['service'].id.hex}:1")
+    flow.tap("bk:sum:1")
+    flow.tap(f"bk:master:{master_token(anna)}")
+    assert flow.state.master_token == master_token(anna)
+    # Anna does not colour: adding it means choosing the master again.
+    flow.tap(f"bk:toggle:{salon['second_service'].id.hex}:1")
+    assert flow.state.master_token == ""
+    flow.tap("bk:sum:1")
+    flow.tap("bk:dates:1")
+    assert flow.callbacks("bk:master:") == [f"bk:master:{master_token(salon['resource'])}"]
+    # A stale button for Anna is answered with the list again, not her calendar.
+    flow.tap(f"bk:master:{master_token(anna)}")
+    assert flow.state.master_token == ""
+    assert flow.callbacks("bk:master:") == [f"bk:master:{master_token(salon['resource'])}"]
+
+
+@pytest.mark.django_db
+def test_bot_any_master_books_the_master_shown_on_the_slot(salon):
+    from apps.appointments.models import Appointment
+    from apps.bot.booking import master_token
+
+    anna = _anna_cuts_for_550(salon)
+    flow = _BotFlow(salon, _client(salon))
+    flow.tap(f"bk:toggle:{salon['service'].id.hex}:1")
+    flow.tap("bk:sum:1")
+    flow.tap("bk:master:any")
+    date = salon["tomorrow"].strftime("%Y%m%d")
+    flow.tap(f"bk:slots:{date}:1:n")
+    by_label = dict(flow.buttons())
+    while not any(text.startswith("15:00") for text in by_label):
+        (next_page,) = [data for text, data in flow.buttons() if text == ">"]
+        flow.tap(next_page)  # the slot list pages through the day
+        by_label |= dict(flow.buttons())
+    # 15:00 and later only Anna works; her slot says so and carries her token.
+    anna_slot = next(text for text in by_label if text.startswith("15:00"))
+    assert anna_slot.endswith("Anna")
+    assert by_label[anna_slot].endswith(f":{master_token(anna)}")
+    morning = next(text for text in by_label if text.startswith("10:00"))
+    assert by_label[morning].endswith(f":{master_token(salon['resource'])}")
+
+    flow.tap(by_label[anna_slot])
+    (comment,) = flow.callbacks("bk:comment:")
+    flow.tap(comment)
+    assert flow.state.pending_master_token == master_token(anna)
+    flow.type_comment("Short, please")
+    assert "Anna" in flow.reply.text and "Short, please" in flow.reply.text
+    (create,) = flow.callbacks("bk:create:")
+    flow.tap(create)
+    appointment = Appointment.objects.get(client_profile=flow.client)
+    assert appointment.booking_resource_id == anna.id
+    assert appointment.client_comment == "Short, please"
+
+
+@pytest.mark.django_db
+def test_bot_master_first_salon_starts_with_masters_and_their_own_services(salon):
+    from apps.bot.booking import build_booking_start_reply, master_token
+
+    anna = _anna_cuts_for_550(salon)
+    _flow_settings(salon, booking_flow="master_first", offer_any_master=False)
+    flow = _BotFlow(salon, _client(salon))
+    flow.reply = build_booking_start_reply(partner=salon["partner"], language="en")
+    assert flow.callbacks("bk:master:") == [
+        f"bk:master:{master_token(salon['resource'])}",
+        f"bk:master:{master_token(anna)}",
+    ]
+    # The menu's "Book" opens the masters until one is chosen.
+    flow.tap("bk:cat:1")
+    assert flow.callbacks("bk:master:")
+
+    flow.tap(f"bk:master:{master_token(anna)}")
+    (category,) = flow.callbacks("bk:svc:")
+    flow.tap(category)
+    assert flow.callbacks("bk:toggle:") == [f"bk:toggle:{salon['service'].id.hex}:1"]
+    flow.tap(f"bk:toggle:{salon['service'].id.hex}:1")
+    assert flow.state.master_token == master_token(anna)
+    flow.tap("bk:sum:1")
+    assert "Anna" in flow.reply.text and "550" in flow.reply.text
+    flow.tap("bk:dates:1")
+    assert flow.callbacks("bk:slots:")
+    assert not flow.callbacks("bk:master:")
+
+    # Starting over forgets the master and shows the list again.
+    flow.tap("bk:restart:1")
+    assert flow.state.master_token == ""
+    assert flow.state.selected_service_ids == ()
+    assert flow.callbacks("bk:master:")
+    with pytest.raises(ValidationError):
+        flow.tap("bk:master:any")  # not offered by this salon
+
+
+@pytest.mark.django_db
+def test_bot_master_first_keeps_services_the_new_master_also_does(salon):
+    from apps.bot.booking import master_token
+
+    anna = _anna_cuts_for_550(salon)
+    _flow_settings(salon, booking_flow="master_first")
+    flow = _BotFlow(salon, _client(salon))
+    flow.tap(f"bk:master:{master_token(salon['resource'])}")
+    flow.tap(f"bk:toggle:{salon['service'].id.hex}:1")
+    flow.tap("bk:masters:1")
+    assert ("←" in flow.buttons()[-1][0]) or flow.buttons()[-1][1] == "bk:sum:1"
+    flow.tap(f"bk:master:{master_token(anna)}")
+    assert flow.state.selected_service_ids == (salon["service"].id,)
+    assert "550" in flow.reply.text
+    flow.tap(f"bk:toggle:{salon['service'].id.hex}:1")
+    flow.tap(f"bk:toggle:{salon['service'].id.hex}:1")
+    flow.tap(f"bk:master:{master_token(salon['resource'])}")
+    flow.tap(f"bk:svc:{salon['second_service'].category_id.hex}:1")
+    flow.tap(f"bk:toggle:{salon['second_service'].id.hex}:1")
+    # Anna does not colour, so choosing her starts the services again.
+    flow.tap(f"bk:master:{master_token(anna)}")
+    assert flow.state.selected_service_ids == ()
+
+
+@pytest.mark.django_db
+def test_bot_solo_master_sees_no_master_step(salon):
+    from apps.bot.booking import build_booking_start_reply
+
+    flow = _BotFlow(salon, _client(salon))
+    flow.reply = build_booking_start_reply(partner=salon["partner"], language="en")
+    assert flow.callbacks("bk:svc:")
+    flow.tap(f"bk:toggle:{salon['service'].id.hex}:1")
+    flow.tap("bk:sum:1")
+    flow.tap("bk:dates:1")
+    assert flow.callbacks("bk:slots:")
+    assert not flow.callbacks("bk:master")
+    date = salon["tomorrow"].strftime("%Y%m%d")
+    flow.tap(f"bk:slots:{date}:1:n")
+    assert all(data.count(":") == 3 for data in flow.callbacks("bk:final:"))
+    # The next page of times opens (it used to be read as an invalid callback).
+    (next_page,) = [data for text, data in flow.buttons() if text == ">"]
+    assert next_page == f"bk:slots:{date}:2:n"
+    flow.tap(next_page)
+    assert flow.callbacks("bk:final:")
+    for data in ("bk:masters:1", "bk:master:any"):
+        with pytest.raises(ValidationError):
+            flow.tap(data)
+
+
+@pytest.mark.django_db
+def test_bot_refuses_unknown_switched_off_or_other_salons_masters(salon):
+    from apps.bot.booking import master_token
+
+    other = _partner("Fifth Salon", bot_id=760005)
+    anna = _anna_cuts_for_550(salon)
+    off = create_master(actor=salon["owner"], partner=salon["partner"], name="Off")
+    update_master(
+        actor=salon["owner"], master=off, name="Off", description="", sort_order=9, is_active=False
+    )
+    flow = _BotFlow(salon, _client(salon))
+    flow.tap(f"bk:toggle:{salon['service'].id.hex}:1")
+    flow.tap("bk:sum:1")
+    for token in (master_token(other["resource"]), master_token(off), "zz", "0" * 12):
+        with pytest.raises(ValidationError):
+            flow.tap(f"bk:master:{token}")
+    flow.tap(f"bk:master:{master_token(anna)}")
+    date = salon["tomorrow"].strftime("%Y%m%d")
+    flow.tap(f"bk:slots:{date}:1:n")
+    final = flow.callbacks("bk:final:")[0]
+    with pytest.raises(ValidationError):
+        flow.tap(final.rsplit(":", 1)[0] + ":any")

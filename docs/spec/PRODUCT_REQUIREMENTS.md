@@ -1,8 +1,8 @@
 # BoteraMaster Product Requirements
 
 Status: finalized MVP product requirements on 2026-08-20, extended with approved behavior through
-the Pilot Wiring and Pilot Acceptance milestones, the 2026-12-10 gap closure, and the Mini App
-(2026-12-11). Last checked against the implementation on 2026-12-11.
+the Pilot Wiring and Pilot Acceptance milestones, the 2026-12-10 gap closure, the Mini App, and
+salons phases 1 and 2 (2026-12-11). Last checked against the implementation on 2026-12-11.
 
 This document describes product requirements for the BoteraMaster MVP. It is based on `docs/spec/MVP_SPEC_OVERVIEW.md`. It is not an implementation plan and does not choose a final technical architecture.
 
@@ -607,8 +607,16 @@ Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
 - In the Mini App a salon's client picks a master (or "any free master" if the salon offers it)
   before or after the services, as set in Bot > Booking (booking order); the client sees the
   master's own price and duration, and the master's name on the booking. With "any free master"
-  each free time is offered once and goes to the first free master in the salon's order. The
-  Telegram bot still books the first master until its master step ships.
+  each free time is offered once and goes to the first free master in the salon's order.
+- The Telegram bot follows the same booking order. Service first: the master is chosen after the
+  services (each with their total; "Any free master" first when offered), then their dates.
+  Master first: booking opens with the masters, and the catalog shows only the chosen master's
+  services at their prices. The chosen master is shown above the steps with a "Change master"
+  button; changing the services in service-first order asks for the master again. With "any
+  free master" each time names its master, and the booking goes to that master. The confirmation
+  and the "booked" message name the master. A solo master's bot is unchanged.
+- Planned: the owner (salon or solo master) runs the business from the Mini App too, see
+  `MINI_APP_PLAN.md` > Phases.
 
 ### Telegram Mini App
 

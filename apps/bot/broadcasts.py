@@ -8,7 +8,7 @@ from django.core.exceptions import ValidationError
 from apps.clients.models import ClientProfile
 from apps.partners.models import Partner
 
-from .booking import build_booking_categories_reply
+from .booking import build_booking_start_reply
 from .profile import build_future_appointments_reply
 
 BROADCAST_CALLBACK_PREFIX = "broadcast"
@@ -40,7 +40,7 @@ def build_broadcast_action_reply(
 
     action = parts[1]
     if action == "book":
-        reply = build_booking_categories_reply(
+        reply = build_booking_start_reply(
             partner=partner,
             language=client_profile.language,
         )

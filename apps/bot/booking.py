@@ -20,6 +20,7 @@ from apps.appointments.client_booking import (
     available_booking_slots,
     booking_category_page,
     booking_horizon,
+    booking_masters_for_services,
     booking_month_window,
     booking_services_page,
     build_booking_summary,
@@ -32,7 +33,11 @@ from apps.catalog.selectors import active_services_for_booking
 from apps.clients.models import ClientProfile
 from apps.partners.models import Partner
 from apps.schedule.models import PartnerScheduleSettings
-from apps.schedule.selectors import effective_schedule_settings
+from apps.schedule.selectors import (
+    active_booking_resources_for_partner,
+    effective_schedule_settings,
+    partner_has_several_masters,
+)
 from core.money import Money
 from core.timezones import to_partner_time
 
@@ -41,9 +46,206 @@ from .mini_app import ENTRY_AFTER_BOOKING, client_app_row
 from .services import render_content_template
 
 BOOKING_CALLBACK_PREFIX = "bk"
+ANY_MASTER_TOKEN = "any"
+MASTER_TOKEN_LENGTH = 12
 BOOKING_SUMMARY_PAGE_SIZE = 5
 MAX_BOOKING_COMMENT_LENGTH = 1000
 NEAREST_DATE_SOURCE = "n"
+
+
+@dataclass(frozen=True, slots=True)
+class BookingMasterChoice:
+    """Which calendar a bot booking uses (salons, SALONS_PLAN.md).
+
+    ``resource`` is a chosen master; ``any_master`` searches every suitable master; neither
+    means the salon's first master (a solo master's only calendar).
+    """
+
+    resource: object | None = None
+    any_master: bool = False
+
+    def search(self) -> dict:
+        if self.any_master:
+            return {"any_master": True}
+        return {"booking_resource": self.resource}
+
+
+FIRST_MASTER = BookingMasterChoice()
+
+
+def master_token(resource) -> str:
+    """A short callback token for a master (a UUID prefix, unique within one salon)."""
+
+    return resource.id.hex[:MASTER_TOKEN_LENGTH]
+
+
+def master_choice_from_token(*, partner: Partner, token: str) -> BookingMasterChoice:
+    """Resolve a callback or state token; unknown or switched-off masters are refused."""
+
+    if not token:
+        return FIRST_MASTER
+    if token == ANY_MASTER_TOKEN:
+        return BookingMasterChoice(any_master=True)
+    if len(token) != MASTER_TOKEN_LENGTH or any(c not in "0123456789abcdef" for c in token):
+        raise ValidationError({"callback": "Invalid master token."})
+    matches = [
+        master
+        for master in active_booking_resources_for_partner(partner)
+        if master.id.hex.startswith(token)
+    ]
+    if len(matches) != 1:
+        raise ValidationError({"callback": "Unknown master."})
+    return BookingMasterChoice(resource=matches[0])
+
+
+def salon_booking_flow(partner: Partner) -> str:
+    """``""`` for a salon with one working master, else its booking order."""
+
+    if not partner_has_several_masters(partner):
+        return ""
+    return effective_schedule_settings(partner).booking_flow
+
+
+def build_booking_masters_reply(
+    *,
+    partner: Partner,
+    language: str,
+    selected_service_ids: Iterable[UUID | str] = (),
+    master_first: bool = False,
+    back_callback: str = "",
+) -> BotBookingReply:
+    """Choose a master (salons): with totals after the services, or first of all."""
+
+    settings = effective_schedule_settings(partner)
+    rows: list[list[InlineKeyboardButton]] = []
+    if master_first:
+        options = [(master, "") for master in active_booking_resources_for_partner(partner)]
+    else:
+        currency = _summary_currency(partner, selected_service_ids)
+        options = [
+            (
+                option.booking_resource,
+                f" · {_money_label(option.service_total_amount, currency)}",
+            )
+            for option in booking_masters_for_services(
+                partner=partner, selected_service_ids=selected_service_ids
+            )
+        ]
+    if settings.offer_any_master and len(options) > 1:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=_label("any_master", language),
+                    callback_data=_callback("master", ANY_MASTER_TOKEN),
+                )
+            ]
+        )
+    rows.extend(
+        [
+            [
+                InlineKeyboardButton(
+                    text=f"{master.name}{detail}"[:64],
+                    callback_data=_callback("master", master_token(master)),
+                )
+            ]
+            for master, detail in options
+        ]
+    )
+    if not back_callback:
+        back_callback = "pf:main" if master_first else _callback("sum", 1)
+    rows.append([_back_button(back_callback, language)])
+    lines = [
+        f"• {master.name}" + (f" — {master.description}" if master.description else "")
+        for master, _ in options
+    ]
+    text = _label("choose_master", language)
+    if not options:
+        text = _label("no_master", language)
+    elif any(master.description for master, _ in options):
+        text = f"{text}\n\n" + "\n".join(lines)
+    return BotBookingReply(text=text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+def build_booking_start_reply(*, partner: Partner, language: str) -> BotBookingReply:
+    """The first booking screen: masters in a master-first salon, else categories."""
+
+    if salon_booking_flow(partner) == PartnerScheduleSettings.BookingFlow.MASTER_FIRST:
+        return build_booking_masters_reply(partner=partner, language=language, master_first=True)
+    return build_booking_categories_reply(partner=partner, language=language)
+
+
+def _with_master_line(
+    reply: BotBookingReply, *, partner: Partner, master: BookingMasterChoice, language: str
+) -> BotBookingReply:
+    """Put the chosen master above a step's text and offer changing them (salons)."""
+
+    if master.any_master:
+        line = f"{_label('master', language)}: {_label('any_master_short', language)}"
+    else:
+        line = _master_line(partner, master.resource, language)
+    if not line:
+        return reply
+    rows = list(reply.reply_markup.inline_keyboard) if reply.reply_markup else []
+    change = [
+        InlineKeyboardButton(
+            text=_label("change_master", language),
+            callback_data=_callback("masters", 1),
+        )
+    ]
+    rows.insert(max(len(rows) - 1, 0), change)
+    return BotBookingReply(
+        text=f"{line}\n\n{reply.text}",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+    )
+
+
+def _slot_master_parts(master: BookingMasterChoice) -> list[str]:
+    """The concrete master travels in callbacks after a slot is picked (salons)."""
+
+    return [master_token(master.resource)] if master.resource is not None else []
+
+
+def master_does_services(
+    *, partner: Partner, master: BookingMasterChoice, selected_service_ids
+) -> bool:
+    """Whether the chosen master (or any master) performs every selected service."""
+
+    options = booking_masters_for_services(
+        partner=partner, selected_service_ids=selected_service_ids
+    )
+    if master.any_master:
+        return bool(options)
+    if master.resource is None:
+        return True
+    return any(option.booking_resource.id == master.resource.id for option in options)
+
+
+def slot_master_from_token(
+    *, partner: Partner, token: str | None, chosen: BookingMasterChoice
+) -> BookingMasterChoice:
+    """The concrete master of a picked slot: from its callback, else the chosen one."""
+
+    if token is not None:
+        master = master_choice_from_token(partner=partner, token=token)
+        if master.resource is None:
+            raise ValidationError({"callback": "A slot needs a concrete master."})
+        return master
+    if chosen.any_master:
+        raise ValidationError({"callback": "A slot needs a concrete master."})
+    return chosen
+
+
+def _summary_currency(partner: Partner, selected_service_ids) -> str:
+    summary = build_booking_summary(partner=partner, selected_service_ids=selected_service_ids)
+    return summary.currency
+
+
+def _master_line(partner: Partner, resource, language: str) -> str:
+    """``Майстер: Анна`` in a salon; nothing for a solo master."""
+
+    if resource is None or not partner_has_several_masters(partner):
+        return ""
+    return f"{_label('master', language)}: {resource.name}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,11 +270,14 @@ def build_booking_categories_reply(
     language: str,
     page: int = 1,
     selected_service_ids: Iterable[UUID | str] = (),
+    master: BookingMasterChoice = FIRST_MASTER,
 ) -> BotBookingReply:
     """Render the first booking screen with active service categories."""
 
     selected_ids = _coerce_service_ids(selected_service_ids)
-    category_page = booking_category_page(partner=partner, page=page)
+    category_page = booking_category_page(
+        partner=partner, page=page, booking_resource=master.resource
+    )
     if not category_page.items:
         return _reply(
             partner=partner,
@@ -101,12 +306,13 @@ def build_booking_categories_reply(
             clear_callback=_callback("clearcat", category_page.page),
         )
     )
-    return _reply(
+    reply = _reply(
         partner=partner,
         key="booking.category_select",
         language=language,
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
+    return _with_master_line(reply, partner=partner, master=master, language=language)
 
 
 def build_booking_services_reply(
@@ -116,6 +322,7 @@ def build_booking_services_reply(
     language: str,
     page: int = 1,
     selected_service_ids: Iterable[UUID | str] = (),
+    master: BookingMasterChoice = FIRST_MASTER,
 ) -> BotBookingReply:
     """Render services for one trusted partner category."""
 
@@ -124,6 +331,7 @@ def build_booking_services_reply(
     category = _category_for_partner(partner=partner, category_id=category_id)
     services_page = booking_services_page(
         partner=partner,
+        booking_resource=master.resource,
         category=category,
         page=page,
     )
@@ -179,12 +387,14 @@ def build_booking_summary_reply(
     language: str,
     page: int = 1,
     selection_changed: bool = False,
+    master: BookingMasterChoice = FIRST_MASTER,
 ) -> BotBookingReply:
     """Render a paginated multi-service summary before date selection."""
 
     summary = build_booking_summary(
         partner=partner,
         selected_service_ids=selected_service_ids,
+        booking_resource=master.resource,
     )
     service_page = paginate_telegram_entities(
         summary.service_lines,
@@ -230,6 +440,7 @@ def build_booking_summary_reply(
         ),
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
+    reply = _with_master_line(reply, partner=partner, master=master, language=language)
     if not selection_changed:
         return reply
     notice = _render(partner=partner, key="booking.selection_changed", language=language)
@@ -246,6 +457,7 @@ def build_booking_dates_reply(
     language: str,
     page: int = 1,
     now: datetime | None = None,
+    master: BookingMasterChoice = FIRST_MASTER,
 ) -> BotBookingReply:
     """Render local dates with slots for the selected service set."""
 
@@ -253,6 +465,7 @@ def build_booking_dates_reply(
     horizon = booking_horizon(partner=partner, now=current_time)
     dates_page = available_booking_dates(
         partner=partner,
+        **master.search(),
         selected_service_ids=selected_service_ids,
         start_date=horizon.start_date,
         days=horizon.days,
@@ -293,13 +506,14 @@ def build_booking_dates_reply(
         ]
     )
     rows.append([_back_button(_callback("sum", 1), language)])
-    return _reply(
+    reply = _reply(
         partner=partner,
         key="booking.date_select",
         language=language,
         context={"booking_horizon_days": str(horizon.days)},
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
+    return _with_master_line(reply, partner=partner, master=master, language=language)
 
 
 def build_booking_months_reply(
@@ -309,6 +523,7 @@ def build_booking_months_reply(
     language: str,
     page: int = 1,
     now: datetime | None = None,
+    master: BookingMasterChoice = FIRST_MASTER,
 ) -> BotBookingReply:
     """Render months that contain available dates inside the booking horizon."""
 
@@ -316,6 +531,7 @@ def build_booking_months_reply(
     horizon = booking_horizon(partner=partner, now=current_time)
     months_page = available_booking_months(
         partner=partner,
+        **master.search(),
         selected_service_ids=selected_service_ids,
         start_date=horizon.start_date,
         days=horizon.days,
@@ -363,6 +579,7 @@ def build_booking_month_dates_reply(
     language: str,
     page: int = 1,
     now: datetime | None = None,
+    master: BookingMasterChoice = FIRST_MASTER,
 ) -> BotBookingReply:
     """Render available dates within one selected local calendar month."""
 
@@ -370,6 +587,7 @@ def build_booking_month_dates_reply(
     window = booking_month_window(partner=partner, month_start=month_start, now=current_time)
     dates_page = available_booking_dates(
         partner=partner,
+        **master.search(),
         selected_service_ids=selected_service_ids,
         start_date=window.start_date,
         days=window.days,
@@ -424,6 +642,7 @@ def build_booking_slots_reply(
     page: int = 1,
     date_source: str = NEAREST_DATE_SOURCE,
     now: datetime | None = None,
+    master: BookingMasterChoice = FIRST_MASTER,
 ) -> BotBookingReply:
     """Render slots for one selected local date."""
 
@@ -431,11 +650,13 @@ def build_booking_slots_reply(
     summary = build_booking_summary(
         partner=partner,
         selected_service_ids=selected_service_ids,
+        booking_resource=master.resource,
     )
     slots_page = available_booking_slots(
         partner=partner,
         selected_service_ids=selected_service_ids,
         local_date=local_date,
+        **master.search(),
         page=page,
         now=now,
     )
@@ -477,11 +698,17 @@ def build_booking_slots_reply(
                     partner.timezone,
                     slot.is_near_fit,
                     language,
-                ),
+                )
+                + (f" · {slot.booking_resource.name}" if master.any_master else ""),
                 callback_data=_callback(
                     "final",
                     _timestamp_token(slot.start_at),
                     date_source,
+                    *(
+                        [master_token(slot.booking_resource)]
+                        if master.any_master or master.resource is not None
+                        else []
+                    ),
                 ),
             )
         ]
@@ -492,8 +719,10 @@ def build_booking_slots_reply(
             "slots",
             slots_page.page,
             slots_page,
-            local_date.strftime("%Y%m%d"),
-            date_source,
+            # The dispatcher reads bk:slots:<date>:<page>:<source>.
+            page_callback=lambda number: _callback(
+                "slots", local_date.strftime("%Y%m%d"), number, date_source
+            ),
         )
     )
     rows.append([_back_button(_date_list_callback(date_source), language)])
@@ -519,6 +748,7 @@ def build_booking_final_confirm_reply(
     date_source: str = NEAREST_DATE_SOURCE,
     client_comment: str = "",
     now: datetime | None = None,
+    master: BookingMasterChoice = FIRST_MASTER,
 ) -> BotBookingReply:
     """Render final confirmation for a selected slot after fresh slot validation."""
 
@@ -527,6 +757,7 @@ def build_booking_final_confirm_reply(
     summary = build_booking_summary(
         partner=partner,
         selected_service_ids=selected_service_ids,
+        booking_resource=master.resource,
     )
     selected_slot = _find_slot_for_final_confirm(
         partner=partner,
@@ -534,6 +765,7 @@ def build_booking_final_confirm_reply(
         local_date=local_date,
         start_at=start_at,
         now=now,
+        master=master,
     )
     if selected_slot is None:
         return build_booking_slot_taken_reply(
@@ -552,6 +784,9 @@ def build_booking_final_confirm_reply(
         | _datetime_context(partner=partner, start_at=start_at)
         | {"comment": _booking_comment_line(cleaned_comment, language)},
     )
+    master_line = _master_line(partner, master.resource, language)
+    if master_line:
+        text = f"{master_line}\n\n{text}"
     if selected_slot.is_near_fit:
         settings = _schedule_settings(partner)
         near_fit_notice = _render(
@@ -570,6 +805,7 @@ def build_booking_final_confirm_reply(
                     "create",
                     _timestamp_token(start_at),
                     date_source,
+                    *_slot_master_parts(master),
                 ),
             )
         ],
@@ -580,6 +816,7 @@ def build_booking_final_confirm_reply(
                     "comment",
                     _timestamp_token(start_at),
                     date_source,
+                    *_slot_master_parts(master),
                 ),
             )
         ],
@@ -593,6 +830,7 @@ def build_booking_final_confirm_reply(
                         "uncomment",
                         _timestamp_token(start_at),
                         date_source,
+                        *_slot_master_parts(master),
                     ),
                 )
             ]
@@ -620,6 +858,7 @@ def build_booking_comment_prompt_reply(
     language: str,
     date_source: str,
     client_comment: str = "",
+    master: BookingMasterChoice = FIRST_MASTER,
 ) -> BotBookingReply:
     """Ask for an optional booking comment while preserving the chosen slot."""
 
@@ -636,6 +875,7 @@ def build_booking_comment_prompt_reply(
                         "uncomment",
                         _timestamp_token(start_at),
                         date_source,
+                        *_slot_master_parts(master),
                     ),
                 )
             ]
@@ -643,7 +883,9 @@ def build_booking_comment_prompt_reply(
     rows.append(
         [
             _back_button(
-                _callback("final", _timestamp_token(start_at), date_source),
+                _callback(
+                    "final", _timestamp_token(start_at), date_source, *_slot_master_parts(master)
+                ),
                 language,
             )
         ]
@@ -663,6 +905,7 @@ def build_booking_required_phone_reply(
     start_at: datetime,
     language: str,
     date_source: str,
+    master: BookingMasterChoice = FIRST_MASTER,
 ) -> BotBookingReply:
     """Ask for a missing partner-required phone before creating the booking."""
 
@@ -677,7 +920,12 @@ def build_booking_required_phone_reply(
             inline_keyboard=[
                 [
                     _back_button(
-                        _callback("final", _timestamp_token(start_at), date_source),
+                        _callback(
+                            "final",
+                            _timestamp_token(start_at),
+                            date_source,
+                            *_slot_master_parts(master),
+                        ),
                         language,
                     )
                 ]
@@ -728,6 +976,7 @@ def confirm_booking_reply(
     language: str,
     client_comment: str = "",
     now: datetime | None = None,
+    master: BookingMasterChoice = FIRST_MASTER,
 ) -> BotBookingReply:
     """Create a booking from Telegram final confirmation and render result text."""
 
@@ -736,6 +985,7 @@ def confirm_booking_reply(
         client_profile=client_profile,
         selected_service_ids=selected_service_ids,
         start_at=start_at,
+        booking_resource=master.resource,
         client_comment=normalize_booking_comment(client_comment),
         now=now,
     )
@@ -745,13 +995,15 @@ def confirm_booking_reply(
         else "booking.confirmed_created"
     )
     appointment = result.appointment
+    master_line = _master_line(partner, appointment.booking_resource, language)
+    services_label = _appointment_services_label(appointment)
     return _reply(
         partner=partner,
         key=key,
         language=language,
         context={
             "partner_name": partner.name,
-            "services": _appointment_services_label(appointment),
+            "services": f"{services_label}\n{master_line}" if master_line else services_label,
         }
         | _datetime_context(partner=partner, start_at=appointment.start_at),
         reply_markup=InlineKeyboardMarkup(
@@ -929,16 +1181,22 @@ def _callback(*parts: object) -> str:
     return ":".join([BOOKING_CALLBACK_PREFIX, *(str(part) for part in parts)])
 
 
-def _pagination_rows(action: str, current_page: int, page, *extra_parts: object):
+def _pagination_rows(
+    action: str, current_page: int, page, *extra_parts: object, page_callback=None
+):
     if not page.has_previous and not page.has_next:
         return []
+    if page_callback is None:
+
+        def page_callback(number: int) -> str:
+            return _callback(action, *extra_parts, number)
 
     row: list[InlineKeyboardButton] = []
     if page.has_previous:
         row.append(
             InlineKeyboardButton(
                 text=system_text("common.previous", "uk"),
-                callback_data=_callback(action, *extra_parts, current_page - 1),
+                callback_data=page_callback(current_page - 1),
             )
         )
     row.append(
@@ -951,7 +1209,7 @@ def _pagination_rows(action: str, current_page: int, page, *extra_parts: object)
         row.append(
             InlineKeyboardButton(
                 text=system_text("common.next", "uk"),
-                callback_data=_callback(action, *extra_parts, current_page + 1),
+                callback_data=page_callback(current_page + 1),
             )
         )
     return [row]
@@ -1098,6 +1356,7 @@ def _find_slot_for_final_confirm(
     local_date: date,
     start_at: datetime,
     now: datetime | None,
+    master: BookingMasterChoice = FIRST_MASTER,
 ):
     page_number = 1
     while True:
@@ -1105,6 +1364,7 @@ def _find_slot_for_final_confirm(
             partner=partner,
             selected_service_ids=selected_service_ids,
             local_date=local_date,
+            **master.search(),
             page=page_number,
             now=now,
         )
@@ -1236,6 +1496,32 @@ def _label(key: str, language: str) -> str:
         return common
     labels = {
         "choose_date": {"uk": "Обрати дату", "ru": "Выбрать дату", "en": "Choose date"},
+        "choose_master": {
+            "uk": "Оберіть майстра",
+            "ru": "Выберите мастера",
+            "en": "Choose a master",
+        },
+        "any_master": {
+            "uk": "Будь-який вільний майстер",
+            "ru": "Любой свободный мастер",
+            "en": "Any free master",
+        },
+        "no_master": {
+            "uk": "Немає майстра, який робить усі обрані послуги разом. Оберіть менше послуг.",
+            "ru": "Нет мастера, который делает все выбранные услуги вместе. Выберите меньше услуг.",
+            "en": "No master does all the chosen services together. Choose fewer services.",
+        },
+        "master": {"uk": "Майстер", "ru": "Мастер", "en": "Master"},
+        "any_master_short": {
+            "uk": "будь-який вільний",
+            "ru": "любой свободный",
+            "en": "any free master",
+        },
+        "change_master": {
+            "uk": "Змінити майстра",
+            "ru": "Сменить мастера",
+            "en": "Change master",
+        },
         "choose_month": {
             "uk": "Обрати місяць",
             "ru": "Выбрать месяц",

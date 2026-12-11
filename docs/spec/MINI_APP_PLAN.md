@@ -4,7 +4,8 @@ Status: approved direction, 2026-12-10. Built on 2026-12-11: phase 2 (API founda
 (client API and screens), phase 4 (master API and screens), and phase 5 except the pilot (the
 per-partner switches in admin, the bot's `web_app` buttons, the frontend built into the Caddy
 image and served at `/app/`, the bot's chat menu button, per-partner menus and texts, and the
-design pass). Not done yet: a pilot with one partner and the store apps (phase 6). The user chose the stack on
+design pass), and the salon master step. Not done yet: a pilot with one partner, the owner side
+(planned 2026-12-11), and the store apps (phase 6). The user chose the stack on
 2026-12-10 (React + TypeScript + Vite with Capacitor later, Django Ninja, signed session tokens,
 a `frontend/` folder in this repository; see `DECISION_LOG.md`). Choices still open are listed in
 `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance.
@@ -305,6 +306,13 @@ the user's review.
    `MINI_APP_URL`, Caddy and Docker build, runbook section (done 2026-12-11); pilot with one
    partner (open).
 6. Store apps. Capacitor shell, native login, push notifications, store listings.
+
+Planned (user, 2026-12-11: "да было бы круто"): the owner side. The owner of a salon or a solo
+master runs the business from the Mini App as well as the web admin: masters, services and
+prices, booking and bot settings, clients, and finance. It follows the bot's master step (salons
+phase 2, done) and reuses the admin's services with the same permission checks
+(`apps.accounts.permissions`), so both channels stay equal. Which sections come first and what
+stays web-only are open (`OPEN_QUESTIONS.md`).
 
 ## Built So Far
 

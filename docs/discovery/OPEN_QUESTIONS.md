@@ -21,6 +21,10 @@ lists defaults Claude proposed (a master is a calendar resource with a non-admin
 one master per visit, "any free master" assigns the first free master in the salon's order, a
 reschedule keeps the master, one location); each may change before its phase starts.
 
+- Owner side in the Mini App (planned 2026-12-11, `MINI_APP_PLAN.md` > Phases): which sections
+  come first (proposed: masters and their services, then clients, then finance, then booking
+  and bot settings); what stays web-only (proposed: bot token and content texts, broadcasts,
+  data imports); whether it is one app with an owner tab or a separate entry button.
 - Before the store apps (phase 6): one Botera app or a branded app per partner (Apple accepts
   template apps only from the content provider, guideline 4.2.6); the login method without
   Telegram; in-app account deletion, which Apple requires and which reopens the deferred

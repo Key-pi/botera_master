@@ -1,8 +1,9 @@
 # Salons Plan (several masters under one partner)
 
 Status: approved direction, 2026-12-11 (user: "можешь приступать к салонам", and the four
-answers recorded in `docs/discovery/DECISION_LOG.md`). Phase 1 is partly built (see Built So
-Far); each phase updates this file and the current references when it ships.
+answers recorded in `docs/discovery/DECISION_LOG.md`). Built so far: phase 1 and phase 2 except
+the master in client notifications (see Built So Far); each phase updates this file and the
+current references when it ships.
 
 ## Goal
 
@@ -91,6 +92,11 @@ a Channel Parity row, as for the rest of the product.
    reports by master, the Mini App owner view with a master filter.
 5. Pilot with one salon.
 
+The owner, of a salon or a solo master, will also run the business from the Mini App (user,
+2026-12-11): masters, services, settings, clients, and finance, not only in the web admin. It is
+planned in `MINI_APP_PLAN.md` > Phases (owner side) after the bot's master step; its scope is an
+open question in `OPEN_QUESTIONS.md`.
+
 ## Built So Far
 
 Phase 1, 2026-12-11 (`tests/test_salon_masters.py`):
@@ -121,8 +127,27 @@ Phase 2, 2026-12-11 (part 1):
 - Mini App: the master step in both orders with "Any free master" (master names on times),
   the master on the confirmation ticket, the next visit, and the booking lists in a salon.
 - Admin: Bot > Booking gets the booking order and "Offer any free master".
-- Not yet: the master step in the Telegram bot (it still books the first master), and the master
-  in client notifications.
+
+Phase 2, 2026-12-11 (part 2, the Telegram bot; `tests/test_salon_masters.py` `test_bot_*`):
+
+- The bot follows the salon's booking order. Service first: after the summary, "Choose time" asks
+  for the master (each with their total for the chosen services, "Any free master" first when
+  offered) and then shows that master's dates. Master first: `/book`, the menu's Book button,
+  and a broadcast's booking button open the master list; the catalog then shows only that
+  master's categories and services, and the summary shows their prices.
+- The chosen master sits above the summary, the categories (master first), and the dates, with a
+  "Change master" button. Changing the services in service-first order forgets the master (they
+  may not do the new set); a master who does not do the chosen services is not listed, and a
+  stale button for one shows the list again. In master-first order a newly chosen master keeps
+  the services if they do them all, else the services start over; "Start over" forgets both.
+- With "Any free master" each time button names its master. After a time is picked, the concrete
+  master travels in the callbacks (`bk:final|comment|uncomment|create:<time>:<source>:<master>`,
+  a 12-character id prefix), so the confirmation, a comment or phone typed in between, and the
+  booking all use the master shown on the time. The confirmation and the "booked" message name
+  the master in a salon.
+- A solo master (one working master) sees exactly the old flow: no master step and 4-part
+  callbacks.
+- Not yet: the master in client notifications.
 
 ## Not In Scope Yet
 
