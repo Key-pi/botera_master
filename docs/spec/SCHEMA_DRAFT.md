@@ -136,7 +136,8 @@ Rules:
 
 "Bot settings" is a product concept, not a table. The partner edits all of it in the
 tenant-scoped **Bot** workspace (`/partner/bot/`, tabs Instance, Settings, Content,
-Notifications, Booking, Penalties), but persistence and validation belong to the owning modules:
+Notifications, Booking, Penalties, Mini App), but persistence and validation belong to the owning
+modules:
 
 | Setting group | Model | Owning module |
 | --- | --- | --- |
@@ -146,6 +147,7 @@ Notifications, Booking, Penalties), but persistence and validation belong to the
 | client and master reminder offsets | `ReminderRule` | `notifications` |
 | penalty enablement, amounts, late-arrival threshold | `PartnerPenaltySettings` | `finance` |
 | bot texts and button labels | `PartnerTemplateOverride` | `bot` |
+| Telegram Mini App on or off for clients and for the master | `PartnerMiniAppSettings` | `bot` |
 
 There is no `master_reminder_enabled` / `master_reminder_offset_minutes` field. The master
 reminder is a `ReminderRule` with `target=master` (default 45 minutes, min 5 minutes, max 7 days);
@@ -156,6 +158,21 @@ Notes:
   minutes, max 30 days.
 - max 5 client reminder rules per partner.
 - invalid saved settings use safe defaults plus warnings when possible.
+
+### PartnerMiniAppSettings
+
+Added 2026-12-11 (migration `bot.0014`). One row per partner, created when an owner first saves
+the Bot workspace Mini App tab; a partner without a row reads as both switches off
+(`bot.selectors.mini_app_settings_for_partner` writes nothing).
+
+| Field | Notes |
+| --- | --- |
+| `partner` | one-to-one, cascade |
+| `client_app_enabled` | default false; clients get Mini App buttons and the client role in the App API |
+| `master_app_enabled` | default false; the linked master gets Mini App buttons and the master role |
+
+The bot sends a button only when the platform setting `MINI_APP_URL` is set as well. Changes go
+through `bot.services.update_mini_app_settings` (audit event `bot.mini_app_settings_updated`).
 
 ### PartnerTelegramContact
 
@@ -213,7 +230,7 @@ Rules:
 - common navigation and system/service errors are system-only localized. Shared navigation
   labels (`common.*`) and system errors (`error.*`) are system-only registry keys, read with
   `common_label` / `system_text`; labels used by a single screen stay as uk/ru/en dicts inside
-  the adapter. The registry has 161 keys, 78 of them editable.
+  the adapter. The registry has 163 keys, 80 of them editable.
 - unique per (`key`, `language`).
 
 ### PartnerTemplateOverride

@@ -57,6 +57,7 @@ from core.timezones import to_partner_time
 
 from .appointment_display import appointment_service_details, telegram_safe_appointment_text
 from .content import common_label, system_text
+from .mini_app import client_app_row
 from .pagination import paginate_telegram_entities
 from .services import render_content_template
 
@@ -80,12 +81,12 @@ class BotProfileReply:
     reply_markup: InlineKeyboardMarkup | None = None
 
 
-def build_client_start_reply(*, text: str, language: str) -> BotProfileReply:
+def build_client_start_reply(*, partner: Partner, text: str, language: str) -> BotProfileReply:
     """Attach the existing client navigation to the rendered welcome text."""
 
     return BotProfileReply(
         text=text,
-        reply_markup=_profile_main_markup(language=language),
+        reply_markup=_profile_main_markup(partner=partner, language=language),
     )
 
 
@@ -113,12 +114,14 @@ def build_profile_main_reply(
     )
     return BotProfileReply(
         text=text,
-        reply_markup=_profile_main_markup(language=language),
+        reply_markup=_profile_main_markup(partner=partner, language=language),
     )
 
 
-def _profile_main_markup(*, language: str) -> InlineKeyboardMarkup:
+def _profile_main_markup(*, partner: Partner, language: str) -> InlineKeyboardMarkup:
     rows = [
+        # The Mini App first, when the partner switched it on for clients.
+        *client_app_row(partner=partner, language=language),
         [
             InlineKeyboardButton(
                 text=_label("book", language),

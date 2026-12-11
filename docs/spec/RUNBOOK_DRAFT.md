@@ -170,7 +170,12 @@ Recommended production flow:
 ```
 
 Verify `https://<BOTERA_DOMAIN>/admin/login/` and one static admin asset after
-startup. Caddy obtains and renews certificates automatically once DNS and public
+startup. The Caddy image (`infrastructure/caddy/Dockerfile`) also builds the Telegram Mini App
+from `frontend/` with Node and serves it at `https://<BOTERA_DOMAIN>/app/`; the production overlay
+sets `MINI_APP_URL` to that address for every application process. Check that
+`https://<BOTERA_DOMAIN>/app/<bot telegram id>/` returns the app page (outside Telegram it asks
+to be opened from the bot). Partners still see no Mini App buttons until an owner switches the
+app on in the Bot workspace. Caddy obtains and renews certificates automatically once DNS and public
 ports are correct. `static_data` is populated by `collectstatic` before Gunicorn
 starts; application source comes from the built image, not a host bind mount.
 
@@ -252,9 +257,27 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/api/app/v1/auth/telegram` | Mini App login: POST `{bot_id, init_data}`, returns a 12-hour bearer token (`MINI_APP_PLAN.md`) |
 | `/api/app/v1/me` | Mini App: who is signed in (roles, partner, client profile) |
 | `/api/app/v1/client/...` | Mini App client endpoints: catalog, booking, my appointments, cancel, reschedule, proposals, profile (list in `MINI_APP_PLAN.md`) |
+| `/app/<bot telegram id>/` | Telegram Mini App (static, served by Caddy in production; `?start=` is only a routing hint) |
 | `/api/app/v1/master/...` | Mini App master endpoints: summary, calendar, working lists, appointment card actions, proposals, penalties and debts; `/api/app/v1/master/schedule/...` for windows, blocked time, templates, copying, and conflicts (list in `MINI_APP_PLAN.md`) |
 | `/api/app/v1/docs`, `/api/app/v1/openapi.json` | Interactive API docs and schema; only with `DEBUG` |
 | `/health/` | Process liveness probe used by Compose; not a business health check |
+
+## Telegram Mini App
+
+- Production: built into the Caddy image and served at `/app/`; the API runs in `web` under
+  `/api/app/v1/`. `MINI_APP_URL` (an `https://` address ending in `/`) tells the bot where the
+  app is; an empty value means no Mini App buttons anywhere. Settings refuse an `http://`
+  address, because Telegram rejects such `web_app` buttons and the whole message would fail.
+- Per partner: Bot workspace > Mini App, one switch for clients and one for the master. A
+  switched-off audience gets no buttons, and the App API refuses it with
+  `403 mini_app_disabled` (login creates no client profile then).
+- Local development: `npm --prefix frontend run dev` serves the app at
+  `http://127.0.0.1:5173/app/<bot id>/` with `/api` proxied to Django; open it in a browser with
+  `?initData=` signed for a test bot (`frontend/README.md`). Telegram on a phone needs HTTPS:
+  put the dev server behind an HTTPS tunnel and set `MINI_APP_URL` to the tunnel address plus
+  `/app/` for the local stack, or use Telegram's test environment, which allows plain HTTP.
+- Caches: hashed files under `/app/assets/` are cached for a year, the page itself is always
+  revalidated, so a deploy reaches open apps on their next start.
 
 ## PostgreSQL Backup And Restore Safety
 
@@ -359,7 +382,12 @@ The primary owner surface is the Bot workspace at `/partner/bot/` (dashboard lin
 **Bot**). Its Instance tab offers token replacement, **Check Telegram connection**,
 master-link creation, launch, and pause with a confirmation prompt; the other tabs
 edit language/timezone, content overrides, notifications and reminder rules,
-booking rules, and penalties through the owning services. The same instance
+booking rules, and penalties through the owning services. The Mini App tab switches the
+Telegram Mini App on or off separately for clients and for the master (both off by default);
+the bot then adds "Open the app" buttons to the client menu and the booking confirmation, and
+"Open in the app" to the master workspace and request notifications. Button labels are bot
+content (`profile.open_app`, `master.open_app`). Without `MINI_APP_URL` (the local stack) no
+button is sent. The same instance
 actions also exist as Django admin actions, which the steps below use.
 
 The Django admin adapter exposes token setup without rendering the stored raw

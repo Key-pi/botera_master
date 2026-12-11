@@ -1,8 +1,16 @@
 from __future__ import annotations
 
+from urllib.parse import urlencode
+
+from django.conf import settings as django_settings
 from django.db.models import Q, QuerySet
 
-from apps.bot.models import BotInstance, PartnerTelegramContact, PartnerTemplateOverride
+from apps.bot.models import (
+    BotInstance,
+    PartnerMiniAppSettings,
+    PartnerTelegramContact,
+    PartnerTemplateOverride,
+)
 from apps.partners.models import Partner
 
 
@@ -106,3 +114,45 @@ def template_override_for_partner(
         key=key,
         language=language,
     ).first()
+
+
+MINI_APP_AUDIENCE_CLIENT = "client"
+MINI_APP_AUDIENCE_MASTER = "master"
+
+
+def mini_app_settings_for_partner(partner: Partner) -> PartnerMiniAppSettings:
+    """Stored Mini App switches, or unsaved defaults (both off) without writing."""
+
+    return PartnerMiniAppSettings.objects.filter(partner=partner).first() or (
+        PartnerMiniAppSettings(partner=partner)
+    )
+
+
+def mini_app_enabled_for(partner: Partner, audience: str) -> bool:
+    """Whether the partner switched the Mini App on for clients or for the master."""
+
+    settings_ = mini_app_settings_for_partner(partner)
+    if audience == MINI_APP_AUDIENCE_CLIENT:
+        return settings_.client_app_enabled
+    if audience == MINI_APP_AUDIENCE_MASTER:
+        return settings_.master_app_enabled
+    raise ValueError(f"Unknown Mini App audience: {audience}")
+
+
+def mini_app_url(partner: Partner, *, audience: str, route: str = "") -> str | None:
+    """The address a ``web_app`` button opens, or None when no button should be sent.
+
+    None unless the platform serves the app (``MINI_APP_URL``), the partner's bot is
+    known to Telegram, and the partner switched the app on for this audience. The
+    route (``a_<hex>``, ``m_<hex>``, ``book``, ``cal``) is only a hint for the
+    app's first screen; the App API checks access on every request.
+    """
+
+    base = django_settings.MINI_APP_URL
+    if not base or not mini_app_enabled_for(partner, audience):
+        return None
+    bot = bot_instance_for_partner(partner)
+    if bot is None or not bot.telegram_bot_id:
+        return None
+    url = f"{base}{bot.telegram_bot_id}/"
+    return f"{url}?{urlencode({'start': route})}" if route else url

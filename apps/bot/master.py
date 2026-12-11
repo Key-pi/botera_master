@@ -29,6 +29,7 @@ from apps.partners.models import Partner
 from core.timezones import to_partner_time
 
 from .content import common_label, system_text
+from .mini_app import master_app_row
 from .services import render_content_template
 
 MASTER_REQUEST_CALLBACK_PREFIX = "mr"
@@ -56,6 +57,7 @@ def master_booking_request_markup(
     appointment_id: UUID,
     language: str,
     can_propose_time: bool = True,
+    partner: Partner | None = None,
 ) -> InlineKeyboardMarkup:
     """Build compact actions for an actionable requested appointment.
 
@@ -85,6 +87,9 @@ def master_booking_request_markup(
                 )
             ]
         )
+    if partner is not None:
+        # The request card in the Mini App, when the partner switched it on.
+        rows.extend(master_app_row(partner=partner, route=f"m_{appointment_id.hex}"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -102,6 +107,7 @@ def build_master_booking_request_reply(
             appointment_id=appointment.id,
             language=partner.default_language,
             can_propose_time=appointment_allows_time_proposal(appointment),
+            partner=partner,
         ),
     )
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { botIdFromLocation } from "../platform/telegram";
+import { botIdFromLocation, startFromLocation } from "../platform/telegram";
 import { initialMode, routesFromStartParam } from "./navigation";
 
 describe("entry", () => {
@@ -8,6 +8,13 @@ describe("entry", () => {
     expect(botIdFromLocation({ pathname: "/app/123456789/", search: "" })).toBe(123456789);
     expect(botIdFromLocation({ pathname: "/app/", search: "?bot=42" })).toBe(42);
     expect(botIdFromLocation({ pathname: "/app/x/", search: "" })).toBeNull();
+  });
+
+  it("reads the route hint a bot button adds to the address", () => {
+    expect(startFromLocation({ search: "?start=m_0123456789abcdef0123456789abcdef" })).toBe(
+      "m_0123456789abcdef0123456789abcdef",
+    );
+    expect(startFromLocation({ search: "" })).toBeNull();
   });
 
   it("opens a booking from the bot's start parameter", () => {

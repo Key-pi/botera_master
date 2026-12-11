@@ -18,8 +18,11 @@ needs the answer:
 
 - Before the client screens (phase 3): whether partners can edit Mini App texts the way they
   edit bot content. Default in the plan: no, fixed `uk`/`ru`/`en` texts.
-- Before the release (phase 5): one environment switch for every partner, or a per-partner
-  switch (a model field and migration).
+- Which bot behaviors and app flows partners should configure next. Direction from the user
+  (2026-12-11): admin should let each partner configure the bot's behavior and the app flow as
+  flexibly as possible. Candidates still fixed in code: which menu buttons the bot shows and in
+  what order, the Mini App's entry points, setting the bot's chat menu button to the app, and
+  Mini App texts (fixed `uk`/`ru`/`en` today).
 - Before the store apps (phase 6): one Botera app or a branded app per partner (Apple accepts
   template apps only from the content provider, guideline 4.2.6); the login method without
   Telegram; in-app account deletion, which Apple requires and which reopens the deferred
@@ -47,6 +50,12 @@ Still open:
 
 - 2026-12-10: Client-visible appointment change proposals exist both in admin and in the master
   Telegram workspace.
+- 2026-12-11: The Mini App is switched on per partner in admin, separately for clients and for
+  the master (`bot.PartnerMiniAppSettings`), plus the platform address `MINI_APP_URL` (user
+  decision).
+- 2026-12-11: Applying a template or copying a schedule adds only hours not yet open, and a
+  penalty its appointment's corrected status no longer supports is not a debt of that
+  appointment (user decision, one rule for every channel).
 - 2026-12-11: Mini App idempotency keys for create endpoints live in the shared Redis cache
   (`CACHES` is configured in phase 3); no model (user decision).
 - 2026-12-11: After a status correction, a penalty the new status no longer supports is offered

@@ -5,6 +5,7 @@ from decimal import Decimal
 from urllib.parse import urlencode
 from uuid import UUID
 
+from django.conf import settings as django_settings
 from django.contrib import admin, messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -30,6 +31,7 @@ from apps.bot.forms import (
     BOT_WORKSPACE_ACTION_RESET_CONTENT,
     BOT_WORKSPACE_ACTION_SAVE_BOOKING_SETTINGS,
     BOT_WORKSPACE_ACTION_SAVE_CONTENT,
+    BOT_WORKSPACE_ACTION_SAVE_MINI_APP,
     BOT_WORKSPACE_ACTION_SAVE_NOTIFICATION_SETTINGS,
     BOT_WORKSPACE_ACTION_SAVE_PARTNER_SETTINGS,
     BOT_WORKSPACE_ACTION_SAVE_PENALTY_SETTINGS,
@@ -37,6 +39,7 @@ from apps.bot.forms import (
     BotBookingSettingsWorkspaceForm,
     BotContentWorkspaceActionForm,
     BotContentWorkspaceForm,
+    BotMiniAppWorkspaceForm,
     BotNotificationSettingsWorkspaceForm,
     BotPartnerSettingsWorkspaceForm,
     BotPenaltySettingsWorkspaceForm,
@@ -46,7 +49,10 @@ from apps.bot.forms import (
 )
 from apps.bot.models import DEFAULT_TEMPLATE_LANGUAGE, SUPPORTED_TEMPLATE_LANGUAGES, BotInstance
 from apps.bot.selectors import (
+    MINI_APP_AUDIENCE_CLIENT,
     bot_instance_for_partner,
+    mini_app_settings_for_partner,
+    mini_app_url,
     template_override_for_partner,
     template_overrides_for_partner,
 )
@@ -60,6 +66,7 @@ from apps.bot.services import (
     set_bot_status,
     set_bot_token,
     set_partner_template_override,
+    update_mini_app_settings,
 )
 from apps.finance.models import (
     DEFAULT_LATE_ARRIVAL_PENALTY_AMOUNT,
@@ -115,6 +122,7 @@ BOT_WORKSPACE_TAB_LABELS = {
     "notifications": _("Notifications"),
     "booking": _("Booking"),
     "penalties": _("Penalties"),
+    "mini_app": _("Mini App"),
 }
 CONTENT_GROUP_LABELS = {
     "start": _("Start and welcome"),
@@ -166,6 +174,8 @@ CONTENT_TEMPLATE_LABELS = {
     "appointment.reschedule_proposal_declined": _("Reschedule proposal declined"),
     "appointment.reschedule_proposal_expired": _("Reschedule proposal expired"),
     "master.booking_request": _("New booking request"),
+    "master.open_app": _("Mini App button for the master"),
+    "profile.open_app": _("Mini App button for clients"),
     "master.client_booked_appointment": _("Client booked appointment"),
     "master.client_cancelled_appointment": _("Client cancelled appointment"),
     "master.client_requested_reschedule": _("Client requested reschedule"),
@@ -270,6 +280,15 @@ def workspace(request):
         )
     if selected_partner is not None and selected_tab == "settings":
         partner_settings_form = _partner_settings_form(selected_partner)
+    mini_app_form = None
+    if selected_partner is not None and selected_tab == "mini_app":
+        stored_mini_app = mini_app_settings_for_partner(selected_partner)
+        mini_app_form = BotMiniAppWorkspaceForm(
+            initial={
+                "client_app_enabled": stored_mini_app.client_app_enabled,
+                "master_app_enabled": stored_mini_app.master_app_enabled,
+            }
+        )
 
     if request.method == "POST":
         if selected_partner is None:
@@ -335,6 +354,26 @@ def workspace(request):
                                 partner_id=selected_partner.id,
                                 tab="settings",
                             )
+                        )
+        elif selected_tab == "mini_app":
+            if action != BOT_WORKSPACE_ACTION_SAVE_MINI_APP:
+                messages.error(request, _("Unknown Mini App action."))
+            else:
+                mini_app_form = BotMiniAppWorkspaceForm(request.POST)
+                if mini_app_form.is_valid():
+                    try:
+                        update_mini_app_settings(
+                            actor=request.user,
+                            partner=selected_partner,
+                            client_app_enabled=mini_app_form.cleaned_data["client_app_enabled"],
+                            master_app_enabled=mini_app_form.cleaned_data["master_app_enabled"],
+                        )
+                    except (PermissionDenied, ValidationError) as exc:
+                        mini_app_form.add_error(None, _error_text(exc))
+                    else:
+                        messages.success(request, _("Mini App settings saved."))
+                        return HttpResponseRedirect(
+                            _workspace_url(partner_id=selected_partner.id, tab="mini_app")
                         )
         elif selected_tab == "content":
             action_form = BotContentWorkspaceActionForm(request.POST)
@@ -575,6 +614,12 @@ def workspace(request):
                 partner_settings_form=partner_settings_form,
             )
         )
+        context["mini_app_form"] = mini_app_form
+        context["mini_app_platform_ready"] = bool(django_settings.MINI_APP_URL)
+        context["mini_app_client_link"] = mini_app_url(
+            selected_partner,
+            audience=MINI_APP_AUDIENCE_CLIENT,
+        )
     return TemplateResponse(request, "bot/workspace.html", context)
 
 
@@ -591,6 +636,7 @@ BOT_WORKSPACE_TAB_AUDIT_EVENTS = {
     "notifications": ("notification.settings_updated", "notification.reminder_rules_updated"),
     "booking": ("schedule.settings_updated",),
     "penalties": ("penalty.settings_updated",),
+    "mini_app": ("bot.mini_app_settings_updated",),
 }
 RECENT_SETTING_CHANGES_LIMIT = 5
 

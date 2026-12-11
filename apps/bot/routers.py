@@ -405,6 +405,7 @@ def build_partner_router() -> Router:
                 return
 
             reply = build_client_start_reply(
+                partner=partner,
                 text=result.text,
                 language=result.client_language or partner.default_language,
             )

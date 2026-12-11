@@ -46,6 +46,7 @@ BOT_WORKSPACE_ACTION_SAVE_REMINDER_RULES = "save_reminder_rules"
 BOT_WORKSPACE_ACTION_SAVE_BOOKING_SETTINGS = "save_booking_settings"
 BOT_WORKSPACE_ACTION_SAVE_PENALTY_SETTINGS = "save_penalty_settings"
 BOT_WORKSPACE_ACTION_SAVE_PARTNER_SETTINGS = "save_partner_settings"
+BOT_WORKSPACE_ACTION_SAVE_MINI_APP = "save_mini_app"
 
 PARTNER_TIMEZONE_CHOICES = tuple(
     (timezone_name, timezone_name) for timezone_name in sorted(available_timezones())
@@ -188,6 +189,27 @@ class BotPartnerSettingsWorkspaceForm(forms.Form):
     timezone = forms.ChoiceField(
         label=_("Timezone"),
         choices=PARTNER_TIMEZONE_CHOICES,
+    )
+
+
+class BotMiniAppWorkspaceForm(forms.Form):
+    """Switch the Telegram Mini App on or off for clients and for the master."""
+
+    client_app_enabled = forms.BooleanField(
+        label=_("Mini App for clients"),
+        required=False,
+        help_text=_(
+            "Clients get an \"Open the app\" button in the bot menu and after booking; the app "
+            "offers booking, their bookings, and profile."
+        ),
+    )
+    master_app_enabled = forms.BooleanField(
+        label=_("Mini App for the master"),
+        required=False,
+        help_text=_(
+            "The master gets an \"Open in the app\" button in the workspace and on new requests; "
+            "the app offers the calendar, appointment cards, and the schedule."
+        ),
     )
 
 

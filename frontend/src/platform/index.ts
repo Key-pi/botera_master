@@ -15,7 +15,7 @@ function browserPlatform(): Platform {
     kind: "browser",
     initData: () => devInitData,
     botId: () => botIdFromLocation(window.location),
-    startParam: () => params.get("startapp"),
+    startParam: () => params.get("startapp") ?? params.get("start"),
     ready: () => undefined,
     showBackButton: () => () => undefined,
     haptic: () => undefined,

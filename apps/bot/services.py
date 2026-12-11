@@ -21,6 +21,7 @@ from apps.bot.models import (
     SUPPORTED_TEMPLATE_LANGUAGES,
     BotInstance,
     BotTemplateContentType,
+    PartnerMiniAppSettings,
     PartnerTelegramContact,
     PartnerTelegramContactLink,
     PartnerTemplateOverride,
@@ -454,6 +455,42 @@ def mark_master_contact_reachable(*, contact: PartnerTelegramContact) -> Partner
         ]
     )
     return contact
+
+
+def update_mini_app_settings(
+    *,
+    actor: User,
+    partner: Partner,
+    client_app_enabled: bool,
+    master_app_enabled: bool,
+) -> PartnerMiniAppSettings:
+    """Switch the Telegram Mini App on or off for the partner's clients and master."""
+
+    ensure_partner_access(actor, partner)
+    with transaction.atomic():
+        stored, _created = PartnerMiniAppSettings.objects.select_for_update().get_or_create(
+            partner=partner
+        )
+        previous = {
+            "client_app_enabled": stored.client_app_enabled,
+            "master_app_enabled": stored.master_app_enabled,
+        }
+        stored.client_app_enabled = bool(client_app_enabled)
+        stored.master_app_enabled = bool(master_app_enabled)
+        stored.save(update_fields=["client_app_enabled", "master_app_enabled", "updated_at"])
+        record_audit_event(
+            partner=partner,
+            actor=actor,
+            event_type="bot.mini_app_settings_updated",
+            target=stored,
+            message="Mini App settings updated.",
+            payload={
+                "previous": previous,
+                "client_app_enabled": stored.client_app_enabled,
+                "master_app_enabled": stored.master_app_enabled,
+            },
+        )
+    return stored
 
 
 def decrypt_bot_token(bot_instance: BotInstance) -> str:

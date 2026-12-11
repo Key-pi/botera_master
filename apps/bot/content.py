@@ -1403,6 +1403,21 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         en="Open",
         content_type=BotTemplateContentType.BUTTON,
     ),
+    # Telegram Mini App buttons (shown only when the partner switched the app on).
+    _definition(
+        "profile.open_app",
+        uk="Відкрити застосунок",
+        ru="Открыть приложение",
+        en="Open the app",
+        content_type=BotTemplateContentType.BUTTON,
+    ),
+    _definition(
+        "master.open_app",
+        uk="Відкрити в застосунку",
+        ru="Открыть в приложении",
+        en="Open in the app",
+        content_type=BotTemplateContentType.BUTTON,
+    ),
 )
 
 

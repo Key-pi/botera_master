@@ -714,6 +714,34 @@
           </div>
         </section>
 
+      {% elif selected_tab == "mini_app" %}
+        <section class="bot-section">
+          <div class="bot-section-heading"><h2>{% translate "Telegram Mini App" %}</h2></div>
+          <div class="bot-section-body">
+            {% if not mini_app_platform_ready %}
+              <p class="bot-help">{% translate "The platform does not serve the Mini App on this server yet (MINI_APP_URL is empty), so the bot shows no app buttons even when they are switched on here." %}</p>
+            {% endif %}
+            <form class="bot-settings-form" method="post">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="save_mini_app">
+              {% for error in mini_app_form.non_field_errors %}<p class="bot-field-errors">{{ error }}</p>{% endfor %}
+              <div class="bot-form-field">
+                <label class="bot-toggle" for="{{ mini_app_form.client_app_enabled.id_for_label }}">{{ mini_app_form.client_app_enabled }} <span>{{ mini_app_form.client_app_enabled.label }}</span></label>
+                <span class="bot-help">{{ mini_app_form.client_app_enabled.help_text }}</span>
+              </div>
+              <div class="bot-form-field">
+                <label class="bot-toggle" for="{{ mini_app_form.master_app_enabled.id_for_label }}">{{ mini_app_form.master_app_enabled }} <span>{{ mini_app_form.master_app_enabled.label }}</span></label>
+                <span class="bot-help">{{ mini_app_form.master_app_enabled.help_text }}</span>
+              </div>
+              <p class="bot-help">{% translate "Button labels are edited on the Content tab (Mini App button for clients, Mini App button for the master)." %}</p>
+              <button class="default bot-form-submit" type="submit">{% translate "Save Mini App settings" %}</button>
+            </form>
+            {% if mini_app_client_link %}
+              <p class="bot-help">{% translate "App address for clients:" %} <code>{{ mini_app_client_link }}</code></p>
+            {% endif %}
+          </div>
+        </section>
+
       {% elif selected_tab == "content" %}
         <section class="bot-section">
           <div class="bot-section-heading"><h2>{% translate "Bot content" %}</h2></div>

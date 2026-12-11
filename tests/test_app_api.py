@@ -16,6 +16,7 @@ from apps.bot.services import (
     bind_master_contact_from_start_payload,
     create_master_contact_link,
     set_bot_token,
+    update_mini_app_settings,
 )
 from apps.clients.models import ClientProfile
 from apps.clients.services import upsert_telegram_identity
@@ -49,6 +50,12 @@ def _partner(name: str, *, token: str, bot_id: int):
     )
     Partner.objects.filter(id=created.partner.id).update(status=Partner.Status.ACTIVE)
     created.partner.refresh_from_db()
+    update_mini_app_settings(
+        actor=created.owner,
+        partner=created.partner,
+        client_app_enabled=True,
+        master_app_enabled=True,
+    )
     return created
 
 

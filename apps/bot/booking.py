@@ -37,6 +37,7 @@ from core.money import Money
 from core.timezones import to_partner_time
 
 from .content import common_label, system_text
+from .mini_app import client_app_row
 from .services import render_content_template
 
 BOOKING_CALLBACK_PREFIX = "bk"
@@ -755,6 +756,7 @@ def confirm_booking_reply(
         | _datetime_context(partner=partner, start_at=appointment.start_at),
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=_booking_created_rows(
+                partner=partner,
                 appointment_id=appointment.id,
                 is_requested=result.requires_master_confirmation,
                 language=language,
@@ -1022,11 +1024,17 @@ def _empty_catalog_rows(*, language: str) -> list[list[InlineKeyboardButton]]:
 
 def _booking_created_rows(
     *,
+    partner: Partner,
     appointment_id: UUID,
     is_requested: bool,
     language: str,
 ) -> list[list[InlineKeyboardButton]]:
-    rows: list[list[InlineKeyboardButton]] = []
+    # The new booking in the Mini App, when the partner switched it on for clients.
+    rows: list[list[InlineKeyboardButton]] = client_app_row(
+        partner=partner,
+        language=language,
+        route=f"a_{appointment_id.hex}",
+    )
     if is_requested:
         rows.append(
             [

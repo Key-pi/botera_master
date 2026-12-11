@@ -668,6 +668,7 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
                 appointment_id=notification.appointment.id,
                 language=notification.partner.default_language,
                 can_propose_time=appointment_allows_time_proposal(notification.appointment),
+                partner=notification.partner,
             ),
         )
 

@@ -1,9 +1,10 @@
 # Telegram Mini App Plan
 
-Status: approved direction, 2026-12-10. Phase 2 (API foundation) and phase 3 (client API and
-client screens) were built on 2026-12-11, phase 4 (master API and screens) on the same day. Not
-built yet: the bot's `web_app` buttons, Caddy serving `/app/`, and the Docker build of the
-frontend (phase 5). The user chose the stack on
+Status: approved direction, 2026-12-10. Built on 2026-12-11: phase 2 (API foundation), phase 3
+(client API and screens), phase 4 (master API and screens), and phase 5 except the pilot (the
+per-partner switches in admin, the bot's `web_app` buttons, the frontend built into the Caddy
+image and served at `/app/`). Not done yet: a pilot with one partner and the store apps
+(phase 6). The user chose the stack on
 2026-12-10 (React + TypeScript + Vite with Capacitor later, Django Ninja, signed session tokens,
 a `frontend/` folder in this repository; see `DECISION_LOG.md`). Choices still open are listed in
 `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance.
@@ -226,17 +227,19 @@ coordinated merge requests.
   `/app/*` with a fallback to `index.html` and long cache headers for hashed assets.
 - Development: Vite dev server with a proxy to Django. Telegram phone clients need HTTPS, so
   phone testing uses a tunnel or Telegram's test environment, which allows plain HTTP.
-- New env setting `MINI_APP_ENABLED` (or a base URL). When off, the bot sends no `web_app`
-  buttons, so the Mini App can be deployed before it is shown to anyone. A per-partner switch
-  would need a model field (decision needed).
+- Decided 2026-12-11: the platform setting `MINI_APP_URL` (the `https://` address of `/app/`;
+  empty means no buttons anywhere) plus per-partner switches in admin
+  (`bot.PartnerMiniAppSettings`, Bot workspace > Mini App), one for clients and one for the
+  master, both off by default. So the app is deployed before anyone is shown it, and each
+  partner decides when its clients and its master see it.
 
 ## Bot Entry Points
 
 - Client: an "Open app" `web_app` button in the main menu, after a booking, and on appointment
   notifications (opening that appointment through a route parameter).
 - Master: a "Calendar" button in the master workspace menu and on new-request notifications.
-- Button labels become new content keys in `apps/bot/content.py` (system-only unless partners
-  should edit them).
+- Button labels are partner-editable content keys in `apps/bot/content.py`
+  (`profile.open_app`, `master.open_app`; built 2026-12-11).
 - Optional later: set each partner bot's menu button to the Mini App with `setChatMenuButton`
   on activation; this needs no BotFather step from the partner.
 
@@ -270,8 +273,9 @@ the user's review.
 3. Client API and screens. Booking and My appointments end to end in the Mini App; channel
    parity tests that run the same scenario through the bot handler and the API.
 4. Master API and screens. Calendar, appointment card actions, schedule, conflicts.
-5. Entry and release. `web_app` buttons in bot messages behind `MINI_APP_ENABLED`, Caddy and
-   Docker build, runbook section, pilot with one partner.
+5. Entry and release. `web_app` buttons in bot messages behind the per-partner switches and
+   `MINI_APP_URL`, Caddy and Docker build, runbook section (done 2026-12-11); pilot with one
+   partner (open).
 6. Store apps. Capacitor shell, native login, push notifications, store listings.
 
 ## Built So Far
@@ -333,6 +337,7 @@ a lost response the app reloads the booking. `PATCH profile` saves all fields or
 | 401 | `not_authenticated` | No token, a bad or expired one, or the bot changed |
 | 403 | `partner_unavailable` | The partner or its bot is not active now |
 | 403 | `not_a_client` / `not_a_master` | The signed-in user has no such role at this partner |
+| 403 | `mini_app_disabled` | The partner has not switched the Mini App on for this role |
 | 403 | `no_role` | Neither role (should not happen after login) |
 | 400 | `idempotency_key_required` | A create request without a valid `Idempotency-Key` |
 | 403 | `forbidden` | Access refused by a service |
@@ -409,6 +414,25 @@ only routing hints for phase 5). Checked in a browser against a local Django: co
 propose two times and withdraw them, propose a price change, no-show with a penalty, correction
 and waiver, shrinking a window over a booking, blocked time, keeping a conflict, a template, and
 copying a day. The production build is about 104 KB gzipped.
+
+Phase 5, 2026-12-11 (`apps/bot/mini_app.py`, `bot.PartnerMiniAppSettings`,
+`infrastructure/caddy/Dockerfile`, `tests/test_mini_app_entry.py`):
+
+- Admin: Bot workspace > Mini App, one switch for clients and one for the master (both off by
+  default), saved through `bot.services.update_mini_app_settings` with an audit event. The tab
+  says when the server has no `MINI_APP_URL` and shows the app address for clients.
+- Bot: a `web_app` button "Open the app" (`profile.open_app`) in the client menu and with a new
+  booking (`?start=a_<hex>`), and "Open in the app" (`master.open_app`) in the master workspace
+  (`?start=cal`) and on new and stale request notifications (`?start=m_<hex>`). Partners edit
+  both labels as bot content. A button is sent only when `MINI_APP_URL` is set, the partner's bot
+  has its Telegram id, and the audience's switch is on (`bot.selectors.mini_app_url`).
+- App API: a switched-off audience gets `403 mini_app_disabled`; login then creates no client
+  profile, and a linked master never becomes a client.
+- Frontend: the route hint comes from `start_param` (direct links) or `?start=` (bot buttons).
+- Hosting: the Caddy image builds `frontend/` with Node and serves it under `/app/` with a
+  fallback to `index.html`; hashed assets are cached for a year, the page is revalidated. The
+  production overlay sets `MINI_APP_URL` to `https://<BOTERA_DOMAIN>/app/`.
+- Not done: the bot's chat menu button (`setChatMenuButton`), a pilot with one partner.
 
 ## Documents To Update While Building
 

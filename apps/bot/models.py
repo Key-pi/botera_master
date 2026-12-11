@@ -78,6 +78,32 @@ class BotInstance(TimeStampedModel):
         return bool(self.encrypted_token and self.token_fingerprint)
 
 
+class PartnerMiniAppSettings(TimeStampedModel):
+    """Per-partner switches for the Telegram Mini App (decision 2026-12-11).
+
+    Off by default. Each audience has its own switch: when it is off, the bot sends no
+    Mini App buttons to that audience and the App API refuses that role. The platform
+    also needs ``MINI_APP_URL``; without it no button is sent at all.
+    """
+
+    partner = models.OneToOneField(
+        "partners.Partner",
+        on_delete=models.CASCADE,
+        related_name="mini_app_settings",
+        verbose_name=_("partner"),
+    )
+    client_app_enabled = models.BooleanField(_("Mini App for clients"), default=False)
+    master_app_enabled = models.BooleanField(_("Mini App for the master"), default=False)
+
+    class Meta:
+        verbose_name = _("Mini App settings")
+        verbose_name_plural = _("Mini App settings")
+        ordering = ["partner__name"]
+
+    def __str__(self) -> str:
+        return f"{self.partner} Mini App"
+
+
 class PartnerTelegramContact(PartnerBoundModel):
     """Partner-scoped Telegram recipient for master-facing delivery."""
 

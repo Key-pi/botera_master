@@ -5691,3 +5691,48 @@ msgstr "Штраф списано."
 
 msgid "The %(reason)s penalty of %(amount)s no longer matches the corrected appointment status. Waive it?"
 msgstr "Штраф «%(reason)s» на %(amount)s уже не відповідає виправленому статусу запису. Списати його?"
+
+msgid "Mini App for clients"
+msgstr "Міні-застосунок для клієнтів"
+
+msgid "Mini App for the master"
+msgstr "Міні-застосунок для майстра"
+
+msgid "Mini App settings"
+msgstr "Налаштування міні-застосунку"
+
+msgid "Clients get an \"Open the app\" button in the bot menu and after booking; the app offers booking, their bookings, and profile."
+msgstr "Клієнти бачать кнопку «Відкрити застосунок» у меню бота й після запису; у застосунку — запис, їхні записи та профіль."
+
+msgid "The master gets an \"Open in the app\" button in the workspace and on new requests; the app offers the calendar, appointment cards, and the schedule."
+msgstr "Майстер бачить кнопку «Відкрити в застосунку» в робочому меню й на нових заявках; у застосунку — календар, картки записів і розклад."
+
+msgid "Mini App"
+msgstr "Міні-застосунок"
+
+msgid "Unknown Mini App action."
+msgstr "Невідома дія міні-застосунку."
+
+msgid "Mini App settings saved."
+msgstr "Налаштування міні-застосунку збережено."
+
+msgid "Telegram Mini App"
+msgstr "Міні-застосунок Telegram"
+
+msgid "The platform does not serve the Mini App on this server yet (MINI_APP_URL is empty), so the bot shows no app buttons even when they are switched on here."
+msgstr "Платформа ще не роздає міні-застосунок на цьому сервері (MINI_APP_URL порожній), тому бот не показує кнопок застосунку, навіть якщо їх увімкнено тут."
+
+msgid "Button labels are edited on the Content tab (Mini App button for clients, Mini App button for the master)."
+msgstr "Тексти кнопок редагуються на вкладці «Контент» (кнопка міні-застосунку для клієнтів і для майстра)."
+
+msgid "Save Mini App settings"
+msgstr "Зберегти налаштування міні-застосунку"
+
+msgid "App address for clients:"
+msgstr "Адреса застосунку для клієнтів:"
+
+msgid "Mini App button for the master"
+msgstr "Кнопка міні-застосунку для майстра"
+
+msgid "Mini App button for clients"
+msgstr "Кнопка міні-застосунку для клієнтів"

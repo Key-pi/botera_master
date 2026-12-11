@@ -64,6 +64,7 @@ from core.timezones import to_partner_time
 
 from .appointment_display import appointment_service_details, telegram_safe_appointment_text
 from .content import common_label
+from .mini_app import master_app_row
 from .services import render_content_template
 
 MASTER_WORKSPACE_CALLBACK_PREFIX = "mw"
@@ -159,6 +160,8 @@ def build_master_workspace_reply(
         text=text,
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[
+                # The calendar in the Mini App, when the partner switched it on.
+                *master_app_row(partner=partner, route="cal"),
                 [
                     InlineKeyboardButton(
                         text=f"{_label('requests', language)} ({snapshot.pending_request_count})",

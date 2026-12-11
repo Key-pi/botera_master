@@ -174,8 +174,10 @@ def test_profile_main_reply_shows_client_summary_and_actions(
     assert "bk:cat:1" in callbacks
 
 
-def test_client_start_reply_keeps_welcome_text_and_adds_navigation():
+@pytest.mark.django_db
+def test_client_start_reply_keeps_welcome_text_and_adds_navigation(bot_profile_context):
     reply = build_client_start_reply(
+        partner=bot_profile_context["partner"],
         text="Добро пожаловать в бот Preview Studio.",
         language="ru",
     )

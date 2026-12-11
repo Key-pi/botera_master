@@ -194,3 +194,57 @@ def test_production_compose_exposes_only_caddy_and_uses_image_code() -> None:
             "volume": {},
         }
     ]
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="Docker Compose is unavailable")
+def test_production_caddy_image_serves_the_mini_app_and_web_knows_its_address() -> None:
+    result = subprocess.run(
+        [
+            str(REPOSITORY_ROOT / "scripts" / "compose.sh"),
+            "prod",
+            "config",
+            "--format",
+            "json",
+            "--no-env-resolution",
+        ],
+        cwd=REPOSITORY_ROOT,
+        env=_production_environment(),
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    services = json.loads(result.stdout)["services"]
+
+    assert services["caddy"]["build"]["dockerfile"].endswith("infrastructure/caddy/Dockerfile")
+    for service_name in ("web", "bot-runner", "notifications-worker"):
+        assert services[service_name]["environment"]["MINI_APP_URL"] == (
+            "https://master.example.com/app/"
+        )
+
+
+def test_caddy_serves_the_mini_app_as_a_single_page_app() -> None:
+    caddyfile = (REPOSITORY_ROOT / "infrastructure" / "caddy" / "Caddyfile").read_text()
+    dockerfile = (REPOSITORY_ROOT / "infrastructure" / "caddy" / "Dockerfile").read_text()
+
+    app_block = caddyfile.split("handle_path /app/* {", 1)[1].split("\n\t}", 1)[0]
+    assert "root * /srv/miniapp" in app_block
+    assert "try_files {path} /index.html" in app_block
+    assert 'Cache-Control "public, max-age=31536000, immutable"' in app_block
+    assert "redir /app /app/ 308" in caddyfile
+    assert "COPY --from=miniapp /frontend/dist /srv/miniapp" in dockerfile
+    assert "npm ci" in dockerfile
+    assert "base: \"/app/\"" in (REPOSITORY_ROOT / "frontend" / "vite.config.ts").read_text()
+
+
+@pytest.mark.parametrize("value", ["http://master.example.com/app/", "https://master.example.com/app"])
+def test_mini_app_url_must_be_https_and_end_with_a_slash(value: str) -> None:
+    result = subprocess.run(
+        [sys.executable, "-c", "import django; django.setup()"],
+        cwd=REPOSITORY_ROOT,
+        env=_production_environment(MINI_APP_URL=value),
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode != 0
+    assert "MINI_APP_URL must be an https:// address" in result.stderr

@@ -10,7 +10,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.app_api.init_data import sign_init_data_for_tests
 from apps.bot.models import BotInstance
-from apps.bot.services import set_bot_token
+from apps.bot.services import set_bot_token, update_mini_app_settings
 from apps.catalog.services import create_service, create_service_category
 from apps.partners.models import Partner
 from apps.partners.services import create_partner_with_owner
@@ -50,6 +50,12 @@ def _partner(name: str, *, bot_id: int):
     )
     Partner.objects.filter(id=created.partner.id).update(status=Partner.Status.ACTIVE)
     created.partner.refresh_from_db()
+    update_mini_app_settings(
+        actor=created.owner,
+        partner=created.partner,
+        client_app_enabled=True,
+        master_app_enabled=True,
+    )
     category = create_service_category(actor=created.owner, partner=created.partner, name="Hair")
     service = create_service(
         actor=created.owner,

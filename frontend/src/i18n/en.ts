@@ -212,6 +212,7 @@ export const en: Record<MessageKey, string> = {
   "errors.request_in_progress": "The request is still running. Please wait a few seconds.",
   "errors.too_many_requests": "Too many attempts. Try again in a minute.",
   "errors.validation_error": "That did not work. The booking or the free time may have changed; refresh and try again.",
+  "errors.mini_app_disabled": "The app is switched off for now. Please use the bot.",
   "errors.not_a_master": "This part is for the master.",
   "errors.proposal_outdated": "The proposal has changed. Showing the current state.",
   "errors.request_outdated": "The client's request has changed. Showing the current state.",

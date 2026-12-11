@@ -34,6 +34,11 @@ export function botIdFromLocation(location: Pick<Location, "pathname" | "search"
   return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
+/** The route hint a bot button adds to the app address (`?start=a_<hex>`, `m_<hex>`, `cal`). */
+export function startFromLocation(location: Pick<Location, "search">): string | null {
+  return new URLSearchParams(location.search).get("start");
+}
+
 export function telegramWebApp(): TelegramWebApp | null {
   const webApp = window.Telegram?.WebApp;
   return webApp && webApp.initData ? webApp : null;
@@ -44,7 +49,8 @@ export function telegramPlatform(webApp: TelegramWebApp): Platform {
     kind: "telegram",
     initData: () => webApp.initData || null,
     botId: () => botIdFromLocation(window.location),
-    startParam: () => webApp.initDataUnsafe.start_param ?? null,
+    // A direct link carries start_param; the bot's web_app buttons put the hint in ?start=.
+    startParam: () => webApp.initDataUnsafe.start_param ?? startFromLocation(window.location),
     ready: () => {
       webApp.ready();
       webApp.expand();

@@ -16,7 +16,8 @@ endpoints, and error codes: `../docs/spec/MINI_APP_PLAN.md`.
   card, schedule, conflicts); rules (what is free, what may be cancelled, moved, or offered on a
   card) come from the API, never from the frontend. Someone with both roles switches sides on the
   home screen; `src/shared/navigation.tsx` picks the first side from the link (`a_…`/`book` for
-  the client, `m_…`/`cal` for the master).
+  the client, `m_…`/`cal` for the master). The bot's buttons put that hint in `?start=`, a direct
+  link in Telegram's `start_param`.
 - `src/i18n/` holds the `uk`, `ru`, and `en` texts; a test checks that every key exists in all
   three.
 
@@ -36,6 +37,9 @@ After an API change, refresh the schema and the types from the repository root:
 DJANGO_SETTINGS_MODULE=core.settings.test python manage.py export_app_api_schema > frontend/openapi.json
 cd frontend && npm run api:types
 ```
+
+Production: the Caddy image builds this folder and serves it at `/app/`
+(`infrastructure/caddy/Dockerfile`); partners switch the app on in admin (Bot > Mini App).
 
 Telegram opens the app only over HTTPS. To try it in a plain browser during development, pass
 initData signed for a test bot: `http://127.0.0.1:5173/app/<bot id>/?initData=<url-encoded>`

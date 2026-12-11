@@ -16,6 +16,8 @@ x-production-environment: &production-environment
   BOT_TOKEN_ENCRYPTION_KEYS: ${BOT_TOKEN_ENCRYPTION_KEYS:?Set BOT_TOKEN_ENCRYPTION_KEYS for production}
   BOT_TOKEN_CURRENT_KEY_ID: ${BOT_TOKEN_CURRENT_KEY_ID:?Set BOT_TOKEN_CURRENT_KEY_ID for production}
   TOKEN_FINGERPRINT_KEY: ${TOKEN_FINGERPRINT_KEY:?Set TOKEN_FINGERPRINT_KEY for production}
+  # The Mini App is built into the Caddy image and served here; partners switch it on.
+  MINI_APP_URL: https://${BOTERA_DOMAIN:?Set BOTERA_DOMAIN}/app/
   DEMO_SEED: "false"
 
 x-production-app: &production-app
@@ -123,7 +125,10 @@ services:
     volumes: !reset []
 
   caddy:
-    image: caddy:2.11.7-alpine
+    image: botera-master-caddy:production
+    build:
+      context: .
+      dockerfile: infrastructure/caddy/Dockerfile
     environment:
       BOTERA_DOMAIN: ${BOTERA_DOMAIN:?Set BOTERA_DOMAIN}
     depends_on:
