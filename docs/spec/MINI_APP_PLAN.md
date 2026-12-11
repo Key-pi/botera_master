@@ -137,9 +137,9 @@ foundation phase.
 - Lists use the selectors' pagination, not new queries.
 - Double submit: in manual confirmation mode a repeated `POST` booking would create a second
   request (the overlap check only protects confirmed appointments). The API takes an
-  `Idempotency-Key` header on create endpoints. Storage needs either a shared cache (Redis is
-  already in the stack; `CACHES` is not configured yet, so the default per-process cache would
-  not work across workers) or a small model (open question).
+  `Idempotency-Key` header on create endpoints. The keys live in the shared Redis cache
+  (decided 2026-12-11); phase 3 configures `CACHES` with the existing Redis, because the
+  default per-process cache would not work across workers. No model.
 - Rate limits for the auth endpoint at Caddy or in Django.
 
 ### First endpoints

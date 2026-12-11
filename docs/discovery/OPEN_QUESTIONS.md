@@ -16,8 +16,6 @@ The questions raised by the 2026-11-14 audit were answered on 2026-12-10 (see be
 Open questions for the Telegram Mini App (`docs/spec/MINI_APP_PLAN.md`), each with the phase that
 needs the answer:
 
-- Before the client API (phase 3): where idempotency keys for create endpoints live - a shared
-  Redis cache (needs `CACHES` configured) or a small model.
 - Before the client screens (phase 3): whether partners can edit Mini App texts the way they
   edit bot content. Default in the plan: no, fixed `uk`/`ru`/`en` texts.
 - Before the release (phase 5): one environment switch for every partner, or a per-partner
@@ -49,6 +47,8 @@ Still open:
 
 - 2026-12-10: Client-visible appointment change proposals exist both in admin and in the master
   Telegram workspace.
+- 2026-12-11: Mini App idempotency keys for create endpoints live in the shared Redis cache
+  (`CACHES` is configured in phase 3); no model (user decision).
 - 2026-12-11: After a status correction, a penalty the new status no longer supports is offered
   for waiving in admin and in the Telegram workspace (user decision).
 - 2026-12-11: Paid penalties count as actual revenue on the date they were marked paid, also when
