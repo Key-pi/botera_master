@@ -19,6 +19,7 @@ from apps.finance.models import Expense, PartnerPenaltySettings, Penalty, Penalt
 from apps.finance.selectors import (
     PENALTY_APPLICATION_BLOCKED_STATUSES,
     appointment_penalty_status_allows,
+    penalty_is_outdated_for_appointment,
 )
 
 if TYPE_CHECKING:
@@ -938,6 +939,10 @@ def _validate_penalty_can_apply(*, penalty: Penalty, appointment: Appointment) -
         status=PenaltyApplication.Status.ACTIVE,
     ).exists():
         raise ValidationError({"penalties": "Penalty is already applied."})
+    if penalty_is_outdated_for_appointment(penalty=penalty, appointment=appointment):
+        raise ValidationError(
+            {"penalties": "This penalty no longer fits the appointment's status; waive it."}
+        )
 
 
 def _penalty_settings_enabled(partner: Partner) -> PartnerPenaltySettings:

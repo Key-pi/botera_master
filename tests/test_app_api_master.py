@@ -4,6 +4,7 @@ import json
 from datetime import datetime, time, timedelta
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from apps.appointments.actions import appointment_actions
@@ -534,3 +535,38 @@ def test_far_dates_and_reused_keys_are_refused_cleanly(master, ctx):
         key="reused-key-0001",
     )
     assert (reused.status_code, reused.json()["code"]) == (422, "idempotency_key_reused")
+
+
+@pytest.mark.django_db
+def test_outdated_penalty_is_offered_for_waiving_not_as_a_debt_of_its_appointment(master, ctx):
+    from apps.appointments.services import transition_appointment_status
+    from apps.finance.selectors import debts_applicable_to_appointment
+    from apps.finance.services import (
+        apply_penalties_to_appointment,
+        create_no_show_penalty_for_appointment,
+    )
+
+    update_penalty_settings(actor=ctx["owner"], partner=ctx["partner"], penalties_enabled=True)
+    started = (timezone.now() - timedelta(hours=3)).replace(second=0, microsecond=0)
+    visit = _booking(ctx, start_at=started)
+    visit = transition_appointment_status(
+        actor=ctx["owner"],
+        appointment=visit,
+        new_status="no_show",
+    )
+    penalty = create_no_show_penalty_for_appointment(actor=ctx["owner"], appointment=visit)
+    corrected = master.post(
+        f"/master/appointments/{visit.id}/correct-status",
+        {"target": "completed", "reason": "Came after all"},
+    ).json()
+    assert [item["id"] for item in corrected["actions"]["outdated_penalties"]] == [str(penalty.id)]
+    assert corrected["actions"]["applicable_debts"] == []
+    visit.refresh_from_db()
+    assert penalty not in debts_applicable_to_appointment(appointment=visit)
+    with pytest.raises(ValidationError):
+        apply_penalties_to_appointment(actor=ctx["owner"], appointment=visit, penalties=[penalty])
+
+    # Kept, it is still an ordinary debt the client can pay with the next visit.
+    later = _booking(ctx, start_at=_at(ctx, days=1, hour=10))
+    later_actions = master.get(f"/master/appointments/{later.id}").json()["actions"]
+    assert [item["id"] for item in later_actions["applicable_debts"]] == [str(penalty.id)]

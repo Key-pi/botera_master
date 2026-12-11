@@ -237,6 +237,11 @@ Superuser can:
 - Partners should be able to save availability templates and reuse/apply them later.
 - More than one availability template per partner should be supported in MVP.
 - Partner can apply an availability template to a future week or date range.
+- Since 2026-12-11 (user answer "да"): applying a template and copying a day or a week add only
+  the working hours the calendar does not have yet. Hours already open (by hand, from another
+  template, or from an earlier copy) are not added twice; a template window that partly overlaps
+  them adds only the rest. Applying a template from today skips today's hours that already began
+  instead of refusing the whole application.
 - Applying a template should preview conflicts with existing confirmed appointments instead of silently applying a conflicting change.
 - A repeatable weekly base schedule can be represented as a reusable template rather than being the only scheduling mode.
 - Booking horizon must be partner-configurable so partners can decide how far ahead clients may book.
@@ -828,6 +833,10 @@ bot's `web_app` buttons and the hosting come with the release phase.
   status no longer supports (for example, no-show corrected to completed), the admin card and the
   Telegram appointment details offer to waive it. Nothing is waived automatically; the offer
   disappears once the penalty is waived or paid, or the status supports it again.
+- Since 2026-12-11 (user answer "да"): such a penalty is not offered as a debt of its own
+  appointment, and adding it there is refused in every channel, so one card never offers to both
+  waive and charge it. If the master keeps it, it stays an ordinary unpaid debt that can be added
+  to the client's other appointments.
 - Client does not need penalty-specific messaging in MVP; the general "contact master" action is enough.
 - Client-facing price display should be detailed: service price, penalties, and final total.
 - Penalties appear as one separate combined line in income/revenue reports.

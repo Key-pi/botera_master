@@ -783,21 +783,23 @@ def _copy_schedule_period(
                 start_at=target_start_at,
                 end_at=target_end_at,
             )
-            if AvailabilityWindow.objects.filter(
-                partner=partner,
-                booking_resource=locked_resource,
-                start_at=target_start_at,
-                end_at=target_end_at,
-            ).exists():
-                skipped_existing += 1
-                continue
-            create_availability_window(
-                actor=actor,
+            parts = uncovered_availability_parts(
                 partner=partner,
                 booking_resource=locked_resource,
                 start_at=target_start_at,
                 end_at=target_end_at,
             )
+            if not parts:
+                skipped_existing += 1
+                continue
+            for part_start_at, part_end_at in parts:
+                create_availability_window(
+                    actor=actor,
+                    partner=partner,
+                    booking_resource=locked_resource,
+                    start_at=part_start_at,
+                    end_at=part_end_at,
+                )
             availability_created += 1
 
         for source_block in source_blocks:
@@ -1039,7 +1041,10 @@ def apply_availability_template(
             start_date=start_date,
             end_date=end_date,
         )
+        # The same lock as copying, so two fills of one calendar cannot overlap.
+        booking_resource = BookingResource.objects.select_for_update().get(id=booking_resource.id)
         partner_zone = ZoneInfo(partner.timezone)
+        now = timezone.now()
         current_date = start_date
         while current_date <= end_date:
             for template_window in template.windows.filter(weekday=current_date.weekday()):
@@ -1053,28 +1058,59 @@ def apply_availability_template(
                     template_window.end_time,
                     tzinfo=partner_zone,
                 )
-                start_at = local_start.astimezone(datetime_timezone.utc)
-                end_at = local_end.astimezone(datetime_timezone.utc)
-                if AvailabilityWindow.objects.filter(
+                for start_at, end_at in uncovered_availability_parts(
                     partner=partner,
                     booking_resource=booking_resource,
-                    source_template=template,
-                    start_at=start_at,
-                    end_at=end_at,
-                ).exists():
-                    continue
-                created.append(
-                    create_availability_window(
-                        actor=actor,
-                        partner=partner,
-                        booking_resource=booking_resource,
-                        start_at=start_at,
-                        end_at=end_at,
-                        source_template=template,
+                    start_at=local_start.astimezone(datetime_timezone.utc),
+                    end_at=local_end.astimezone(datetime_timezone.utc),
+                ):
+                    if start_at < now:
+                        # Today's hours that already began are skipped, not refused.
+                        continue
+                    created.append(
+                        create_availability_window(
+                            actor=actor,
+                            partner=partner,
+                            booking_resource=booking_resource,
+                            start_at=start_at,
+                            end_at=end_at,
+                            source_template=template,
+                        )
                     )
-                )
             current_date += timedelta(days=1)
     return tuple(created)
+
+
+def uncovered_availability_parts(
+    *,
+    partner: Partner,
+    booking_resource: BookingResource,
+    start_at: datetime,
+    end_at: datetime,
+) -> list[tuple[datetime, datetime]]:
+    """The parts of an interval that no availability window of the resource covers yet.
+
+    Applying a template and copying a schedule add only these parts, so working hours
+    never end up twice on the same calendar (2026-12-11); a fully covered interval
+    yields nothing.
+    """
+
+    parts: list[tuple[datetime, datetime]] = []
+    cursor = start_at
+    for window in availability_windows_for_resource(
+        partner=partner,
+        booking_resource=booking_resource,
+        start_at=start_at,
+        end_at=end_at,
+    ):
+        if window.start_at > cursor:
+            parts.append((cursor, min(window.start_at, end_at)))
+        cursor = max(cursor, window.end_at)
+        if cursor >= end_at:
+            break
+    if cursor < end_at:
+        parts.append((cursor, end_at))
+    return parts
 
 
 def validate_availability_template_application(
