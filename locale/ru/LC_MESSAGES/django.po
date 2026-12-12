@@ -497,6 +497,9 @@ msgstr "Отменено клиентом"
 
 #: apps/appointments/models.py:19 apps/audit/presentation.py:294
 #: apps/bot/views.py:139
+msgid "Master line (salons)"
+msgstr "Строка с мастером (салоны)"
+
 msgid "Cancelled by master"
 msgstr "Отменено мастером"
 
@@ -5681,3 +5684,622 @@ msgstr "Штраф списан."
 
 msgid "The %(reason)s penalty of %(amount)s no longer matches the corrected appointment status. Waive it?"
 msgstr "Штраф «%(reason)s» на %(amount)s уже не соответствует исправленному статусу записи. Списать его?"
+
+msgid "Mini App for clients"
+msgstr "Мини-приложение для клиентов"
+
+msgid "Mini App for the master"
+msgstr "Мини-приложение для мастера"
+
+msgid "Mini App settings"
+msgstr "Настройки мини-приложения"
+
+msgid "Clients get an \"Open the app\" button in the bot menu and after booking; the app offers booking, their bookings, and profile."
+msgstr "Клиенты видят кнопку «Открыть приложение» в меню бота и после записи; в приложении — запись, их записи и профиль."
+
+msgid "The master gets an \"Open in the app\" button in the workspace and on new requests; the app offers the calendar, appointment cards, and the schedule."
+msgstr "Мастер видит кнопку «Открыть в приложении» в рабочем меню и на новых заявках; в приложении — календарь, карточки записей и расписание."
+
+msgid "Mini App"
+msgstr "Мини-приложение"
+
+msgid "Unknown Mini App action."
+msgstr "Неизвестное действие мини-приложения."
+
+msgid "Mini App settings saved."
+msgstr "Настройки мини-приложения сохранены."
+
+msgid "Telegram Mini App"
+msgstr "Мини-приложение Telegram"
+
+msgid "The platform does not serve the Mini App on this server yet (MINI_APP_URL is empty), so the bot shows no app buttons even when they are switched on here."
+msgstr "Платформа ещё не раздаёт мини-приложение на этом сервере (MINI_APP_URL пуст), поэтому бот не показывает кнопок приложения, даже если они включены здесь."
+
+
+msgid "Save Mini App settings"
+msgstr "Сохранить настройки мини-приложения"
+
+msgid "App address for clients:"
+msgstr "Адрес приложения для клиентов:"
+
+msgid "Mini App button for the master"
+msgstr "Кнопка мини-приложения для мастера"
+
+msgid "Mini App button for clients"
+msgstr "Кнопка мини-приложения для клиентов"
+
+msgid "App button after a booking"
+msgstr "Кнопка приложения после записи"
+
+msgid "Under the booking confirmation; opens the new booking."
+msgstr "Под подтверждением записи; открывает новую запись."
+
+msgid "App button on client notifications"
+msgstr "Кнопка приложения в уведомлениях клиенту"
+
+msgid "On confirmations, changes, proposals, and reminders; opens that booking."
+msgstr "На подтверждениях, изменениях, предложениях и напоминаниях; открывает эту запись."
+
+msgid "App button on request notifications"
+msgstr "Кнопка приложения в уведомлениях о заявках"
+
+msgid "On new and waiting booking requests to the master; opens that request."
+msgstr "На новых и ожидающих заявках мастеру; открывает эту заявку."
+
+msgid "Chat menu button opens the app"
+msgstr "Кнопка меню чата открывает приложение"
+
+msgid "The button next to the message field opens the app in every chat with the bot, so it works only while the Mini App for clients is on. Its label is the content key profile.menu_button."
+msgstr "Кнопка рядом с полем сообщения открывает приложение в каждом чате с ботом, поэтому работает, только когда мини-приложение для клиентов включено. Её текст — ключ контента profile.menu_button."
+
+msgid "Mini App texts"
+msgstr "Тексты мини-приложения"
+
+msgid "client menu"
+msgstr "меню клиента"
+
+msgid "master menu"
+msgstr "меню мастера"
+
+msgid "bot menu"
+msgstr "меню бота"
+
+msgid "bot menus"
+msgstr "меню бота"
+
+msgid "Menus"
+msgstr "Меню"
+
+msgid "Open the app (Mini App)"
+msgstr "Открыть приложение (мини-приложение)"
+
+msgid "My bookings"
+msgstr "Мои записи"
+
+msgid "History"
+msgstr "История"
+
+msgid "Edit profile"
+msgstr "Изменить профиль"
+
+msgid "Message the master"
+msgstr "Написать мастеру"
+
+msgid "News subscription"
+msgstr "Подписка на новости"
+
+msgid "Requests"
+msgstr "Заявки"
+
+msgid "Upcoming"
+msgstr "Ближайшие"
+
+msgid "General"
+msgstr "Общее"
+
+msgid "Client: home"
+msgstr "Клиент: главная"
+
+msgid "Client: booking statuses"
+msgstr "Клиент: статусы записей"
+
+msgid "Client: booking"
+msgstr "Клиент: запись"
+
+msgid "Client: booking lists"
+msgstr "Клиент: списки записей"
+
+msgid "Client: booking details"
+msgstr "Клиент: карточка записи"
+
+msgid "Client: cancellation"
+msgstr "Клиент: отмена"
+
+msgid "Client: moving a booking"
+msgstr "Клиент: перенос"
+
+msgid "Client: another time"
+msgstr "Клиент: другое время"
+
+msgid "Client: profile"
+msgstr "Клиент: профиль"
+
+msgid "Master: home and calendar"
+msgstr "Мастер: главная и календарь"
+
+msgid "Master: lists"
+msgstr "Мастер: списки"
+
+msgid "Master: booking statuses"
+msgstr "Мастер: статусы записей"
+
+msgid "Master: appointment card"
+msgstr "Мастер: карточка записи"
+
+msgid "Master: penalty reasons"
+msgstr "Мастер: причины штрафов"
+
+msgid "Master: proposing times"
+msgstr "Мастер: предложение времени"
+
+msgid "Master: changing services"
+msgstr "Мастер: изменение услуг"
+
+msgid "Master: working hours"
+msgstr "Мастер: рабочее время"
+
+msgid "Master: templates and copying"
+msgstr "Мастер: шаблоны и копирование"
+
+msgid "Master: schedule conflicts"
+msgstr "Мастер: конфликты расписания"
+
+msgid "Errors"
+msgstr "Ошибки"
+
+#, python-format
+msgid "Telegram did not accept the chat menu button: %(error)s."
+msgstr "Telegram не принял кнопку меню чата: %(error)s."
+
+msgid "Mini App texts saved."
+msgstr "Тексты мини-приложения сохранены."
+
+msgid "Built-in menus restored."
+msgstr "Встроенные меню восстановлены."
+
+msgid "Unknown menu action."
+msgstr "Неизвестное действие с меню."
+
+msgid "Menus saved."
+msgstr "Меню сохранены."
+
+msgid "Client menu"
+msgstr "Меню клиента"
+
+msgid "Master menu"
+msgstr "Меню мастера"
+
+msgid "Mini App chat menu button"
+msgstr "Кнопка меню чата для мини-приложения"
+
+msgid "Bot menus"
+msgstr "Меню бота"
+
+msgid "Choose which buttons the bot shows, in what order (smaller numbers first), and which button stands in the same row as the one before it (at most three in a row). The client menu opens with /start and from the personal area; the master menu is the master's workspace in the bot."
+msgstr "Выберите, какие кнопки показывает бот, в каком порядке (меньшие числа — выше) и какая кнопка стоит в одном ряду с предыдущей (до трёх в ряду). Меню клиента открывается командой /start и из личного кабинета; меню мастера — это рабочее меню мастера в боте."
+
+msgid "Show"
+msgstr "Показывать"
+
+msgid "Order"
+msgstr "Порядок"
+
+msgid "Same row as the previous"
+msgstr "В одном ряду с предыдущей"
+
+msgid "Save menus"
+msgstr "Сохранить меню"
+
+msgid "Restore the built-in client and master menus?"
+msgstr "Восстановить встроенные меню клиента и мастера?"
+
+msgid "Restore built-in menus"
+msgstr "Восстановить встроенные меню"
+
+msgid "Button labels are edited on the Content tab, group Menu buttons; the app button has its own keys there."
+msgstr "Тексты кнопок редактируются на вкладке «Контент», группа «Кнопки меню»; для кнопки приложения там есть отдельные ключи."
+
+msgid "The app button in the bot menus is placed on the Menus tab; button labels are edited on the Content tab (Mini App button for clients, Mini App button for the master, Mini App chat menu button, Menu buttons)."
+msgstr "Кнопку приложения в меню бота размещают на вкладке «Меню»; тексты кнопок — на вкладке «Контент» (кнопка мини-приложения для клиентов, для мастера, кнопка меню чата, кнопки меню)."
+
+#, python-format
+msgid "Telegram did not accept the chat menu button (%(error)s). Save again or check the Telegram connection to retry."
+msgstr "Telegram не принял кнопку меню чата (%(error)s). Сохраните ещё раз или проверьте соединение с Telegram, чтобы повторить."
+
+#, python-format
+msgid "Chat menu button set in Telegram: %(when)s."
+msgstr "Кнопка меню чата установлена в Telegram: %(when)s."
+
+msgid "Change any wording of the app in each language. Leave a field empty to use the built-in text shown under it. Words in braces, such as {count}, are filled in by the app; keep only the ones the built-in text has."
+msgstr "Измените любой текст приложения на каждом языке. Оставьте поле пустым, чтобы использовать встроенный текст под ним. Слова в фигурных скобках, например {count}, подставляет приложение; оставляйте только те, что есть во встроенном тексте."
+
+msgid "Save texts"
+msgstr "Сохранить тексты"
+
+msgid "Booking requests"
+msgstr "Заявки на запись"
+
+msgid "Today's bookings"
+msgstr "Записи на сегодня"
+
+msgid "Tomorrow's bookings"
+msgstr "Записи на завтра"
+
+msgid "Upcoming bookings"
+msgstr "Ближайшие записи"
+
+msgid "Menu buttons"
+msgstr "Кнопки меню"
+
+msgid "Keep at least one button besides the app button in each menu, or restore the built-in menus."
+msgstr "Оставьте в каждом меню хотя бы одну кнопку, кроме кнопки приложения, или верните встроенные меню."
+
+msgid "The chat menu button is shown in every chat with the bot, so it opens the app only while the Mini App for clients is on."
+msgstr "Кнопка меню чата показывается в каждом чате с ботом, поэтому открывает приложение, только когда мини-приложение для клиентов включено."
+
+msgid "Main color"
+msgstr "Основной цвет"
+
+msgid "Tint the background"
+msgstr "Тонировать фон"
+
+msgid "Use our own main color"
+msgstr "Использовать свой основной цвет"
+
+msgid "Buttons, the chosen date and time, the active tab, and links take this color instead of the accent of the client's Telegram theme. The app adjusts its shade where needed so text stays readable in light and dark themes."
+msgstr "Кнопки, выбранные дата и время, активная вкладка и ссылки берут этот цвет вместо акцентного цвета темы Telegram клиента. Где нужно, приложение меняет оттенок, чтобы текст оставался читаемым в светлой и тёмной темах."
+
+msgid "A light tint of the main color on the page; cards keep the theme's color."
+msgstr "Лёгкий оттенок основного цвета на фоне страницы; карточки остаются цвета темы."
+
+msgid "Mini App colors"
+msgstr "Цвета мини-приложения"
+
+msgid "Light and dark stay the client's Telegram theme, so the app never looks out of place in Telegram. Changes reach the app the next time it opens."
+msgstr "Светлая или тёмная тема остаётся такой, как в Telegram клиента, поэтому приложение всегда выглядит уместно. Изменения появятся в приложении при следующем открытии."
+
+msgid "Save colors"
+msgstr "Сохранить цвета"
+
+msgid "Mini App colors saved."
+msgstr "Цвета мини-приложения сохранены."
+
+msgid "Service, then master"
+msgstr "Сначала услуга, потом мастер"
+
+msgid "Master, then services"
+msgstr "Сначала мастер, потом услуги"
+
+msgid "booking order"
+msgstr "порядок записи"
+
+msgid "offer any free master"
+msgstr "предлагать любого свободного мастера"
+
+msgid "master"
+msgstr "мастер"
+
+msgid "performs this service"
+msgstr "выполняет эту услугу"
+
+msgid "own price"
+msgstr "своя цена"
+
+msgid "own duration in minutes"
+msgstr "своя длительность в минутах"
+
+msgid "master service"
+msgstr "услуга мастера"
+
+msgid "master services"
+msgstr "услуги мастеров"
+
+msgid "Description for clients"
+msgstr "Описание для клиентов"
+
+msgid "A short line clients see next to the name, for example a specialty."
+msgstr "Короткая строка, которую клиенты видят рядом с именем, например специализация."
+
+msgid "Masters are listed by this number; with any free master the first free one gets the booking."
+msgstr "Мастера идут по этому числу; когда клиент выбирает любого свободного мастера, запись получает первый свободный."
+
+msgid "Works in the salon"
+msgstr "Работает в салоне"
+
+msgid "Master added. Set their services and hours."
+msgstr "Мастер добавлен. Настройте его услуги и рабочее время."
+
+msgid "Masters"
+msgstr "Мастера"
+
+msgid "Master not found."
+msgstr "Мастер не найден."
+
+msgid "Master saved."
+msgstr "Мастер сохранён."
+
+msgid "Services saved."
+msgstr "Услуги сохранены."
+
+msgid "Unknown action."
+msgstr "Неизвестное действие."
+
+msgid "Each master has an own calendar, working hours, and services. With more than one working master, clients choose a master in the bot and the Mini App. To let a master work in the bot, add them to the Team."
+msgstr "У каждого мастера свой календарь, рабочее время и услуги. Когда работает больше одного мастера, клиенты выбирают мастера в боте и мини-приложении. Чтобы мастер работал в боте, добавьте его в команду."
+
+msgid "first master"
+msgstr "первый мастер"
+
+msgid "Works"
+msgstr "Работает"
+
+msgid "Switched off"
+msgstr "Выключен"
+
+msgid "Add a master"
+msgstr "Добавить мастера"
+
+msgid "Add master"
+msgstr "Добавить мастера"
+
+msgid "No partner is available to you."
+msgstr "Вам не доступен ни один партнёр."
+
+msgid "All masters"
+msgstr "Все мастера"
+
+msgid "Calendar and working hours"
+msgstr "Календарь и рабочее время"
+
+msgid "The salon's first master stays on; rename it if needed."
+msgstr "Первый мастер салона остаётся включённым; при необходимости переименуйте его."
+
+msgid "Save master"
+msgstr "Сохранить мастера"
+
+msgid "Untick a service the master does not perform. Leave price or duration empty to use the catalog value shown in grey."
+msgstr "Снимите отметку с услуги, которую мастер не выполняет. Оставьте цену или длительность пустыми, чтобы использовать значение из каталога (серым)."
+
+msgid "Performs"
+msgstr "Выполняет"
+
+msgid "Own price, UAH"
+msgstr "Своя цена, грн"
+
+msgid "Own duration, min"
+msgstr "Своя длительность, мин"
+
+msgid "inactive"
+msgstr "неактивна"
+
+msgid "The catalog has no services yet."
+msgstr "В каталоге ещё нет услуг."
+
+msgid "Save services"
+msgstr "Сохранить услуги"
+
+msgid "Service from the catalog"
+msgstr "Услуга из каталога"
+
+msgid "Booking order in a salon"
+msgstr "Порядок записи в салоне"
+
+msgid "Used once the salon has more than one working master (Masters page)."
+msgstr "Действует, когда в салоне больше одного мастера (страница «Мастера»)."
+
+msgid "Offer any free master"
+msgstr "Предлагать любого свободного мастера"
+
+msgid "Clients can skip choosing and see every free time; the first free master in the salon's order gets the booking."
+msgstr "Клиент может не выбирать мастера и увидеть всё свободное время; запись получает первый свободный мастер по порядку салона."
+
+msgid "Team"
+msgstr "Команда"
+
+msgid "People who work for the salon in the bot and the Mini App. Each person has a role that says what they may do; a master also has an own calendar. The web admin stays yours."
+msgstr "Люди, которые работают на салон в боте и мини-приложении. У каждого есть роль, которая определяет, что он может делать; у мастера ещё и свой календарь. Веб-админка остаётся вашей."
+
+msgid "Role"
+msgstr "Роль"
+
+msgid "Own calendar"
+msgstr "Свой календарь"
+
+msgid "switched off"
+msgstr "выключен"
+
+msgid "Joined"
+msgstr "Присоединился"
+
+msgid "Not joined yet"
+msgstr "Ещё не присоединился"
+
+msgid "Nobody yet. A solo master needs no team."
+msgstr "Пока никого. Соло-мастеру команда не нужна."
+
+msgid "Add a person"
+msgstr "Добавить человека"
+
+msgid "Roles"
+msgstr "Роли"
+
+msgid "A role is a set of rights. Rights about bookings, hours, clients and finance apply to the person's own calendar or to every master."
+msgstr "Роль — это набор прав. Права на записи, часы, клиентов и финансы действуют для собственного календаря человека или для всех мастеров."
+
+msgid "New role"
+msgstr "Новая роль"
+
+msgid "All the team"
+msgstr "Вся команда"
+
+msgid "Disconnect Telegram"
+msgstr "Отключить Telegram"
+
+msgid "Create a link and send it to this person. They open it in Telegram, and the salon's bot recognises them from then on."
+msgstr "Создайте ссылку и отправьте этому человеку. Он откроет её в Telegram, и бот салона с тех пор будет его узнавать."
+
+msgid "New invitation link (another phone)"
+msgstr "Новая ссылка-приглашение (другой телефон)"
+
+msgid "Create invitation link"
+msgstr "Создать ссылку-приглашение"
+
+msgid "Details"
+msgstr "Данные"
+
+#, python-format
+msgid "Joined in the salon's bot on %(date)s."
+msgstr "Присоединился в боте салона %(date)s."
+
+#, python-format
+msgid "Valid until %(date)s; it works once."
+msgstr "Действует до %(date)s; срабатывает один раз."
+
+#, python-format
+msgid "What “%(role)s” may do"
+msgstr "Что может «%(role)s»"
+
+msgid "“Own calendar” covers only the person's own bookings and hours; without an own calendar it gives nothing. Seeing bookings comes with any action on them."
+msgstr "«Свой календарь» — только собственные записи и часы человека; без своего календаря это право ничего не даёт. Видеть записи можно с любым действием над ними."
+
+msgid "Delete role"
+msgstr "Удалить роль"
+
+msgid "Not in the team yet"
+msgstr "Ещё не в команде"
+
+#, python-format
+msgid "In the team: %(name)s, %(role)s"
+msgstr "В команде: %(name)s, %(role)s"
+
+msgid "Bookings and requests"
+msgstr "Записи и заявки"
+
+msgid "Working hours"
+msgstr "Рабочие часы"
+
+msgid "Clients and finance"
+msgstr "Клиенты и финансы"
+
+msgid "Salon"
+msgstr "Салон"
+
+msgid "See bookings and requests"
+msgstr "Видеть записи и заявки"
+
+msgid "Confirm or decline requests and propose other times"
+msgstr "Подтверждать или отклонять заявки и предлагать другое время"
+
+msgid "Add, move and cancel bookings; mark visits and lateness"
+msgstr "Добавлять, переносить и отменять записи; отмечать визиты и опоздания"
+
+msgid "Message clients about their bookings"
+msgstr "Писать клиентам по их записям"
+
+msgid "Working hours and blocked time"
+msgstr "Рабочее время и блокировки"
+
+msgid "Client cards"
+msgstr "Карточки клиентов"
+
+msgid "Income and reports"
+msgstr "Доходы и отчёты"
+
+msgid "Services and prices"
+msgstr "Услуги и цены"
+
+msgid "Masters and their services"
+msgstr "Мастера и их услуги"
+
+msgid "Bot, booking and notification settings"
+msgstr "Настройки бота, записи и уведомлений"
+
+msgid "preset"
+msgstr "готовая роль"
+
+msgid "permissions"
+msgstr "права"
+
+msgid "order"
+msgstr "порядок"
+
+msgid "team role"
+msgstr "роль в команде"
+
+msgid "team roles"
+msgstr "роли в команде"
+
+msgid "own calendar"
+msgstr "свой календарь"
+
+msgid "joined in Telegram at"
+msgstr "присоединился в Telegram"
+
+msgid "invitation fingerprint"
+msgstr "отпечаток приглашения"
+
+msgid "invitation expires at"
+msgstr "приглашение действует до"
+
+msgid "team member"
+msgstr "участник команды"
+
+msgid "team members"
+msgstr "участники команды"
+
+msgid "Every master"
+msgstr "Все мастера"
+
+msgid "No own calendar (for example, a front desk)"
+msgstr "Без своего календаря (например, администратор на ресепшене)"
+
+msgid "A master's calendar: their bookings, requests and hours."
+msgstr "Календарь мастера: его записи, заявки и часы."
+
+msgid "Works in the team"
+msgstr "Работает в команде"
+
+msgid "Added. Send them the invitation link."
+msgstr "Добавлено. Отправьте человеку ссылку-приглашение."
+
+msgid "Team member not found."
+msgstr "Участник команды не найден."
+
+msgid "Saved. The new rights apply at once."
+msgstr "Сохранено. Новые права действуют сразу."
+
+msgid "Invitation link created. It works once, for 7 days."
+msgstr "Ссылка создана. Она срабатывает один раз и действует 7 дней."
+
+msgid "Telegram disconnected."
+msgstr "Telegram отключён."
+
+msgid "Role not found."
+msgstr "Роль не найдена."
+
+msgid "Role deleted."
+msgstr "Роль удалена."
+
+msgid "Role saved. Its members' rights apply at once."
+msgstr "Роль сохранена. Права её участников действуют сразу."
+
+#, python-format
+msgid "%(counter)s person has this role"
+msgid_plural "%(counter)s people have this role"
+msgstr[0] "%(counter)s человек с этой ролью"
+msgstr[1] "%(counter)s человека с этой ролью"
+msgstr[2] "%(counter)s человек с этой ролью"
+msgstr[3] "%(counter)s человека с этой ролью"
+
+msgid "No access"
+msgstr "Нет доступа"

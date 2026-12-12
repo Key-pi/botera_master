@@ -222,8 +222,12 @@ def test_compose_init_syncs_content_after_migrations_before_services_start() -> 
     migration_index = init_script.index("python manage.py migrate --noinput")
     content_index = init_script.index("python manage.py sync_system_templates")
     owner_access_index = init_script.index("python manage.py sync_partner_owner_access")
+    menu_button_index = init_script.index("if ! python manage.py sync_bot_menu_buttons; then")
+    production_exit = init_script.index('= "core.settings.production" ]; then\n    exit 0')
 
-    assert migration_index < content_index < owner_access_index
+    assert migration_index < content_index < owner_access_index < menu_button_index
+    # Runs in production too, and a Telegram failure only warns.
+    assert menu_button_index < production_exit
 
 
 def test_docker_image_reinstalls_and_validates_timezone_database() -> None:

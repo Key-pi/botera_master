@@ -1,0 +1,58 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block extrastyle %}{{ block.super }}{% include "team/_style.html" %}{% endblock %}
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="salon-team">
+  <div>
+    <h1>{{ member.name }} · {{ selected_partner.name }}</h1>
+    <p class="salon-help"><a href="{% url 'team:team' %}?partner={{ selected_partner.pk }}">{% translate "All the team" %}</a></p>
+  </div>
+  {% include "team/_nav.html" with nav_team=True %}
+
+  <section class="salon-card">
+    <h2>{% translate "Telegram" %}</h2>
+    {% if member.telegram_identity_id %}
+      <p>{% blocktranslate with date=member.linked_at|date:"SHORT_DATETIME_FORMAT" %}Joined in the salon's bot on {{ date }}.{% endblocktranslate %}</p>
+      <form method="post" class="salon-actions">
+        {% csrf_token %}
+        <button type="submit" name="action" value="disconnect">{% translate "Disconnect Telegram" %}</button>
+      </form>
+    {% else %}
+      <p class="salon-help">{% translate "Create a link and send it to this person. They open it in Telegram, and the salon's bot recognises them from then on." %}</p>
+    {% endif %}
+    {% if invite %}
+      <p class="salon-link">{{ invite.url }}</p>
+      <p class="salon-muted">{% blocktranslate with date=invite.expires_at|date:"SHORT_DATETIME_FORMAT" %}Valid until {{ date }}; it works once.{% endblocktranslate %}</p>
+    {% endif %}
+    {% if member.is_active %}
+      <form method="post" class="salon-actions">
+        {% csrf_token %}
+        <button type="submit" name="action" value="invite">{% if member.telegram_identity_id %}{% translate "New invitation link (another phone)" %}{% else %}{% translate "Create invitation link" %}{% endif %}</button>
+      </form>
+    {% endif %}
+  </section>
+
+  <form class="salon-card" method="post">
+    {% csrf_token %}
+    <h2>{% translate "Details" %}</h2>
+    {% for error in form.non_field_errors %}<p class="salon-errors">{{ error }}</p>{% endfor %}
+    {% for field in form %}
+      <div class="salon-field">
+        {% if field.name == "is_active" %}
+          <label>{{ field }} {{ field.label }}</label>
+        {% else %}
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+        {% endif %}
+        {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+        {% for error in field.errors %}<span class="salon-errors">{{ error }}</span>{% endfor %}
+      </div>
+    {% endfor %}
+    <p class="salon-help"><a href="{% url 'team:role_detail' member.role.pk %}">{% blocktranslate with role=member.role.name %}What “{{ role }}” may do{% endblocktranslate %}</a></p>
+    <button class="default" type="submit" name="action" value="save">{% translate "Save" %}</button>
+  </form>
+</div>
+{% endblock %}

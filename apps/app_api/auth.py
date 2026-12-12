@@ -7,11 +7,23 @@ from dataclasses import dataclass
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from ninja.security import HttpBearer
 
-from apps.app_api.actors import ROLE_CLIENT, ROLE_MASTER, master_user, session_roles
+from apps.app_api.actors import (
+    ROLE_CLIENT,
+    ROLE_MASTER,
+    linked_master_user,
+    mini_app_disabled,
+    session_roles,
+)
 from apps.app_api.errors import AppApiError
 from apps.app_api.init_data import InitDataError, TelegramInitData, validate_init_data
 from apps.app_api.sessions import AppSession, issue_session_token, load_session
-from apps.bot.selectors import bot_instances_for_telegram_bot_id, partner_delivery_allowed
+from apps.bot.selectors import (
+    MINI_APP_AUDIENCE_CLIENT,
+    MINI_APP_AUDIENCE_MASTER,
+    bot_instances_for_telegram_bot_id,
+    mini_app_enabled_for,
+    partner_delivery_allowed,
+)
 from apps.bot.services import decrypt_bot_token
 from apps.clients.services import (
     resolve_client_profile_for_telegram_identity,
@@ -71,7 +83,9 @@ def _start_session(*, bot_instance, data: TelegramInitData) -> TelegramLogin:
         language_code=data.language_code,
     )
     session = AppSession(partner=partner, bot_instance=bot_instance, telegram_identity=identity)
-    if master_user(session, required=False) is None:
+    is_master = linked_master_user(session) is not None
+    client_app = mini_app_enabled_for(partner, MINI_APP_AUDIENCE_CLIENT)
+    if not is_master and client_app:
         resolve_client_profile_for_telegram_identity(
             partner=partner,
             telegram_identity=identity,
@@ -79,6 +93,9 @@ def _start_session(*, bot_instance, data: TelegramInitData) -> TelegramLogin:
         )
     roles = session_roles(session)
     if not {ROLE_CLIENT, ROLE_MASTER} & set(roles):
+        master_app = mini_app_enabled_for(partner, MINI_APP_AUDIENCE_MASTER)
+        if (is_master and not master_app) or (not is_master and not client_app):
+            raise mini_app_disabled()
         raise AppApiError(status=403, code="no_role", message="No client or master role here.")
     return TelegramLogin(
         session=session,

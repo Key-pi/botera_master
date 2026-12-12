@@ -9,15 +9,17 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from apps.appointments.actions import pending_master_proposal
+from apps.appointments.actions import client_appointment_actions
 from apps.appointments.client_booking import (
     available_client_requested_alternative_dates,
     available_client_requested_alternative_slots,
     available_client_reschedule_dates,
     available_client_reschedule_slots,
+    booking_horizon,
     client_appointment_history_page,
     client_future_appointments_page,
     client_profile_overview,
+    client_reschedule_horizon,
     reschedule_client_appointment,
     select_client_requested_alternative_time,
 )
@@ -27,6 +29,7 @@ from apps.appointments.proposals import (
     decline_appointment_proposal,
 )
 from apps.appointments.selectors import (
+    client_appointment_by_id,
     live_master_proposal_for_client,
     master_proposal_option_for_client,
 )
@@ -48,17 +51,19 @@ from apps.finance.models import Penalty
 from apps.finance.selectors import outstanding_penalties_for_client
 from apps.messaging.services import create_client_message_to_master
 from apps.partners.models import Partner
-from apps.schedule.selectors import effective_schedule_settings
+from apps.schedule.selectors import effective_schedule_settings, partner_has_several_masters
 from core.money import Money
 from core.timezones import to_partner_time
 
 from .appointment_display import appointment_service_details, telegram_safe_appointment_text
 from .content import common_label, system_text
+from .menus import CLIENT_MENU, menu_items_for_partner, menu_label, menu_rows
+from .mini_app import mini_app_button
 from .pagination import paginate_telegram_entities
-from .services import render_content_template
+from .selectors import MINI_APP_AUDIENCE_CLIENT
+from .services import appointment_master_line, render_content_template
 
 PROFILE_CALLBACK_PREFIX = "pf"
-RESCHEDULE_SEARCH_DAYS = 30
 CLIENT_PENALTIES_PAGE_SIZE = 5
 PROFILE_EDIT_FIELD_NAME = "name"
 PROFILE_EDIT_FIELD_PHONE = "phone"
@@ -78,12 +83,12 @@ class BotProfileReply:
     reply_markup: InlineKeyboardMarkup | None = None
 
 
-def build_client_start_reply(*, text: str, language: str) -> BotProfileReply:
+def build_client_start_reply(*, partner: Partner, text: str, language: str) -> BotProfileReply:
     """Attach the existing client navigation to the rendered welcome text."""
 
     return BotProfileReply(
         text=text,
-        reply_markup=_profile_main_markup(language=language),
+        reply_markup=_profile_main_markup(partner=partner, language=language),
     )
 
 
@@ -111,59 +116,40 @@ def build_profile_main_reply(
     )
     return BotProfileReply(
         text=text,
-        reply_markup=_profile_main_markup(language=language),
+        reply_markup=_profile_main_markup(partner=partner, language=language),
     )
 
 
-def _profile_main_markup(*, language: str) -> InlineKeyboardMarkup:
-    rows = [
-        [
-            InlineKeyboardButton(
-                text=_label("book", language),
-                callback_data="bk:cat:1",
+def _profile_main_markup(*, partner: Partner, language: str) -> InlineKeyboardMarkup:
+    """The client menu in the order and rows the partner chose (``apps.bot.menus``)."""
+
+    def button(code: str) -> InlineKeyboardButton | None:
+        if code == "open_app":
+            return mini_app_button(
+                partner=partner,
+                audience=MINI_APP_AUDIENCE_CLIENT,
+                language=language,
             )
-        ],
-        [
-            InlineKeyboardButton(
-                text=_label("my_appointments", language),
-                callback_data=_callback("future", 1),
-            ),
-            InlineKeyboardButton(
-                text=_label("history", language),
-                callback_data=_callback("history", 1),
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_label("edit_profile", language),
-                callback_data=_callback("edit"),
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                text=_label("contact_master", language),
-                callback_data=_callback("contact"),
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                text=_label("marketing", language),
-                callback_data=_callback("marketing"),
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                text=_label("penalties", language),
-                callback_data=_callback("penalties", 1),
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                text=_label("language", language),
-                callback_data=_callback("lang"),
-            )
-        ],
-    ]
+        callback = {
+            "book": "bk:cat:1",
+            "my_appointments": _callback("future", 1),
+            "history": _callback("history", 1),
+            "edit_profile": _callback("edit"),
+            "contact_master": _callback("contact"),
+            "marketing": _callback("marketing"),
+            "penalties": _callback("penalties", 1),
+            "language": _callback("lang"),
+        }[code]
+        return InlineKeyboardButton(
+            text=menu_label(partner=partner, menu=CLIENT_MENU, item=code, language=language),
+            callback_data=callback,
+        )
+
+    rows = []
+    for codes in menu_rows(menu_items_for_partner(partner, CLIENT_MENU)):
+        row = [item for item in (button(code) for code in codes) if item is not None]
+        if row:
+            rows.append(row)
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -606,12 +592,15 @@ def build_appointment_details_reply(
             language=language,
         ),
     )
+    master_line = appointment_master_line(
+        partner=partner, booking_resource=appointment.booking_resource, language=language
+    )
+    if master_line:
+        text = f"{text}\n{master_line}"
     text = telegram_safe_appointment_text(text)
     rows = []
-    pending_proposal = _pending_proposal_for_appointment(
-        appointment=appointment,
-        now=now or timezone.now(),
-    )
+    actions = client_appointment_actions(appointment, now=now)
+    pending_proposal = actions.pending_master_proposal
     if pending_proposal is not None:
         rows.append(
             [
@@ -631,11 +620,8 @@ def build_appointment_details_reply(
                 )
             ]
         )
-    if appointment.status in {
-        Appointment.Status.REQUESTED,
-        Appointment.Status.CONFIRMED,
-    } and appointment.start_at > (now or timezone.now()):
-        if appointment.status == Appointment.Status.CONFIRMED:
+    if actions.can_cancel:
+        if actions.can_reschedule:
             rows.append(
                 [
                     InlineKeyboardButton(
@@ -691,14 +677,13 @@ def build_reschedule_dates_reply(
         appointment_id=appointment_id,
     )
     current_time = now or timezone.now()
-    settings = effective_schedule_settings(partner)
-    start_date = to_partner_time(current_time, partner.timezone).date()
+    horizon = client_reschedule_horizon(partner=partner, now=current_time)
     dates_page = available_client_reschedule_dates(
         partner=partner,
         client_profile=client_profile,
         appointment=appointment,
-        start_date=start_date,
-        days=min(settings.booking_horizon_days, RESCHEDULE_SEARCH_DAYS),
+        start_date=horizon.start_date,
+        days=horizon.days,
         page=page,
         now=current_time,
     )
@@ -1200,14 +1185,13 @@ def build_requested_alternative_dates_reply(
         proposal_id=proposal_id,
         now=current_time,
     )
-    settings = effective_schedule_settings(partner)
-    start_date = to_partner_time(current_time, partner.timezone).date()
+    horizon = booking_horizon(partner=partner, now=current_time)
     dates_page = available_client_requested_alternative_dates(
         partner=partner,
         client_profile=client_profile,
         proposal=proposal,
-        start_date=start_date,
-        days=settings.booking_horizon_days,
+        start_date=horizon.start_date,
+        days=horizon.days,
         page=page,
         now=current_time,
     )
@@ -1846,8 +1830,14 @@ def _appointment_list_reply(
     action: str,
     appointment_page,
 ) -> BotProfileReply:
+    with_master = partner_has_several_masters(partner)
     appointments = "\n".join(
-        _appointment_short_line(partner=partner, appointment=appointment, language=language)
+        _appointment_short_line(
+            partner=partner,
+            appointment=appointment,
+            language=language,
+            with_master=with_master,
+        )
         for appointment in appointment_page.items
     )
     rows = [
@@ -1883,27 +1873,14 @@ def _appointment_for_client(
     client_profile: ClientProfile,
     appointment_id: UUID,
 ) -> Appointment:
-    try:
-        return (
-            Appointment.objects.filter(
-                partner=partner,
-                client_profile=client_profile,
-                id=appointment_id,
-            )
-            .select_related("partner", "client_profile")
-            .prefetch_related("service_items")
-            .get()
-        )
-    except Appointment.DoesNotExist as exc:
-        raise ValidationError({"appointment": "Appointment is not available."}) from exc
-
-
-def _pending_proposal_for_appointment(
-    *,
-    appointment: Appointment,
-    now: datetime,
-) -> AppointmentProposal | None:
-    return pending_master_proposal(appointment, now=now)
+    appointment = client_appointment_by_id(
+        partner=partner,
+        client_profile=client_profile,
+        appointment_id=appointment_id,
+    )
+    if appointment is None:
+        raise ValidationError({"appointment": "Appointment is not available."})
+    return appointment
 
 
 def _proposal_for_client(
@@ -2151,11 +2128,13 @@ def _appointment_short_line(
     partner: Partner,
     appointment: Appointment,
     language: str,
+    with_master: bool = False,
 ) -> str:
     partner_time = to_partner_time(appointment.start_at, partner.timezone)
+    master = f"{appointment.booking_resource.name} · " if with_master else ""
     return (
         f"{partner_time.date().isoformat()} {partner_time.strftime('%H:%M')} · "
-        f"{_appointment_services_label(appointment)} · "
+        f"{_appointment_services_label(appointment)} · {master}"
         f"{_status_label(appointment.status, language)}"
     )
 

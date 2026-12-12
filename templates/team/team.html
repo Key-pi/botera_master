@@ -1,0 +1,82 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block extrastyle %}{{ block.super }}{% include "team/_style.html" %}{% endblock %}
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="salon-team">
+  <div>
+    <h1>{% translate "Team" %}{% if selected_partner %} · {{ selected_partner.name }}{% endif %}</h1>
+    <p class="salon-help">{% translate "People who work for the salon in the bot and the Mini App. Each person has a role that says what they may do; a master also has an own calendar. The web admin stays yours." %}</p>
+  </div>
+
+  {% if selected_partner %}
+    {% include "team/_nav.html" with nav_team=True %}
+
+    {% if partners|length > 1 %}
+      <form method="get">
+        <label for="team-partner">{% translate "Partner" %}</label>
+        <select id="team-partner" name="partner" onchange="this.form.submit()">
+          {% for partner in partners %}
+            <option value="{{ partner.pk }}"{% if partner.pk == selected_partner.pk %} selected{% endif %}>{{ partner.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    {% endif %}
+
+    <table class="salon-table">
+      <thead>
+        <tr>
+          <th>{% translate "Name" %}</th>
+          <th>{% translate "Role" %}</th>
+          <th>{% translate "Own calendar" %}</th>
+          <th>{% translate "Telegram" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for member in members %}
+          <tr>
+            <td><a href="{% url 'team:member_detail' member.pk %}">{{ member.name }}</a>{% if not member.is_active %} <span class="salon-muted">({% translate "switched off" %})</span>{% endif %}</td>
+            <td>{{ member.role.name }}</td>
+            <td>{% if member.booking_resource %}{{ member.booking_resource.name }}{% else %}<span class="salon-muted">—</span>{% endif %}</td>
+            <td>{% if member.telegram_identity_id %}{% translate "Joined" %}{% else %}<span class="salon-muted">{% translate "Not joined yet" %}</span>{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4" class="salon-muted">{% translate "Nobody yet. A solo master needs no team." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <form class="salon-card" method="post">
+      {% csrf_token %}
+      <h2>{% translate "Add a person" %}</h2>
+      {% for error in form.non_field_errors %}<p class="salon-errors">{{ error }}</p>{% endfor %}
+      {% for field in form %}
+        <div class="salon-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+          {% for error in field.errors %}<span class="salon-errors">{{ error }}</span>{% endfor %}
+        </div>
+      {% endfor %}
+      <button class="default" type="submit">{% translate "Add" %}</button>
+    </form>
+
+    <section class="salon-card">
+      <h2>{% translate "Roles" %}</h2>
+      <p class="salon-help">{% translate "A role is a set of rights. Rights about bookings, hours, clients and finance apply to the person's own calendar or to every master." %}</p>
+      <table class="salon-table">
+        <tbody>
+          {% for role in roles %}
+            <tr><td><a href="{% url 'team:role_detail' role.pk %}">{{ role.name }}</a></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p><a class="button" href="{% url 'team:role_new' %}?partner={{ selected_partner.pk }}">{% translate "New role" %}</a></p>
+    </section>
+  {% else %}
+    <p class="salon-help">{% translate "No partner is available to you." %}</p>
+  {% endif %}
+</div>
+{% endblock %}

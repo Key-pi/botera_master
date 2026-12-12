@@ -337,7 +337,7 @@ def test_correction_callback_enters_reason_input_state(monkeypatch):
     )
     state = SimpleNamespace(clear=AsyncMock(), set_state=AsyncMock(), set_data=AsyncMock())
     monkeypatch.setattr(
-        "apps.bot.routers.master_telegram_contact_for_user",
+        "apps.bot.routers.staff_contact_for_user",
         lambda **_kwargs: SimpleNamespace(user=SimpleNamespace()),
     )
     monkeypatch.setattr(

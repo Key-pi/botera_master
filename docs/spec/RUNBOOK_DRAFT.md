@@ -7,6 +7,9 @@ Last updated: 2026-12-11.
 This runbook covers the implemented single-host Docker Compose pilot. Durable
 business state remains in PostgreSQL; Redis and Celery transport work but do not
 replace database delivery records.
+Redis is also Django's shared cache (`CACHES`, `CACHE_URL`, by default database 2 of the
+`REDIS_URL` server, apart from the Celery broker): Mini App idempotency keys (24 hours) and the
+login rate limit live there, so losing it only means a retried booking may need a new key.
 
 ## Deployment Shape
 
@@ -167,7 +170,12 @@ Recommended production flow:
 ```
 
 Verify `https://<BOTERA_DOMAIN>/admin/login/` and one static admin asset after
-startup. Caddy obtains and renews certificates automatically once DNS and public
+startup. The Caddy image (`infrastructure/caddy/Dockerfile`) also builds the Telegram Mini App
+from `frontend/` with Node and serves it at `https://<BOTERA_DOMAIN>/app/`; the production overlay
+sets `MINI_APP_URL` to that address for every application process. Check that
+`https://<BOTERA_DOMAIN>/app/<bot telegram id>/` returns the app page (outside Telegram it asks
+to be opened from the bot). Partners still see no Mini App buttons until an owner switches the
+app on in the Bot workspace. Caddy obtains and renews certificates automatically once DNS and public
 ports are correct. `static_data` is populated by `collectstatic` before Gunicorn
 starts; application source comes from the built image, not a host bind mount.
 
@@ -189,10 +197,11 @@ All commands run inside a container, for example
 | `check_pilot_readiness --partner-id <uuid> [--check-telegram]` | Aggregate setup/readiness check from the shared setup selector |
 | `sync_system_templates` | Copy the code registry `apps/bot/content.py` into `SystemTemplate`; run by `init` |
 | `sync_partner_owner_access [--dry-run]` | Rebuild the partner-owner permission group; run by `init` |
+| `sync_bot_menu_buttons [--budget-seconds N]` | Bring every bot's chat menu button in line with its Mini App settings, `MINI_APP_URL`, and label; calls Telegram (10-second timeout) only for buttons that changed or failed last time; one partner's failure does not stop the rest; stops after `N` seconds (default 60) and reports how many are left; run by `init` (a failure only warns) |
 | `seed_pilot_demo` | Idempotent local demo partner and users; run by `init` only outside production when `DEMO_SEED` is not `false` |
 | `cleanup_retained_records` | Delete expired rows from the cleanup allowlist |
 | `record_worker_heartbeat <component> [--queue <q>] [--worker <w>]` | Write one heartbeat by hand |
-| `export_app_api_schema` | Print the Mini App API OpenAPI schema as JSON, for generating the frontend client |
+| `export_app_api_schema` | Print the Mini App API OpenAPI schema as JSON, for generating the frontend client (`frontend/README.md`) |
 | `compilemessages` | Compile `locale/*/LC_MESSAGES/django.po` into `.mo`; needs GNU gettext. Run by the image build and by local `init`. The test session compiles stale catalogs itself (`tests/po_compile.py`) |
 
 Dry-run skip reasons: `partner_not_runtime_eligible` (setup incomplete or partner not active),
@@ -226,8 +235,10 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/partner/setup/` | Setup guide shared with readiness checks |
 | `/partner/calendar/` | Day/week/month calendar, range selection on the day/week time strip (prefills quick create through `?create=1&date=&start=&end=&type=`), quick create, copy day/week, appointment panel (including **Edit private note**) |
 | `/partner/calendar/conflicts/` | Active and kept schedule conflicts with bulk keep/reopen/reschedule-request actions |
+| `/partner/team/` | Salon team: people with their role, own calendar and Telegram status; add a person; the roles list. `/partner/team/members/<id>/` edits a person (role, calendar, switch off), creates the invitation link (`t.me/<bot>?start=team_…`, single use, 7 days) and disconnects Telegram; `/partner/team/roles/<id>/` and `/partner/team/roles/new/` edit a role's rights (own calendar or every master). Owner only |
+| `/partner/calendar/masters/` | Salon masters: list, add (name, description for clients, order); each master's page edits these, switches the master off, and sets the services they perform with an own price or duration. The calendar's Master selector shows one master's hours and bookings |
 | `/partner/finance/` | Day/week/month revenue, expected revenue, expenses; paid penalties count on the date they were marked paid |
-| `/partner/bot/` | Bot workspace: Instance, Settings, Content, Notifications, Booking, Penalties tabs; each tab lists its recent changes, and a "Settings need attention" block appears when stored values fail current validation |
+| `/partner/bot/` | Bot workspace: Instance, Settings, Menus, Mini App, Content, Notifications, Booking, Penalties tabs; each tab lists its recent changes, and a "Settings need attention" block appears when stored values fail current validation |
 | `/admin/notifications/schedulednotification/<id>/resend/` | POST only: queue one partner-visible failed notification again (used by the dashboard button; the changelist also has a bulk **Resend selected failed notifications** action) |
 | `/admin/schedule/availabilitywindow/<id>/change/` and `.../delete/` | Owners edit or delete a future availability window; appointments left outside availability are listed and need confirmation |
 | `/admin/clients/clientprofile/add/` | Create a client without Telegram (name or phone required); a later Telegram client with the same phone gets a merge suggestion |
@@ -248,8 +259,35 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/i18n/` | Django's language switch for the admin interface |
 | `/api/app/v1/auth/telegram` | Mini App login: POST `{bot_id, init_data}`, returns a 12-hour bearer token (`MINI_APP_PLAN.md`) |
 | `/api/app/v1/me` | Mini App: who is signed in (roles, partner, client profile) |
+| `/api/app/v1/client/...` | Mini App client endpoints: catalog, booking, my appointments, cancel, reschedule, proposals, profile (list in `MINI_APP_PLAN.md`) |
+| `/app/<bot telegram id>/` | Telegram Mini App (static, served by Caddy in production; `?start=` is only a routing hint) |
+| `/api/app/v1/master/...` | Mini App master endpoints: summary, calendar, working lists, appointment card actions, proposals, penalties and debts; `/api/app/v1/master/schedule/...` for windows, blocked time, templates, copying, and conflicts (list in `MINI_APP_PLAN.md`) |
 | `/api/app/v1/docs`, `/api/app/v1/openapi.json` | Interactive API docs and schema; only with `DEBUG` |
 | `/health/` | Process liveness probe used by Compose; not a business health check |
+
+## Telegram Mini App
+
+- Production: built into the Caddy image and served at `/app/`; the API runs in `web` under
+  `/api/app/v1/`. `MINI_APP_URL` (an `https://` address ending in `/`) tells the bot where the
+  app is; an empty value means no Mini App buttons anywhere. Settings refuse an `http://`
+  address, because Telegram rejects such `web_app` buttons and the whole message would fail.
+- Per partner: Bot workspace > Mini App, one switch for clients and one for the master. A
+  switched-off audience gets no buttons, and the App API refuses it with
+  `403 mini_app_disabled` (login creates no client profile then). The chat menu button is the
+  bot's default for every chat, so it opens the app only while the client switch is on.
+- The chat menu button is set through Telegram after the settings are saved (after the
+  transaction commits), after a label change of `profile.menu_button` or a partner language
+  change in the Settings tab, after a successful connection check, and by `init`
+  (`sync_bot_menu_buttons`), which catches a changed `MINI_APP_URL`. The Mini App tab shows
+  when it was set or the last error: an error class name or `no_bot_token`.
+- Local development: `npm --prefix frontend run dev` serves the app at
+  `http://127.0.0.1:5173/app/<bot id>/` with `/api` proxied to Django; open it in a browser with
+  `?initData=` signed for a test bot (`frontend/README.md`). Telegram on a phone needs HTTPS:
+  put the dev server behind an HTTPS tunnel and set `MINI_APP_URL` to the tunnel address plus
+  `/app/` for the local stack, or use Telegram's test environment, which allows plain HTTP.
+- Caches: hashed files under `/app/assets/` are cached for a year, the page itself is always
+  revalidated, so a deploy reaches open apps on their next start. A missing asset (an old chunk
+  after a deploy) is a plain 404, never the app page.
 
 ## PostgreSQL Backup And Restore Safety
 
@@ -354,7 +392,20 @@ The primary owner surface is the Bot workspace at `/partner/bot/` (dashboard lin
 **Bot**). Its Instance tab offers token replacement, **Check Telegram connection**,
 master-link creation, launch, and pause with a confirmation prompt; the other tabs
 edit language/timezone, content overrides, notifications and reminder rules,
-booking rules, and penalties through the owning services. The same instance
+booking rules, and penalties through the owning services. The Mini App tab switches the
+Telegram Mini App on or off separately for clients and for the master (both off by default);
+the bot then adds "Open the app" buttons to the client menu and the booking confirmation, and
+"Open in the app" to the master workspace and request notifications. Button labels are bot
+content (`profile.open_app`, `master.open_app`). Without `MINI_APP_URL` (the local stack) no
+button is sent. The same tab chooses the other places the bot offers the app (after a booking,
+on client booking notifications, on request notifications) and whether the bot's chat menu
+button opens the app (only while the app is on for clients); that button is set through
+Telegram right after saving, and the tab shows when it was set or the error if Telegram refused
+(save again or run **Check Telegram connection** to retry). The Colors part sets the partner's
+main color and an optional background tint (the app reads them at its next start); the Texts
+part overrides any Mini App text per language. The Menus tab sets the client and master menus (buttons,
+order, rows; a menu keeps at least one button) or restores the built-in ones; their labels
+are Content keys `menu.client.*` and `menu.master.*`. The same instance
 actions also exist as Django admin actions, which the steps below use.
 
 The Django admin adapter exposes token setup without rendering the stored raw
@@ -510,7 +561,10 @@ flow.
    client**, and **View client** actions; raw Telegram errors must not appear in
    the message.
 10. Verify the master receives partner-facing notifications, or readiness clearly
-   reports the missing master contact.
+   reports the missing master contact. In a salon, also verify a team member who joined
+   (Team page) gets requests and reminders for their own calendar; a member's copy has
+   `team_member` set on the scheduled notification, and a failed copy does not appear in the
+   owner's failed notifications.
 
 ```bash
 ./scripts/compose.sh dev exec web python manage.py check_bot_connection \

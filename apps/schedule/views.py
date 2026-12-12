@@ -23,15 +23,20 @@ from apps.partners.selectors import visible_partners_for_user
 from apps.schedule.forms import (
     CalendarCopyScheduleForm,
     CalendarQuickCreateForm,
+    MasterForm,
+    MasterServicesForm,
     ScheduleConflictActionForm,
     add_domain_errors_to_calendar_copy_form,
     add_domain_errors_to_calendar_quick_create_form,
 )
+from apps.schedule.models import BookingResource
 from apps.schedule.selectors import (
     CALENDAR_VIEW_WEEK,
     CALENDAR_VIEWS,
     active_booking_resources_for_partner,
     booking_resources_for_partner,
+    master_in_partners,
+    master_service_rows,
     partner_calendar_snapshot,
     upcoming_schedule_conflicts_for_partner,
 )
@@ -41,9 +46,13 @@ from apps.schedule.services import (
     copy_schedule_week,
     create_availability_window,
     create_blocked_time,
+    create_master,
     reopen_schedule_conflicts,
     request_schedule_conflict_reschedules,
+    set_master_service_terms,
+    update_master,
 )
+from apps.team.selectors import team_member_for_calendar
 from core.timezones import get_zone
 
 CONFLICT_MODE_ACTIVE = "active"
@@ -687,6 +696,116 @@ def _default_copy_target_date(*, partner, scope: str, source_date: date) -> date
         return max(source_date + timedelta(days=1), local_today + timedelta(days=1))
     current_week_start = local_today - timedelta(days=local_today.weekday())
     return max(source_date + timedelta(days=7), current_week_start + timedelta(days=7))
+
+
+@staff_member_required
+def masters(request):
+    """Salon masters: each has an own calendar, working hours, and services (SALONS_PLAN.md)."""
+
+    partners = tuple(visible_partners_for_user(request.user).order_by("name", "id"))
+    selected_partner = _selected_partner(request=request, partners=partners)
+    form = MasterForm()
+    if request.method == "POST" and selected_partner is not None:
+        if not _refuses_read_only_post(request=request, partner=selected_partner):
+            form = MasterForm(request.POST)
+            if form.is_valid():
+                try:
+                    master = create_master(
+                        actor=request.user,
+                        partner=selected_partner,
+                        name=form.cleaned_data["name"],
+                        description=form.cleaned_data["description"],
+                        sort_order=form.cleaned_data["sort_order"],
+                    )
+                except ValidationError as exc:
+                    _add_domain_errors(form, exc)
+                else:
+                    messages.success(request, _("Master added. Set their services and hours."))
+                    return HttpResponseRedirect(_master_url(master))
+    context = {
+        **admin.site.each_context(request),
+        "title": _("Masters"),
+        "partners": partners,
+        "selected_partner": selected_partner,
+        "masters": tuple(booking_resources_for_partner(selected_partner))
+        if selected_partner
+        else (),
+        "form": form,
+    }
+    return TemplateResponse(request, "schedule/masters.html", context)
+
+
+@staff_member_required
+def master_detail(request, master_id):
+    """One master: details, and the services they perform with own price or duration."""
+
+    partners = tuple(visible_partners_for_user(request.user))
+    master = master_in_partners(partners=partners, master_id=master_id)
+    if master is None:
+        raise Http404(_("Master not found."))
+    partner = master.partner
+    master_form = MasterForm(
+        initial={
+            "name": master.name,
+            "description": master.description,
+            "sort_order": master.sort_order,
+            "is_active": master.is_active,
+        }
+    )
+    services_form = MasterServicesForm(rows=master_service_rows(partner=partner, master=master))
+    if request.method == "POST" and not _refuses_read_only_post(request=request, partner=partner):
+        action = request.POST.get("action", "")
+        if action == "save_master":
+            master_form = MasterForm(request.POST)
+            if master_form.is_valid():
+                try:
+                    update_master(actor=request.user, master=master, **master_form.cleaned_data)
+                except ValidationError as exc:
+                    _add_domain_errors(master_form, exc)
+                else:
+                    messages.success(request, _("Master saved."))
+                    return HttpResponseRedirect(_master_url(master))
+        elif action == "save_services":
+            services_form = MasterServicesForm(
+                request.POST, rows=master_service_rows(partner=partner, master=master)
+            )
+            if services_form.is_valid():
+                try:
+                    set_master_service_terms(
+                        actor=request.user, master=master, terms=services_form.terms()
+                    )
+                except ValidationError as exc:
+                    _add_domain_errors(services_form, exc)
+                else:
+                    messages.success(request, _("Services saved."))
+                    return HttpResponseRedirect(_master_url(master))
+        else:
+            messages.error(request, _("Unknown action."))
+    context = {
+        **admin.site.each_context(request),
+        "title": master.name,
+        "selected_partner": partner,
+        "master": master,
+        "team_member": team_member_for_calendar(master),
+        "master_form": master_form,
+        "services_form": services_form,
+    }
+    return TemplateResponse(request, "schedule/master_detail.html", context)
+
+
+def _master_url(master: BookingResource) -> str:
+    return reverse("schedule:master_detail", args=[master.id])
+
+
+def _add_domain_errors(form, exc: ValidationError) -> None:
+    if hasattr(exc, "error_dict"):
+        for field, errors in exc.message_dict.items():
+            target = field if field in form.fields else None
+            for error in errors:
+                form.add_error(target, error)
+    else:
+        for message in exc.messages:
+            form.add_error(None, message)
 
 
 def _calendar_url(*, partner_id, resource_id, calendar_view: str, selected_date: date) -> str:

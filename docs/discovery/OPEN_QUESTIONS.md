@@ -1,7 +1,7 @@
 # Open Questions
 
 Status: consistency pass on 2026-10-02 before implementation planning; reconciled with the
-implemented MVP on 2026-11-14 and 2026-12-10.
+implemented MVP on 2026-11-14, 2026-12-10, and 2026-12-11.
 
 This file contains questions that remain open after discovery approval and technical-spec interviews. They are separated by whether they block implementation planning, are design details that can be resolved during implementation, or are explicitly post-MVP/future topics.
 
@@ -16,10 +16,17 @@ The questions raised by the 2026-11-14 audit were answered on 2026-12-10 (see be
 Open questions for the Telegram Mini App (`docs/spec/MINI_APP_PLAN.md`), each with the phase that
 needs the answer:
 
-- Before the client screens (phase 3): whether partners can edit Mini App texts the way they
-  edit bot content. Default in the plan: no, fixed `uk`/`ru`/`en` texts.
-- Before the release (phase 5): one environment switch for every partner, or a per-partner
-  switch (a model field and migration).
+Salons (`docs/spec/SALONS_PLAN.md`, user decisions of 2026-12-11 in `DECISION_LOG.md`): the plan
+lists defaults Claude proposed (a master is a calendar resource with a non-admin platform user,
+one master per visit, "any free master" assigns the first free master in the salon's order, a
+reschedule keeps the master, one location); each may change before its phase starts.
+
+- Owner side in the Mini App (planned 2026-12-11, `MINI_APP_PLAN.md` > Phases): which sections
+  come first (proposed: masters and their services, then clients, then finance, then booking
+  and bot settings); what stays web-only (proposed: bot token and content texts, broadcasts,
+  data imports); whether it is one app with an owner tab or a separate entry button. Since
+  2026-12-11 these screens follow team roles (`team.permissions`), so an administrator with a
+  salon right can use them too.
 - Before the store apps (phase 6): one Botera app or a branded app per partner (Apple accepts
   template apps only from the content provider, guideline 4.2.6); the login method without
   Telegram; in-app account deletion, which Apple requires and which reopens the deferred
@@ -45,8 +52,22 @@ Still open:
 
 ## Resolved During Later Consistency Passes
 
+- 2026-12-11: Partners can give the Mini App their own main color and a light background tint
+  in admin (user: "что б партнеры могли чуть в свои цвета мини апп приводить"); light or dark
+  stays the user's Telegram theme. A logo is not asked for yet.
+
 - 2026-12-10: Client-visible appointment change proposals exist both in admin and in the master
   Telegram workspace.
+- 2026-12-11: Partners configure in admin what the bot and the Mini App show (user: "everything
+  in the bot and in the Mini App"): the client and master menus (buttons, order, rows), where the
+  bot offers the app, the chat menu button, and every Mini App text in `uk`/`ru`/`en`. Earlier
+  default "fixed Mini App texts" is replaced.
+- 2026-12-11: The Mini App is switched on per partner in admin, separately for clients and for
+  the master (`bot.PartnerMiniAppSettings`), plus the platform address `MINI_APP_URL` (user
+  decision).
+- 2026-12-11: Applying a template or copying a schedule adds only hours not yet open, and a
+  penalty its appointment's corrected status no longer supports is not a debt of that
+  appointment (user decision, one rule for every channel).
 - 2026-12-11: Mini App idempotency keys for create endpoints live in the shared Redis cache
   (`CACHES` is configured in phase 3); no model (user decision).
 - 2026-12-11: After a status correction, a penalty the new status no longer supports is offered
@@ -117,6 +138,5 @@ These are explicitly not required to start the MVP implementation.
 - For post-MVP manual prepayment by requisites, how should it be marked: requested, sent, confirmed, rejected, expired?
 - For post-MVP manual prepayment, should the client send proof through the bot and the master approve it with inline buttons?
 - How should the future Botera ecosystem layer, including cross-product promotions, bonuses, and partner programs, stay separate from BoteraMaster MVP?
-- How should future studio/multi-master support extend the current partner model without breaking MVP assumptions?
 - Which future external integrations, if any, should be prioritized after MVP: Google Calendar, online payments, Instagram, WhatsApp, SMS, email, or something else?
 - What moderation/abuse/reporting controls should be added later if bot-mediated client-master messages create support or misuse cases?

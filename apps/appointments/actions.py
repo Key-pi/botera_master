@@ -189,3 +189,38 @@ def pending_master_proposal(
         .order_by("-created_at", "-id")
         .first()
     )
+
+
+@dataclass(frozen=True, slots=True)
+class ClientAppointmentActions:
+    """What the client may do with their own appointment now (bot and Mini App)."""
+
+    pending_master_proposal: AppointmentProposal | None
+    pending_own_request: AppointmentProposal | None
+    can_reschedule: bool
+    can_cancel: bool
+
+
+def client_appointment_actions(
+    appointment: Appointment,
+    *,
+    now: datetime | None = None,
+) -> ClientAppointmentActions:
+    """Return the client's actions; services check the same rules again when called.
+
+    A future requested or confirmed booking can be cancelled (the cancellation policy
+    then decides about late cancellations and penalties); only a future confirmed
+    booking can be moved by the client.
+    """
+
+    current_time = now or timezone.now()
+    future_active = (
+        appointment.status in (Appointment.Status.REQUESTED, Appointment.Status.CONFIRMED)
+        and appointment.start_at > current_time
+    )
+    return ClientAppointmentActions(
+        pending_master_proposal=pending_master_proposal(appointment, now=current_time),
+        pending_own_request=pending_client_request(appointment, now=current_time),
+        can_reschedule=future_active and appointment.status == Appointment.Status.CONFIRMED,
+        can_cancel=future_active,
+    )

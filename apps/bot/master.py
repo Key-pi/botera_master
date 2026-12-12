@@ -15,24 +15,26 @@ from apps.appointments.client_booking import (
     BookingSlotOption,
     available_requested_alternative_dates,
     available_requested_alternative_slots,
+    booking_horizon,
     create_requested_alternative_proposal,
 )
 from apps.appointments.models import Appointment
-from apps.appointments.proposals import appointment_allows_time_proposal
+from apps.appointments.proposals import MAX_PROPOSED_TIMES, appointment_allows_time_proposal
 from apps.appointments.selectors import appointment_for_partner_by_id
 from apps.appointments.services import (
     confirm_requested_appointment,
     transition_appointment_status,
 )
 from apps.partners.models import Partner
-from apps.schedule.selectors import effective_schedule_settings
+from apps.team.access import team_access_for_user
 from core.timezones import to_partner_time
 
 from .content import common_label, system_text
+from .mini_app import ENTRY_MASTER_REQUESTS, master_app_row
 from .services import render_content_template
 
 MASTER_REQUEST_CALLBACK_PREFIX = "mr"
-MASTER_PROPOSAL_SELECTION_LIMIT = 5
+MASTER_PROPOSAL_SELECTION_LIMIT = MAX_PROPOSED_TIMES
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +58,7 @@ def master_booking_request_markup(
     appointment_id: UUID,
     language: str,
     can_propose_time: bool = True,
+    partner: Partner | None = None,
 ) -> InlineKeyboardMarkup:
     """Build compact actions for an actionable requested appointment.
 
@@ -85,6 +88,15 @@ def master_booking_request_markup(
                 )
             ]
         )
+    if partner is not None:
+        # The request card in the Mini App, when the partner switched it on.
+        rows.extend(
+            master_app_row(
+                partner=partner,
+                route=f"m_{appointment_id.hex}",
+                entry=ENTRY_MASTER_REQUESTS,
+            )
+        )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -92,16 +104,20 @@ def build_master_booking_request_reply(
     *,
     partner: Partner,
     appointment_id: UUID,
+    actor: User | None = None,
 ) -> BotMasterReply:
     """Render the current request after reloading it in trusted partner scope."""
 
-    appointment = _requested_appointment(partner=partner, appointment_id=appointment_id)
+    appointment = _requested_appointment(
+        partner=partner, appointment_id=appointment_id, actor=actor
+    )
     return BotMasterReply(
         text=_render_request(appointment),
         reply_markup=master_booking_request_markup(
             appointment_id=appointment.id,
             language=partner.default_language,
             can_propose_time=appointment_allows_time_proposal(appointment),
+            partner=partner,
         ),
     )
 
@@ -110,10 +126,13 @@ def build_master_booking_request_decline_reply(
     *,
     partner: Partner,
     appointment_id: UUID,
+    actor: User | None = None,
 ) -> BotMasterReply:
     """Ask for an explicit second click before declining a client request."""
 
-    appointment = _requested_appointment(partner=partner, appointment_id=appointment_id)
+    appointment = _requested_appointment(
+        partner=partner, appointment_id=appointment_id, actor=actor
+    )
     return BotMasterReply(
         text=_render(
             partner=partner,
@@ -147,7 +166,9 @@ def confirm_master_booking_request_reply(
 ) -> BotMasterReply:
     """Confirm a request through the appointment owner service."""
 
-    appointment = _requested_appointment(partner=partner, appointment_id=appointment_id)
+    appointment = _requested_appointment(
+        partner=partner, appointment_id=appointment_id, actor=actor
+    )
     stored = confirm_requested_appointment(actor=actor, appointment=appointment)
     return BotMasterReply(
         text=_render(
@@ -166,7 +187,9 @@ def decline_master_booking_request_reply(
 ) -> BotMasterReply:
     """Decline a request without inventing a mandatory client-visible reason."""
 
-    appointment = _requested_appointment(partner=partner, appointment_id=appointment_id)
+    appointment = _requested_appointment(
+        partner=partner, appointment_id=appointment_id, actor=actor
+    )
     stored = transition_appointment_status(
         actor=actor,
         appointment=appointment,
@@ -192,17 +215,18 @@ def build_master_requested_alternative_dates_reply(
 ) -> BotMasterReply:
     """Render available dates while retaining the master's selected alternatives."""
 
-    appointment = _requested_appointment(partner=partner, appointment_id=appointment_id)
+    appointment = _requested_appointment(
+        partner=partner, appointment_id=appointment_id, actor=actor
+    )
     selected = _normalize_selected_start_ats(selected_start_ats)
     current_time = now or timezone.now()
-    settings = effective_schedule_settings(partner)
-    start_date = to_partner_time(current_time, partner.timezone).date()
+    horizon = booking_horizon(partner=partner, now=current_time)
     dates_page = available_requested_alternative_dates(
         actor=actor,
         partner=partner,
         appointment=appointment,
-        start_date=start_date,
-        days=settings.booking_horizon_days,
+        start_date=horizon.start_date,
+        days=horizon.days,
         page=page,
         now=current_time,
     )
@@ -271,7 +295,9 @@ def build_master_requested_alternative_slots_reply(
 ) -> BotMasterReply:
     """Render toggleable alternative slots for one local date."""
 
-    appointment = _requested_appointment(partner=partner, appointment_id=appointment_id)
+    appointment = _requested_appointment(
+        partner=partner, appointment_id=appointment_id, actor=actor
+    )
     selected = _normalize_selected_start_ats(selected_start_ats)
     slots_page = available_requested_alternative_slots(
         actor=actor,
@@ -371,7 +397,9 @@ def toggle_master_requested_alternative_slot_reply(
 ) -> MasterProposalSelectionResult:
     """Toggle one freshly validated slot in the master's ephemeral selection."""
 
-    appointment = _requested_appointment(partner=partner, appointment_id=appointment_id)
+    appointment = _requested_appointment(
+        partner=partner, appointment_id=appointment_id, actor=actor
+    )
     selected = list(_normalize_selected_start_ats(selected_start_ats))
     normalized_start = _normalize_aware_datetime(start_at)
     local_date = to_partner_time(normalized_start, partner.timezone).date()
@@ -414,7 +442,9 @@ def build_master_requested_alternative_review_reply(
 ) -> BotMasterReply:
     """Freshly validate and summarize alternatives before sending them."""
 
-    appointment = _requested_appointment(partner=partner, appointment_id=appointment_id)
+    appointment = _requested_appointment(
+        partner=partner, appointment_id=appointment_id, actor=actor
+    )
     selected = _normalize_selected_start_ats(selected_start_ats)
     slots = _validated_requested_alternative_slots(
         actor=actor,
@@ -464,7 +494,9 @@ def send_master_requested_alternative_proposal_reply(
 ) -> BotMasterReply:
     """Create and notify the client about the master's selected alternatives."""
 
-    appointment = _requested_appointment(partner=partner, appointment_id=appointment_id)
+    appointment = _requested_appointment(
+        partner=partner, appointment_id=appointment_id, actor=actor
+    )
     selected = _normalize_selected_start_ats(selected_start_ats)
     proposal = create_requested_alternative_proposal(
         actor=actor,
@@ -487,6 +519,7 @@ def build_master_booking_request_action_failed_reply(
     *,
     partner: Partner,
     appointment_id: UUID | None = None,
+    actor: User | None = None,
 ) -> BotMasterReply:
     """Return a safe stale/conflict response without exposing technical details."""
 
@@ -497,6 +530,7 @@ def build_master_booking_request_action_failed_reply(
             appointment = _appointment_for_partner(
                 partner=partner,
                 appointment_id=appointment_id,
+                actor=actor,
             )
         except ValidationError:
             appointment = None
@@ -555,20 +589,34 @@ def parse_master_proposal_timestamp_token(value: str) -> datetime:
         raise ValidationError({"callback": "Invalid proposal time."}) from exc
 
 
-def _requested_appointment(*, partner: Partner, appointment_id: UUID) -> Appointment:
-    appointment = _appointment_for_partner(partner=partner, appointment_id=appointment_id)
+def _requested_appointment(
+    *, partner: Partner, appointment_id: UUID, actor: User | None = None
+) -> Appointment:
+    appointment = _appointment_for_partner(
+        partner=partner, appointment_id=appointment_id, actor=actor
+    )
     if appointment.status != Appointment.Status.REQUESTED:
         raise ValidationError({"appointment": "Booking request is no longer pending."})
     return appointment
 
 
-def _appointment_for_partner(*, partner: Partner, appointment_id: UUID) -> Appointment:
+def _appointment_for_partner(
+    *, partner: Partner, appointment_id: UUID, actor: User | None = None
+) -> Appointment:
+    """A request the actor may decide (team rights); without an actor, the partner's."""
+
     appointment = appointment_for_partner_by_id(
         partner=partner,
         appointment_id=appointment_id,
     )
     if appointment is None:
         raise ValidationError({"appointment": "Booking request is unavailable."})
+    if actor is not None:
+        access = team_access_for_user(actor, partner)
+        if access is None or not access.can(
+            "bookings.requests", booking_resource_id=appointment.booking_resource_id
+        ):
+            raise ValidationError({"appointment": "Booking request is unavailable."})
     return appointment
 
 

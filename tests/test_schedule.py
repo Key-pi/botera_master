@@ -634,3 +634,123 @@ def test_template_window_cannot_move_between_partner_scopes() -> None:
 
     template_window.refresh_from_db()
     assert template_window.template == first_template
+
+
+def _local(day: date, hour: int, partner) -> datetime:
+    return datetime.combine(day, time(hour, 0), tzinfo=get_zone(partner.timezone))
+
+
+@pytest.mark.django_db
+def test_template_and_copy_add_only_hours_not_already_open(partner_with_schedule):
+    from apps.schedule.models import AvailabilityWindow
+
+    created = partner_with_schedule
+    partner = created.partner
+    resource = default_booking_resource_for_partner(partner)
+    day = timezone.localdate(timezone=get_zone(partner.timezone)) + timedelta(days=7)
+    # Opened by hand: the same hours on day 1, part of them on day 2.
+    create_availability_window(
+        actor=created.owner,
+        partner=partner,
+        booking_resource=resource,
+        start_at=_local(day, 10, partner),
+        end_at=_local(day, 18, partner),
+    )
+    create_availability_window(
+        actor=created.owner,
+        partner=partner,
+        booking_resource=resource,
+        start_at=_local(day + timedelta(days=1), 10, partner),
+        end_at=_local(day + timedelta(days=1), 14, partner),
+    )
+    template = create_availability_template(actor=created.owner, partner=partner, name="Days")
+    for weekday in range(7):
+        create_availability_template_window(
+            actor=created.owner,
+            template=template,
+            weekday=weekday,
+            start_time=time(10, 0),
+            end_time=time(18, 0),
+        )
+
+    windows = apply_availability_template(
+        actor=created.owner,
+        partner=partner,
+        template=template,
+        booking_resource=resource,
+        start_date=day,
+        end_date=day + timedelta(days=2),
+    )
+
+    second, third = day + timedelta(days=1), day + timedelta(days=2)
+    assert [(window.start_at, window.end_at) for window in windows] == [
+        (_local(second, 14, partner), _local(second, 18, partner)),
+        (_local(third, 10, partner), _local(third, 18, partner)),
+    ]
+    assert (
+        apply_availability_template(
+            actor=created.owner,
+            partner=partner,
+            template=template,
+            booking_resource=resource,
+            start_date=day,
+            end_date=day + timedelta(days=2),
+        )
+        == ()
+    )
+
+    # Copying day 1 (10-18) onto day 2 (already 10-14 and 14-18) adds nothing; onto an
+    # empty day it adds the hours once.
+    covered = copy_schedule_day(
+        actor=created.owner,
+        partner=partner,
+        booking_resource=resource,
+        source_day=day,
+        target_day=day + timedelta(days=1),
+    )
+    assert (covered.availability_created, covered.skipped_existing) == (0, 1)
+    empty = copy_schedule_day(
+        actor=created.owner,
+        partner=partner,
+        booking_resource=resource,
+        source_day=day + timedelta(days=1),
+        target_day=day + timedelta(days=5),
+    )
+    assert empty.availability_created == 2
+    on_day_five = AvailabilityWindow.objects.filter(
+        booking_resource=resource,
+        start_at__gte=_local(day + timedelta(days=5), 0, partner),
+        start_at__lt=_local(day + timedelta(days=6), 0, partner),
+    )
+    assert on_day_five.count() == 2
+
+
+@pytest.mark.django_db
+def test_template_applied_today_skips_hours_that_already_began(partner_with_schedule, monkeypatch):
+    created = partner_with_schedule
+    partner = created.partner
+    resource = default_booking_resource_for_partner(partner)
+    zone = get_zone(partner.timezone)
+    day = timezone.localdate(timezone=zone) + timedelta(days=3)
+    template = create_availability_template(actor=created.owner, partner=partner, name="Today")
+    for start, end in ((9, 12), (15, 19)):
+        create_availability_template_window(
+            actor=created.owner,
+            template=template,
+            weekday=day.weekday(),
+            start_time=time(start, 0),
+            end_time=time(end, 0),
+        )
+    # It is 13:00 on that day: the morning hours began, the evening ones did not.
+    monkeypatch.setattr(timezone, "now", lambda: datetime.combine(day, time(13, 0), tzinfo=zone))
+
+    windows = apply_availability_template(
+        actor=created.owner,
+        partner=partner,
+        template=template,
+        booking_resource=resource,
+        start_date=day,
+        end_date=day,
+    )
+
+    assert [window.start_at for window in windows] == [_local(day, 15, partner)]

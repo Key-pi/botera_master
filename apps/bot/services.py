@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -21,6 +22,8 @@ from apps.bot.models import (
     SUPPORTED_TEMPLATE_LANGUAGES,
     BotInstance,
     BotTemplateContentType,
+    PartnerBotMenu,
+    PartnerMiniAppSettings,
     PartnerTelegramContact,
     PartnerTelegramContactLink,
     PartnerTemplateOverride,
@@ -34,6 +37,7 @@ from apps.clients.services import (
     upsert_telegram_identity,
 )
 from apps.partners.models import Partner
+from apps.schedule.selectors import partner_has_several_masters
 from core.security.crypto import decrypt_text, encrypt_text
 from core.security.fingerprints import token_fingerprint
 from core.security.masking import mask_sensitive_text, mask_token
@@ -72,6 +76,9 @@ class StartCommandResult:
     client_language: str = ""
     master_contact_id: str = ""
     master_contact_bound: bool = False
+    # A team invitation was opened: the member's id, or empty with ``team_invite_failed``.
+    team_member_id: str = ""
+    team_invite_failed: bool = False
 
 
 def set_bot_token(*, actor: User, partner: Partner, raw_token: str) -> BotInstance:
@@ -168,6 +175,30 @@ def handle_start_command(
             telegram_identity=identity,
             master_contact_id=str(contact.id),
             master_contact_bound=True,
+        )
+
+    from apps.team.services import TEAM_INVITE_PREFIX, accept_team_invite
+
+    if start_payload.startswith(f"{TEAM_INVITE_PREFIX}_"):
+        try:
+            member = accept_team_invite(
+                partner=partner, start_payload=start_payload, telegram_identity=identity
+            )
+        except ValidationError:
+            text = render_content_template(
+                partner=partner, key="team.invite_invalid", language=partner.default_language
+            ).body
+            return StartCommandResult(
+                text=text, telegram_identity=identity, team_invite_failed=True
+            )
+        text = render_content_template(
+            partner=partner,
+            key="team.joined",
+            language=partner.default_language,
+            context={"partner_name": partner.name, "role_name": member.role.name},
+        ).body
+        return StartCommandResult(
+            text=text, telegram_identity=identity, team_member_id=str(member.id)
         )
 
     profile = resolve_client_profile_for_telegram_identity(
@@ -456,6 +487,280 @@ def mark_master_contact_reachable(*, contact: PartnerTelegramContact) -> Partner
     return contact
 
 
+MINI_APP_SWITCHES = (
+    "client_app_enabled",
+    "master_app_enabled",
+    "button_after_booking",
+    "button_on_client_notifications",
+    "button_on_master_requests",
+    "chat_menu_button",
+)
+
+
+def update_mini_app_settings(
+    *,
+    actor: User,
+    partner: Partner,
+    **switches: bool,
+) -> PartnerMiniAppSettings:
+    """Change the partner's Mini App switches; a switch left out keeps its value.
+
+    Switches: ``client_app_enabled``, ``master_app_enabled`` (who may use the app),
+    ``button_after_booking``, ``button_on_client_notifications``,
+    ``button_on_master_requests`` (where the bot offers it besides the menus), and
+    ``chat_menu_button`` (the bot's menu button opens the app). After saving, the
+    bot's chat menu button is brought in line through Telegram, outside the
+    transaction.
+    """
+
+    unknown = set(switches) - set(MINI_APP_SWITCHES)
+    if unknown:
+        raise ValueError(f"Unknown Mini App switches: {sorted(unknown)}")
+    ensure_partner_access(actor, partner)
+    with transaction.atomic():
+        stored, _created = PartnerMiniAppSettings.objects.select_for_update().get_or_create(
+            partner=partner
+        )
+        previous = {name: getattr(stored, name) for name in MINI_APP_SWITCHES}
+        for name, value in switches.items():
+            setattr(stored, name, bool(value))
+        stored.save(update_fields=[*MINI_APP_SWITCHES, "updated_at"])
+        record_audit_event(
+            partner=partner,
+            actor=actor,
+            event_type="bot.mini_app_settings_updated",
+            target=stored,
+            message="Mini App settings updated.",
+            payload={
+                "previous": previous,
+                **{name: getattr(stored, name) for name in MINI_APP_SWITCHES},
+            },
+        )
+    request_bot_menu_button_sync(partner=partner)
+    stored.refresh_from_db()
+    return stored
+
+
+def request_bot_menu_button_sync(*, partner: Partner, force: bool = False) -> None:
+    """Sync the chat menu button once the current transaction commits (at once without one).
+
+    Callers may sit inside a transaction they do not own (the Django admin wraps every
+    save in one); the Telegram call must never run while rows are locked.
+    """
+
+    transaction.on_commit(
+        lambda: sync_bot_menu_button(partner=partner, force=force),
+        robust=True,
+    )
+
+
+def sync_bot_menu_button(
+    *,
+    partner: Partner,
+    force: bool = False,
+) -> PartnerMiniAppSettings | None:
+    """Set the bot's chat menu button to the app, or back to Telegram's default.
+
+    Telegram is called only when the wanted button differs from the one set last, or
+    the last attempt failed, or ``force`` (a new token). The outcome is stored on the
+    settings (``menu_button_*``); a failure never blocks saving the settings. Must run
+    outside any transaction: services call it through ``request_bot_menu_button_sync``.
+    """
+
+    from apps.bot import telegram as telegram_api
+    from apps.bot.selectors import bot_instance_for_partner, chat_menu_button_url
+
+    # After commit the caller's Partner object may be stale (a language just changed).
+    partner = Partner.objects.get(pk=partner.pk)
+    stored = PartnerMiniAppSettings.objects.filter(partner=partner).first()
+    if stored is None:
+        return None
+    url = chat_menu_button_url(partner, settings_=stored)
+    text = (
+        render_content_template(
+            partner=partner,
+            key="profile.menu_button",
+            language=partner.default_language,
+        ).body
+        if url
+        else ""
+    )
+    state = f"{url}|{text}" if url else ""
+    if not force and state == stored.menu_button_synced_state and not stored.menu_button_error:
+        return stored
+    if not state and not stored.menu_button_synced_state and not stored.menu_button_error:
+        # Nothing was ever set: Telegram's default is already in place.
+        return stored
+    bot_instance = bot_instance_for_partner(partner)
+    error = ""
+    if bot_instance is None or not bot_instance.has_token:
+        error = "no_bot_token"
+    else:
+        try:
+            async_to_sync(telegram_api.set_menu_button)(
+                decrypt_bot_token(bot_instance),
+                url=url,
+                text=text,
+            )
+        except Exception as exc:  # any failure is stored and shown on the tab
+            # Only the class name: the message may carry the token or the request.
+            error = type(exc).__name__[:128]
+    updates = {
+        "menu_button_error": error,
+        "menu_button_synced_at": timezone.now(),
+        "updated_at": timezone.now(),
+    }
+    if not error:
+        updates["menu_button_synced_state"] = state
+    PartnerMiniAppSettings.objects.filter(id=stored.id).update(**updates)
+    stored.refresh_from_db()
+    return stored
+
+
+MINI_APP_COLOR_RE = re.compile(r"^#[0-9a-f]{6}$")
+
+
+def update_mini_app_look(
+    *,
+    actor: User,
+    partner: Partner,
+    accent_color: str,
+    tint_background: bool,
+) -> PartnerMiniAppSettings:
+    """The partner's own colors in the Mini App (decision 2026-12-11).
+
+    ``accent_color`` is ``#rrggbb`` or "" for the accent of the user's Telegram theme;
+    ``tint_background`` gives the page a light tint of that color. The app itself keeps
+    text readable on light and dark themes (``frontend/src/shared/color.ts``).
+    """
+
+    ensure_partner_access(actor, partner)
+    color = (accent_color or "").strip().lower()
+    if color and not MINI_APP_COLOR_RE.match(color):
+        raise ValidationError({"accent_color": "Use a color such as #2481cc."})
+    with transaction.atomic():
+        stored, _created = PartnerMiniAppSettings.objects.select_for_update().get_or_create(
+            partner=partner
+        )
+        previous = {"accent_color": stored.accent_color, "tint_background": stored.tint_background}
+        stored.accent_color = color
+        stored.tint_background = bool(tint_background) and bool(color)
+        stored.save(update_fields=["accent_color", "tint_background", "updated_at"])
+        record_audit_event(
+            partner=partner,
+            actor=actor,
+            event_type="bot.mini_app_look_updated",
+            target=stored,
+            message="Mini App colors updated.",
+            payload={
+                "previous": previous,
+                "accent_color": stored.accent_color,
+                "tint_background": stored.tint_background,
+            },
+        )
+    return stored
+
+
+def update_mini_app_texts(
+    *,
+    actor: User,
+    partner: Partner,
+    language: str,
+    texts: dict[str, str],
+) -> PartnerMiniAppSettings:
+    """Set or clear the partner's wording for some Mini App texts in one language.
+
+    An empty value, or one equal to the built-in text, removes the override.
+    """
+
+    from apps.bot.mini_app_texts import MINI_APP_TEXT_LANGUAGES, clean_mini_app_text
+
+    if language not in MINI_APP_TEXT_LANGUAGES:
+        raise ValidationError({"language": "Choose uk, ru, or en."})
+    ensure_partner_access(actor, partner)
+    errors: dict[str, list[str]] = {}
+    cleaned: dict[str, str] = {}
+    for key, value in texts.items():
+        try:
+            cleaned[key] = clean_mini_app_text(language=language, key=key, value=value)
+        except ValidationError as exc:
+            errors.update(exc.message_dict)
+    if errors:
+        raise ValidationError(errors)
+    with transaction.atomic():
+        stored, _created = PartnerMiniAppSettings.objects.select_for_update().get_or_create(
+            partner=partner
+        )
+        overrides = dict(stored.text_overrides or {})
+        current = dict(overrides.get(language, {}))
+        changed = []
+        for key, value in cleaned.items():
+            if value and current.get(key) != value:
+                current[key] = value
+                changed.append(key)
+            elif not value and key in current:
+                del current[key]
+                changed.append(key)
+        if current:
+            overrides[language] = current
+        else:
+            overrides.pop(language, None)
+        stored.text_overrides = overrides
+        stored.save(update_fields=["text_overrides", "updated_at"])
+        if changed:
+            record_audit_event(
+                partner=partner,
+                actor=actor,
+                event_type="bot.mini_app_texts_updated",
+                target=stored,
+                message="Mini App texts updated.",
+                payload={"language": language, "keys": sorted(changed)},
+            )
+    return stored
+
+
+def update_bot_menus(
+    *,
+    actor: User,
+    partner: Partner,
+    client_items: list[dict] | None = None,
+    master_items: list[dict] | None = None,
+) -> PartnerBotMenu:
+    """Save the partner's client and/or master menu; an empty list restores the built-in one."""
+
+    from apps.bot.menus import CLIENT_MENU, MASTER_MENU, clean_menu_items
+
+    ensure_partner_access(actor, partner)
+    cleaned = {}
+    for name, menu, items in (
+        ("client_items", CLIENT_MENU, client_items),
+        ("master_items", MASTER_MENU, master_items),
+    ):
+        if items is not None:
+            cleaned[name] = clean_menu_items(menu, items) if items else []
+    with transaction.atomic():
+        stored, _created = PartnerBotMenu.objects.select_for_update().get_or_create(
+            partner=partner
+        )
+        previous = {"client_items": stored.client_items, "master_items": stored.master_items}
+        for name, value in cleaned.items():
+            setattr(stored, name, value)
+        stored.save(update_fields=["client_items", "master_items", "updated_at"])
+        record_audit_event(
+            partner=partner,
+            actor=actor,
+            event_type="bot.menus_updated",
+            target=stored,
+            message="Bot menus updated.",
+            payload={
+                "previous": previous,
+                "client_items": stored.client_items,
+                "master_items": stored.master_items,
+            },
+        )
+    return stored
+
+
 def decrypt_bot_token(bot_instance: BotInstance) -> str:
     """Decrypt a stored bot token through the shared key-ring helper."""
 
@@ -608,6 +913,12 @@ def check_bot_connection(bot_instance: BotInstance, *, actor: User | None = None
         update_fields.append("status")
     bot_instance.save(update_fields=update_fields)
     _record_connection_check(actor=actor, bot_instance=bot_instance, success=True)
+    # A checked (possibly new) token: set the chat menu button again if the partner uses it.
+    menu_settings = PartnerMiniAppSettings.objects.filter(partner=bot_instance.partner).first()
+    if menu_settings is not None and (
+        menu_settings.chat_menu_button or menu_settings.menu_button_synced_state
+    ):
+        request_bot_menu_button_sync(partner=bot_instance.partner, force=True)
     return bot_instance
 
 
@@ -747,6 +1058,8 @@ def set_partner_template_override(
                 ).content_type,
             },
         )
+    if override.key == "profile.menu_button":
+        request_bot_menu_button_sync(partner=partner)
     return override
 
 
@@ -787,6 +1100,8 @@ def reset_partner_template_override(
                     "language": cleaned_language,
                 },
             )
+    if key.strip() == "profile.menu_button":
+        request_bot_menu_button_sync(partner=partner)
     return deleted_count
 
 
@@ -827,6 +1142,25 @@ def preview_template_body(
         ),
         source=source,
     )
+
+
+def master_line_text(*, partner: Partner, master_name: str, language: str) -> str:
+    """The salon's master line (content ``appointment.master_line``), e.g. "Майстер: Анна"."""
+
+    return render_content_template(
+        partner=partner,
+        key="appointment.master_line",
+        language=language,
+        context={"master_name": master_name},
+    ).body
+
+
+def appointment_master_line(*, partner: Partner, booking_resource, language: str) -> str:
+    """The master line for a salon booking; nothing for a solo master (one working master)."""
+
+    if booking_resource is None or not partner_has_several_masters(partner):
+        return ""
+    return master_line_text(partner=partner, master_name=booking_resource.name, language=language)
 
 
 def render_content_template(

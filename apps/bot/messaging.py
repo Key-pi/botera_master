@@ -4,14 +4,14 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 
 from apps.accounts.models import User
-from apps.accounts.services import ensure_partner_access
 from apps.messaging.models import ConversationMessage
 from apps.messaging.selectors import conversation_message_for_partner_by_id
 from apps.messaging.services import create_master_reply_to_client
 from apps.partners.models import Partner
+from apps.team.access import ensure_client_permission
 
 from .content import common_label
 from .services import render_content_template
@@ -150,13 +150,16 @@ def _client_message_for_master(
     actor: User,
     source_message_id: UUID,
 ) -> ConversationMessage:
-    ensure_partner_access(actor, partner)
     source = conversation_message_for_partner_by_id(
         partner=partner,
         message_id=source_message_id,
     )
     if source is None or source.direction != ConversationMessage.Direction.CLIENT_TO_MASTER:
         raise ValidationError({"message": "Client message is unavailable."})
+    try:
+        ensure_client_permission(actor, source.client_profile, "bookings.message", change=False)
+    except PermissionDenied as exc:
+        raise ValidationError({"message": "Client message is unavailable."}) from exc
     return source
 
 

@@ -15,14 +15,12 @@ Direct changes for clients the bot cannot reach reuse the change draft in
 
 from __future__ import annotations
 
-import hashlib
 from uuid import UUID
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from django.core.exceptions import ValidationError
 
 from apps.accounts.models import User
-from apps.accounts.services import ensure_partner_access
 from apps.appointments.actions import appointment_actions
 from apps.appointments.models import Appointment
 from apps.appointments.proposals import (
@@ -32,12 +30,13 @@ from apps.appointments.proposals import (
 )
 from apps.appointments.selectors import appointment_proposal_for_partner_by_id
 from apps.appointments.services import correct_final_appointment_status
-from apps.finance.selectors import penalty_for_partner_by_id
+from apps.finance.selectors import penalties_fingerprint, penalty_for_partner_by_id
 from apps.finance.services import (
     apply_penalties_to_appointment,
     waive_penalty_no_longer_matching_status,
 )
 from apps.partners.models import Partner
+from apps.team.access import staff_can
 from core.money import Money
 from core.timezones import to_partner_time
 
@@ -255,13 +254,6 @@ def withdraw_master_proposal_reply(
     )
 
 
-def debts_fingerprint(penalties) -> str:
-    """Short digest of the debts shown for confirmation."""
-
-    joined = ",".join(sorted(penalty.id.hex for penalty in penalties))
-    return hashlib.sha256(joined.encode()).hexdigest()[:8]
-
-
 def build_apply_debts_confirmation_reply(
     *,
     partner: Partner,
@@ -299,7 +291,7 @@ def build_apply_debts_confirmation_reply(
         reply_markup=_confirm_markup(
             appointment=appointment,
             confirm_action="debtgo",
-            confirm_parts=(debts_fingerprint(actions.applicable_debts),),
+            confirm_parts=(penalties_fingerprint(actions.applicable_debts),),
             confirm_label=_label("apply_debts", language),
             return_period=return_period,
             return_page=return_page,
@@ -334,7 +326,7 @@ def apply_debts_reply(
             return_page=return_page,
             notice=_label("debts_none", partner.default_language),
         )
-    if debts_fingerprint(debts) != fingerprint:
+    if penalties_fingerprint(debts) != fingerprint:
         return build_apply_debts_confirmation_reply(
             partner=partner,
             actor=actor,
@@ -614,9 +606,12 @@ def waive_outdated_penalty_reply(
 def _outdated_penalty(*, partner: Partner, actor: User, penalty_id: UUID):
     """Return the penalty, its appointment, and the penalty if it still needs a decision."""
 
-    ensure_partner_access(actor, partner)
     penalty = penalty_for_partner_by_id(partner=partner, penalty_id=penalty_id)
-    if penalty is None or penalty.source_appointment is None:
+    if (
+        penalty is None
+        or penalty.source_appointment is None
+        or not staff_can(actor, penalty.source_appointment, "finance.penalties")
+    ):
         raise ValidationError({"penalty": "Penalty was not found."})
     appointment = _appointment(
         partner=partner,
@@ -654,16 +649,18 @@ def client_request_markup(*, proposal_id: UUID, language: str) -> InlineKeyboard
 
 
 def _appointment(*, partner: Partner, actor: User, appointment_id: UUID) -> Appointment:
-    from apps.bot.master_workspace import _workspace_appointment
+    from apps.bot.master_workspace import _staff_access, _workspace_appointment
 
-    ensure_partner_access(actor, partner)
-    return _workspace_appointment(partner=partner, appointment_id=appointment_id)
+    return _workspace_appointment(
+        partner=partner,
+        appointment_id=appointment_id,
+        access=_staff_access(actor, partner),
+    )
 
 
 def _proposal(*, partner: Partner, actor: User, proposal_id: UUID):
-    ensure_partner_access(actor, partner)
     proposal = appointment_proposal_for_partner_by_id(partner=partner, proposal_id=proposal_id)
-    if proposal is None:
+    if proposal is None or not staff_can(actor, proposal.appointment, "bookings.manage"):
         raise ValidationError({"proposal": "Proposal was not found."})
     return proposal
 

@@ -8,6 +8,8 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.translation import gettext_lazy as _
 
 from apps.bot.content import TemplateDefinition
+from apps.bot.menus import MENU_ITEMS
+from apps.bot.mini_app_texts import mini_app_text_limit
 from apps.bot.models import BotInstance, PartnerTemplateOverride
 from apps.bot.services import (
     validate_bot_token_for_partner,
@@ -46,6 +48,11 @@ BOT_WORKSPACE_ACTION_SAVE_REMINDER_RULES = "save_reminder_rules"
 BOT_WORKSPACE_ACTION_SAVE_BOOKING_SETTINGS = "save_booking_settings"
 BOT_WORKSPACE_ACTION_SAVE_PENALTY_SETTINGS = "save_penalty_settings"
 BOT_WORKSPACE_ACTION_SAVE_PARTNER_SETTINGS = "save_partner_settings"
+BOT_WORKSPACE_ACTION_SAVE_MINI_APP = "save_mini_app"
+BOT_WORKSPACE_ACTION_SAVE_MINI_APP_TEXTS = "save_mini_app_texts"
+BOT_WORKSPACE_ACTION_SAVE_MINI_APP_LOOK = "save_mini_app_look"
+BOT_WORKSPACE_ACTION_SAVE_MENUS = "save_menus"
+BOT_WORKSPACE_ACTION_RESET_MENUS = "reset_menus"
 
 PARTNER_TIMEZONE_CHOICES = tuple(
     (timezone_name, timezone_name) for timezone_name in sorted(available_timezones())
@@ -189,6 +196,171 @@ class BotPartnerSettingsWorkspaceForm(forms.Form):
         label=_("Timezone"),
         choices=PARTNER_TIMEZONE_CHOICES,
     )
+
+
+class BotMiniAppWorkspaceForm(forms.Form):
+    """Switch the Telegram Mini App on or off for clients and for the master."""
+
+    client_app_enabled = forms.BooleanField(
+        label=_("Mini App for clients"),
+        required=False,
+        help_text=_(
+            "Clients get an \"Open the app\" button in the bot menu and after booking; the app "
+            "offers booking, their bookings, and profile."
+        ),
+    )
+    master_app_enabled = forms.BooleanField(
+        label=_("Mini App for the master"),
+        required=False,
+        help_text=_(
+            "The master gets an \"Open in the app\" button in the workspace and on new requests; "
+            "the app offers the calendar, appointment cards, and the schedule."
+        ),
+    )
+    button_after_booking = forms.BooleanField(
+        label=_("App button after a booking"),
+        required=False,
+        help_text=_("Under the booking confirmation; opens the new booking."),
+    )
+    button_on_client_notifications = forms.BooleanField(
+        label=_("App button on client notifications"),
+        required=False,
+        help_text=_("On confirmations, changes, proposals, and reminders; opens that booking."),
+    )
+    button_on_master_requests = forms.BooleanField(
+        label=_("App button on request notifications"),
+        required=False,
+        help_text=_("On new and waiting booking requests to the master; opens that request."),
+    )
+    chat_menu_button = forms.BooleanField(
+        label=_("Chat menu button opens the app"),
+        required=False,
+        help_text=_(
+            "The button next to the message field opens the app in every chat with the bot, "
+            "so it works only while the Mini App for clients is on. Its label is the content "
+            "key profile.menu_button."
+        ),
+    )
+
+
+class BotMiniAppLookWorkspaceForm(forms.Form):
+    """The partner's own colors in the Mini App, over the user's Telegram theme."""
+
+    use_accent_color = forms.BooleanField(
+        label=_("Use our own main color"),
+        required=False,
+        help_text=_(
+            "Buttons, the chosen date and time, the active tab, and links take this color "
+            "instead of the accent of the client's Telegram theme. The app adjusts its shade "
+            "where needed so text stays readable in light and dark themes."
+        ),
+    )
+    accent_color = forms.CharField(
+        label=_("Main color"),
+        required=False,
+        initial="#2481cc",
+        widget=forms.TextInput(attrs={"type": "color"}),
+    )
+    tint_background = forms.BooleanField(
+        label=_("Tint the background"),
+        required=False,
+        help_text=_("A light tint of the main color on the page; cards keep the theme's color."),
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get("use_accent_color"):
+            cleaned["accent_color"] = ""
+            cleaned["tint_background"] = False
+        return cleaned
+
+
+class BotMiniAppTextsWorkspaceForm(forms.Form):
+    """The partner's wording for one group of Mini App texts in one language."""
+
+    def __init__(self, *args, keys, defaults: dict, overrides: dict, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        for key in keys:
+            default = defaults[key]
+            self.fields[key] = forms.CharField(
+                label=key,
+                required=False,
+                max_length=mini_app_text_limit(key),
+                initial=overrides.get(key, ""),
+                help_text=default,
+                widget=(
+                    forms.Textarea(attrs={"rows": 2, "placeholder": default})
+                    if len(default) > 60
+                    else forms.TextInput(attrs={"placeholder": default})
+                ),
+            )
+
+
+class BotMenusWorkspaceForm(forms.Form):
+    """Which buttons the client and master menus show, in what order and rows."""
+
+    def __init__(self, *args, menus: dict, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.menu_rows = {}
+        for menu, codes in MENU_ITEMS.items():
+            current = {entry["item"]: (index, entry) for index, entry in enumerate(menus[menu])}
+            rows = []
+            for code in codes:
+                position, entry = current.get(code, (None, None))
+                show = forms.BooleanField(required=False, initial=entry is not None)
+                order = forms.IntegerField(
+                    min_value=1,
+                    max_value=99,
+                    initial=(position + 1) if position is not None else len(codes),
+                )
+                inline = forms.BooleanField(
+                    required=False,
+                    initial=bool(entry and entry.get("inline")),
+                )
+                self.fields[f"{menu}__{code}__show"] = show
+                self.fields[f"{menu}__{code}__order"] = order
+                self.fields[f"{menu}__{code}__inline"] = inline
+                rows.append(code)
+            self.menu_rows[menu] = rows
+
+    def clean(self):
+        cleaned = super().clean()
+        for menu in MENU_ITEMS:
+            # An empty saved menu would quietly mean "the built-in menu" (reset does that),
+            # and the app button alone disappears whenever the app is off.
+            shown = [code for code in MENU_ITEMS[menu] if cleaned.get(f"{menu}__{code}__show")]
+            if not [code for code in shown if code != "open_app"]:
+                raise forms.ValidationError(
+                    _(
+                        "Keep at least one button besides the app button in each menu, or restore "
+                        "the built-in menus."
+                    )
+                )
+        return cleaned
+
+    def menu_items(self, menu: str) -> list[dict]:
+        """The shown buttons of ``menu`` sorted by their order, in the stored form."""
+
+        shown = [
+            (self.cleaned_data[f"{menu}__{code}__order"], index, code)
+            for index, code in enumerate(MENU_ITEMS[menu])
+            if self.cleaned_data.get(f"{menu}__{code}__show")
+        ]
+        return [
+            {"item": code, "inline": bool(self.cleaned_data.get(f"{menu}__{code}__inline"))}
+            for _order, _index, code in sorted(shown)
+        ]
+
+    def bound_rows(self, menu: str) -> list[tuple]:
+        return [
+            (
+                code,
+                self[f"{menu}__{code}__show"],
+                self[f"{menu}__{code}__order"],
+                self[f"{menu}__{code}__inline"],
+            )
+            for code in self.menu_rows[menu]
+        ]
 
 
 class BotContentWorkspaceActionForm(forms.Form):
@@ -427,6 +599,21 @@ class BotBookingSettingsWorkspaceForm(forms.Form):
     require_phone_for_booking = forms.BooleanField(
         label=_("Require phone for booking"),
         required=False,
+    )
+    booking_flow = forms.TypedChoiceField(
+        label=_("Booking order in a salon"),
+        choices=PartnerScheduleSettings.BookingFlow.choices,
+        required=False,
+        empty_value=None,
+        help_text=_("Used once the salon has more than one working master (Masters page)."),
+    )
+    offer_any_master = forms.BooleanField(
+        label=_("Offer any free master"),
+        required=False,
+        help_text=_(
+            "Clients can skip choosing and see every free time; the first free master in the "
+            "salon's order gets the booking."
+        ),
     )
 
     def clean(self) -> dict:

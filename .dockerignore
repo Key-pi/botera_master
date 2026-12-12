@@ -25,3 +25,7 @@ staticfiles/
 docs/
 tests/
 .DS_Store
+
+# The Mini App is installed and built inside the Caddy image.
+frontend/node_modules/
+frontend/dist/

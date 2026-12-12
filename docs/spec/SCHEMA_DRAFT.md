@@ -65,27 +65,28 @@ Rules:
   (`apps/accounts/permissions.py`), synchronized by `sync_partner_owner_access`.
 
 MVP partner role:
-- one partner role: owner/master.
-- complex staff roles are post-MVP.
+- one partner role: owner/master. The owner keeps the web admin; the salon's other people are
+  team members with roles (`team.TeamMember`, below), not memberships.
 
 ### BookingResource
 
 The resource whose calendar cannot have overlapping confirmed appointments.
 
-MVP:
-- each solo partner has one default booking resource.
-- it can be invisible in UI at first.
-
-Future:
-- studios/salons can add multiple resources/masters under one partner.
+Since salons phase 1 (2026-12-11, `SALONS_PLAN.md`, migration `schedule.0006`) a booking resource is a
+master's calendar. Every partner has the default one (the salon's first master, named after the
+partner); the owner adds more on the Masters page (`schedule.services.create_master`,
+`update_master`; audit events `schedule.master_created`, `schedule.master_updated`). The default
+master stays active, and a master with requested or confirmed bookings ahead cannot be switched
+off.
 
 Key fields:
 - `partner`
 - `name`
+- `description`: up to 500 characters, shown to clients next to the name
 - `type`
 - `is_default`
 - `is_active`
-- `sort_order`
+- `sort_order`: the salon's master order (0-9999)
 - `advisory_lock_key`
 
 Important invariant:
@@ -95,6 +96,70 @@ Notes:
 - `advisory_lock_key` is an internal immutable integer key used only for PostgreSQL advisory locks.
 - it must be unique across booking resources.
 - it should not be shown or edited in partner UI.
+
+### MasterService
+
+Salons phase 1 (migration `schedule.0006`): a master's terms for one catalog service. Rows are
+exceptions: a master without a row performs the service at the catalog price and duration, so new
+masters and new services need no setup.
+
+| Field | Notes |
+| --- | --- |
+| `partner` | the salon |
+| `booking_resource` | the master, cascade |
+| `service` | `catalog.Service`, cascade |
+| `is_offered` | default true; false: the master does not perform it |
+| `price_amount` | own price in kopecks, empty: the catalog price |
+| `duration_minutes` | own duration, 1 to 1,440 minutes, empty: the catalog duration |
+
+Unique per (`booking_resource`, `service`). Written only by `schedule.services.set_master_service_terms`
+(audit event `schedule.master_services_updated`, which records the changed service ids); read by
+`schedule.selectors.master_service_terms` and `masters_for_services`.
+
+### Role (`team`)
+
+Salons phase 3 (2026-12-11, migration `team.0001`): a named set of rights the owner gives to team
+members. The rights catalog is code (`apps/team/permissions.py`): `bookings.view`,
+`bookings.requests`, `bookings.manage`, `bookings.message`, `schedule.hours`, `clients.view`,
+`finance.penalties`, `finance.reports` (each granted for the member's `own` calendar or `all`
+masters), and `salon.services`, `salon.masters`, `salon.broadcasts`, `salon.settings` (all or
+nothing). An action right brings `bookings.view` at the same scope.
+
+| Field | Notes |
+| --- | --- |
+| `partner` | the salon |
+| `name` | up to 64 characters, unique per salon (case-insensitive in the service) |
+| `preset` | `administrator` or `master` for the roles every salon starts with (unique per salon), empty for own roles |
+| `permissions` | JSON `{code: "own" \| "all"}`, normalized by `team.permissions.normalize_grants` |
+| `sort_order` | list order |
+
+Presets are created by `team.services.ensure_preset_roles` (Administrator: every bookings right,
+hours, clients and penalties for all masters; Master: bookings rights, hours and clients for the own
+calendar) and stay editable; they cannot be deleted, nor can a role with members. Written by
+`create_role`, `update_role`, `delete_role` (audit `team.role_*`).
+
+### TeamMember (`team`)
+
+A person who works for the salon in the bot and the Mini App (user decision 2026-12-11: roles,
+not fixed rights).
+
+| Field | Notes |
+| --- | --- |
+| `partner` | the salon |
+| `name` | up to 120 characters |
+| `role` | `team.Role`, protect |
+| `booking_resource` | own calendar (a master), optional; one active member per calendar |
+| `user` | one-to-one platform user without admin access (`is_staff` false, unusable password), created with the member; the actor in the audit trail |
+| `telegram_identity` | set when the member opens the invitation; unique per salon |
+| `linked_at` | when Telegram was linked |
+| `invite_nonce_fingerprint`, `invite_expires_at` | the one current invitation (7 days, single use); cleared on use or when the member is switched off |
+| `is_active` | switched-off members have no access |
+
+Rights are checked by `team.access.team_access_for_user` / `ensure_team_permission` (the owner has
+every right; a member's role applies at once; a suspended salon is read-only). Written by
+`add_team_member`, `update_team_member`, `disconnect_team_member_telegram`, `create_team_invite`,
+`accept_team_invite` (audit `team.member_*`, `team.invite_created`). The owner's own Telegram
+contact (`PartnerTelegramContact`) cannot join as a member.
 
 ### BotInstance
 
@@ -136,7 +201,8 @@ Rules:
 
 "Bot settings" is a product concept, not a table. The partner edits all of it in the
 tenant-scoped **Bot** workspace (`/partner/bot/`, tabs Instance, Settings, Content,
-Notifications, Booking, Penalties), but persistence and validation belong to the owning modules:
+Notifications, Booking, Penalties, Menus, Mini App), but persistence and validation belong to the owning
+modules:
 
 | Setting group | Model | Owning module |
 | --- | --- | --- |
@@ -146,6 +212,8 @@ Notifications, Booking, Penalties), but persistence and validation belong to the
 | client and master reminder offsets | `ReminderRule` | `notifications` |
 | penalty enablement, amounts, late-arrival threshold | `PartnerPenaltySettings` | `finance` |
 | bot texts and button labels | `PartnerTemplateOverride` | `bot` |
+| Telegram Mini App on or off for clients and for the master, entry points, chat menu button, app texts | `PartnerMiniAppSettings` | `bot` |
+| client and master menu buttons, order, rows | `PartnerBotMenu` | `bot` |
 
 There is no `master_reminder_enabled` / `master_reminder_offset_minutes` field. The master
 reminder is a `ReminderRule` with `target=master` (default 45 minutes, min 5 minutes, max 7 days);
@@ -156,6 +224,49 @@ Notes:
   minutes, max 30 days.
 - max 5 client reminder rules per partner.
 - invalid saved settings use safe defaults plus warnings when possible.
+
+### PartnerMiniAppSettings
+
+Added 2026-12-11 (migration `bot.0014`). One row per partner, created when an owner first saves
+the Bot workspace Mini App tab; a partner without a row reads as both switches off
+(`bot.selectors.mini_app_settings_for_partner` writes nothing).
+
+| Field | Notes |
+| --- | --- |
+| `partner` | one-to-one, cascade |
+| `client_app_enabled` | default false; clients get Mini App buttons and the client role in the App API |
+| `master_app_enabled` | default false; the linked master gets Mini App buttons and the master role |
+| `button_after_booking`, `button_on_client_notifications`, `button_on_master_requests` | default true; where the bot offers the app besides the menus (migration `bot.0015`) |
+| `chat_menu_button` | default false; the bot's chat menu button opens the app (it is the bot's default for every chat, so only while `client_app_enabled` is on) |
+| `menu_button_synced_state`, `menu_button_synced_at`, `menu_button_error` | what was last set through `setChatMenuButton` (`url\|label`, empty for Telegram's default), when, and the last error: an error class name or `no_bot_token` |
+| `text_overrides` | JSON `{language: {key: text}}` over `frontend/src/i18n/<language>.json`; keys and placeholders checked by `bot.mini_app_texts` |
+| `accent_color` | `#rrggbb` (lower case) or empty for the accent of the user's Telegram theme (migration `bot.0016`) |
+| `tint_background` | default false; a light tint of `accent_color` on the page background; always false without a color |
+
+The bot sends a button only when the platform setting `MINI_APP_URL` is set as well.
+Switches change through `bot.services.update_mini_app_settings` (audit event
+`bot.mini_app_settings_updated`), texts through `bot.services.update_mini_app_texts` (audit
+event `bot.mini_app_texts_updated`, which records the changed keys only). A text shown in
+Telegram's confirmation popup (`cancel.confirm`, `cancel.penalty`, `mcard.ask.*`,
+`schedule.ask.*`) is limited to 200 characters, others to 500. Colors change through
+`bot.services.update_mini_app_look` (audit event `bot.mini_app_look_updated`). The chat menu button is synced
+after the transaction commits (`request_bot_menu_button_sync`) and by the
+`sync_bot_menu_buttons` command that `init` runs.
+
+### PartnerBotMenu
+
+Added 2026-12-11 (migration `bot.0015`). One row per partner once an owner saves the Menus tab.
+
+| Field | Notes |
+| --- | --- |
+| `partner` | one-to-one, cascade |
+| `client_items`, `master_items` | ordered JSON lists of `{"item": <code>, "inline": <bool>}`; `inline` puts the button in the row of the one before (at most 3 in a row); an empty list means the built-in menu (`bot.menus.DEFAULT_MENUS`). Codes: client `open_app`, `book`, `my_appointments`, `history`, `edit_profile`, `contact_master`, `marketing`, `penalties`, `language`; master `open_app`, `requests`, `today`, `tomorrow`, `upcoming`, `language` |
+
+Changes go through `bot.services.update_bot_menus` (audit event `bot.menus_updated`), which
+refuses unknown or repeated buttons and a menu with nothing but the app button; the Menus tab
+also refuses a menu with every button hidden (restoring the built-in menus is its own action).
+Button labels are content keys `menu.client.<code>` and `menu.master.<code>` (`bot.menus.menu_label`);
+the app button keeps `profile.open_app` and `master.open_app`.
 
 ### PartnerTelegramContact
 
@@ -213,7 +324,7 @@ Rules:
 - common navigation and system/service errors are system-only localized. Shared navigation
   labels (`common.*`) and system errors (`error.*`) are system-only registry keys, read with
   `common_label` / `system_text`; labels used by a single screen stay as uk/ru/en dicts inside
-  the adapter. The registry has 161 keys, 78 of them editable.
+  the adapter. The registry has 180 keys, 95 of them editable.
 - unique per (`key`, `language`).
 
 ### PartnerTemplateOverride
@@ -341,6 +452,8 @@ Implemented fields:
 - `near_fit_tolerance_minutes`: min 0, max 30; default 10
 - `cancellation_deadline_hours`: min 0, max 168; default 6
 - `require_phone_for_booking`: default false
+- `booking_flow`: `service_first` (default) or `master_first`; salons, edited in Bot > Booking
+- `offer_any_master`: default true; salons, edited in Bot > Booking
 
 Rules:
 - `confirmation_mode` completes the booking confirmation setup step only when set to auto or manual.
@@ -747,6 +860,12 @@ Key fields:
 - `reminder_rule`: set for reminder types
 - `source_notification`: set only for a `failed_delivery_to_master` marker and points to the
   exhausted client reminder or client appointment proposal it represents
+- `team_member` (salons phase 3, migration `notifications.0016`): empty for the owner's master
+  notification and for client notifications; set on a salon team member's copy
+  (`team.routing`). A copy has the owner's idempotency key plus `:team:<member id>`, is re-checked
+  against the member's role at delivery (skipped if it no longer applies), does not continue the
+  stale-request series, and a failed copy is not `failed_visible_to_partner`. A reminder before
+  a booking whose calendar has a joined master is that master's row instead of the owner's
 - `type`: see the type list below
 - `due_at`
 - `status`: queued, sending, sent, failed, skipped, cancelled, stale (`sending` is the short
@@ -1091,7 +1210,7 @@ Uniqueness:
   `PartnerTelegramContactLink.nonce_fingerprint`, `PartnerScheduleSettings.partner`,
   `PartnerNotificationSettings.partner`, `PartnerPenaltySettings.partner`,
   `ScheduleConflictAcknowledgement.appointment`, `ScheduledNotification.idempotency_key`,
-  `IntegrationEvent.event_id`.
+  `IntegrationEvent.event_id`, `PartnerMiniAppSettings.partner`, `PartnerBotMenu.partner`.
 
 Performance-oriented indexes:
 - partner-owned tables: `partner_id`.

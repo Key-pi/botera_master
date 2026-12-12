@@ -10,7 +10,6 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.services import ensure_partner_access
 from apps.appointments.integration_events import (
     record_appointment_rescheduled,
     record_appointment_services_changed,
@@ -36,6 +35,7 @@ from apps.appointments.services import (
     validate_client_visible_text,
 )
 from apps.audit.services import record_audit_event
+from apps.team.access import ensure_appointment_permission
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -43,6 +43,9 @@ if TYPE_CHECKING:
 
 
 PROPOSAL_DEFAULT_LIFETIME = timedelta(hours=48)
+# How many times a master picks for one proposal in the bot and the Mini App; the
+# client sees each as a button. Admin builds its options with its own formset.
+MAX_PROPOSED_TIMES = 5
 
 
 @dataclass(frozen=True)
@@ -73,7 +76,7 @@ def create_appointment_proposal(
     """Create a typed appointment proposal and supersede older pending proposals."""
 
     if actor is not None:
-        ensure_partner_access(actor, appointment.partner)
+        ensure_appointment_permission(actor, appointment, _proposal_permission(appointment))
     if proposal_type not in AppointmentProposal.Type.values:
         raise ValidationError({"type": "Unknown appointment proposal type."})
     if not options:
@@ -182,7 +185,7 @@ def propose_appointment_times(
     from apps.appointments.client_booking import matching_bookable_slot
 
     current_time = now or timezone.now()
-    ensure_partner_access(actor, appointment.partner)
+    ensure_appointment_permission(actor, appointment, _proposal_permission(appointment))
     unique_start_ats: list[datetime] = []
     for value in start_ats:
         _validate_aware_datetime(value, "start_at")
@@ -287,7 +290,7 @@ def create_appointment_change_proposal(
     from apps.appointments.direct_changes import client_is_unreachable_by_bot
 
     current_time = now or timezone.now()
-    ensure_partner_access(actor, appointment.partner)
+    ensure_appointment_permission(actor, appointment, "bookings.manage")
     _validate_aware_datetime(start_at, "start_at")
     if start_at <= current_time:
         raise ValidationError({"start_at": "Choose a time in the future."})
@@ -433,7 +436,7 @@ def decline_appointment_proposal_as_partner(
             .select_related("partner", "appointment")
             .get(id=proposal.id)
         )
-        ensure_partner_access(actor, proposal.partner)
+        ensure_appointment_permission(actor, proposal.appointment, "bookings.manage")
         if proposal.created_by_id is not None:
             raise ValidationError({"proposal": "Only a client request can be declined here."})
         _validate_pending_proposal(proposal=proposal, now=now)
@@ -467,7 +470,7 @@ def cancel_appointment_proposal(
             .select_related("partner", "appointment")
             .get(id=proposal.id)
         )
-        ensure_partner_access(actor, proposal.partner)
+        ensure_appointment_permission(actor, proposal.appointment, "bookings.manage")
         _validate_pending_proposal(proposal=proposal, now=now)
         proposal.status = AppointmentProposal.Status.CANCELLED
         proposal.responded_at = now
@@ -585,7 +588,7 @@ def _accept_appointment_proposal_option(
         if client_profile is not None and proposal.created_by_id is None:
             raise ValidationError({"proposal": "A client cannot accept their own request."})
         if actor is not None:
-            ensure_partner_access(actor, proposal.partner)
+            ensure_appointment_permission(actor, proposal.appointment, "bookings.manage")
             if proposal.created_by_id is not None:
                 raise ValidationError(
                     {"proposal": "Only a client-created request can be accepted here."}
@@ -991,3 +994,11 @@ def _schedule_expired_proposal_notifications(proposal_id) -> None:
         "appointment__client_profile",
     ).get(id=proposal_id)
     schedule_expired_proposal_notifications(proposal=proposal)
+
+
+def _proposal_permission(appointment: Appointment) -> str:
+    """Other times for a request decide the request; for a booking they manage it."""
+
+    if appointment.status == Appointment.Status.REQUESTED:
+        return "bookings.requests"
+    return "bookings.manage"

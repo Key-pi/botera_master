@@ -24,12 +24,14 @@ from apps.schedule.models import (
     MAX_BLOCKED_TIME_LENGTH,
     MAX_BOOKING_HORIZON_DAYS,
     MAX_CANCELLATION_DEADLINE_HOURS,
+    MAX_MASTER_SERVICE_DURATION_MINUTES,
     MAX_NEAR_FIT_TOLERANCE_MINUTES,
     AvailabilityTemplate,
     AvailabilityTemplateWindow,
     AvailabilityWindow,
     BlockedTime,
     BookingResource,
+    MasterService,
     PartnerScheduleSettings,
     ScheduleConflictAcknowledgement,
     generate_advisory_lock_key,
@@ -41,8 +43,11 @@ from apps.schedule.selectors import (
     blocked_times_starting_in_period,
     schedule_conflicts_for_partner_period,
 )
+from apps.team.access import ensure_team_permission
 
 MAX_SCHEDULE_CONFLICT_BULK_SIZE = 100
+MAX_MASTER_SORT_ORDER = 9999
+MAX_MASTER_PRICE_AMOUNT = 2_147_483_647
 
 
 @dataclass(frozen=True)
@@ -109,6 +114,213 @@ def get_or_create_default_booking_resource(*, partner: Partner) -> BookingResour
     raise ValidationError("Could not allocate a booking resource lock key.")
 
 
+@dataclass(frozen=True)
+class MasterServiceTermsInput:
+    """One line of a master's services form: performs it, and own price or duration."""
+
+    service_id: UUID
+    is_offered: bool
+    price_amount: int | None = None
+    duration_minutes: int | None = None
+
+
+def _clean_master_details(*, name: str, description: str, sort_order: int) -> tuple[str, str]:
+    cleaned_name = (name or "").strip()
+    if not cleaned_name:
+        raise ValidationError({"name": "Enter the master's name."})
+    if len(cleaned_name) > 255:
+        raise ValidationError({"name": "Keep the name within 255 characters."})
+    cleaned_description = (description or "").strip()
+    if len(cleaned_description) > 500:
+        raise ValidationError({"description": "Keep the description within 500 characters."})
+    if not 0 <= sort_order <= MAX_MASTER_SORT_ORDER:
+        raise ValidationError({"sort_order": f"Use an order from 0 to {MAX_MASTER_SORT_ORDER}."})
+    return cleaned_name, cleaned_description
+
+
+def create_master(
+    *,
+    actor: User,
+    partner: Partner,
+    name: str,
+    description: str = "",
+    sort_order: int | None = None,
+) -> BookingResource:
+    """Add a master (an own calendar) to the salon; performs every service until limited."""
+
+    ensure_partner_access(actor, partner)
+    if sort_order is None:
+        last = (
+            BookingResource.objects.filter(partner=partner).order_by("-sort_order").first()
+        )
+        sort_order = min((last.sort_order + 1) if last else 0, MAX_MASTER_SORT_ORDER)
+    cleaned_name, cleaned_description = _clean_master_details(
+        name=name, description=description, sort_order=sort_order
+    )
+    # The salon's first calendar must exist, so a new master never becomes the default.
+    get_or_create_default_booking_resource(partner=partner)
+    for _attempt in range(5):
+        try:
+            with transaction.atomic():
+                master = BookingResource.objects.create(
+                    partner=partner,
+                    name=cleaned_name,
+                    description=cleaned_description,
+                    sort_order=sort_order,
+                    advisory_lock_key=generate_advisory_lock_key(),
+                )
+                record_audit_event(
+                    partner=partner,
+                    actor=actor,
+                    event_type="schedule.master_created",
+                    target=master,
+                    message="Master added.",
+                    payload={"sort_order": sort_order},
+                )
+            return master
+        except IntegrityError:
+            continue
+    raise ValidationError("Could not allocate a booking resource lock key.")
+
+
+def update_master(
+    *,
+    actor: User,
+    master: BookingResource,
+    name: str,
+    description: str,
+    sort_order: int,
+    is_active: bool,
+) -> BookingResource:
+    """Rename, describe, reorder, or switch a master on or off.
+
+    The salon's first calendar (the default resource) stays active: booking falls back to it.
+    A master with requested or confirmed bookings ahead cannot be switched off until they are
+    moved or cancelled.
+    """
+
+    partner = master.partner
+    ensure_partner_access(actor, partner)
+    cleaned_name, cleaned_description = _clean_master_details(
+        name=name, description=description, sort_order=sort_order
+    )
+    with transaction.atomic():
+        stored = BookingResource.objects.select_for_update().get(pk=master.pk, partner=partner)
+        if stored.is_active and not is_active:
+            if stored.is_default:
+                raise ValidationError(
+                    {"is_active": "The salon's first master stays active; rename it instead."}
+                )
+            if Appointment.objects.filter(
+                booking_resource=stored,
+                status__in=(Appointment.Status.REQUESTED, Appointment.Status.CONFIRMED),
+                end_at__gt=timezone.now(),
+            ).exists():
+                raise ValidationError(
+                    {
+                        "is_active": "This master has bookings ahead; move or cancel them before "
+                        "switching the master off."
+                    }
+                )
+        previous = {
+            "name_changed": stored.name != cleaned_name,
+            "sort_order": stored.sort_order,
+            "is_active": stored.is_active,
+        }
+        stored.name = cleaned_name
+        stored.description = cleaned_description
+        stored.sort_order = sort_order
+        stored.is_active = bool(is_active)
+        stored.save(update_fields=["name", "description", "sort_order", "is_active", "updated_at"])
+        record_audit_event(
+            partner=partner,
+            actor=actor,
+            event_type="schedule.master_updated",
+            target=stored,
+            message="Master updated.",
+            payload={
+                "previous": previous,
+                "sort_order": stored.sort_order,
+                "is_active": stored.is_active,
+            },
+        )
+    return stored
+
+
+def set_master_service_terms(
+    *,
+    actor: User,
+    master: BookingResource,
+    terms: Sequence[MasterServiceTermsInput],
+) -> None:
+    """Which catalog services the master performs, and at what own price or duration.
+
+    A service performed at the catalog terms keeps no row; services left out of ``terms``
+    keep their current rows.
+    """
+
+    partner = master.partner
+    ensure_partner_access(actor, partner)
+    service_ids = [item.service_id for item in terms]
+    if len(set(service_ids)) != len(service_ids):
+        raise ValidationError({"services": "Each service may be listed once."})
+    known = set(
+        Service.objects.filter(partner=partner, id__in=service_ids).values_list("id", flat=True)
+    )
+    errors = {}
+    for item in terms:
+        if item.service_id not in known:
+            errors[str(item.service_id)] = "Unknown service."
+            continue
+        if item.price_amount is not None and not 0 <= item.price_amount <= MAX_MASTER_PRICE_AMOUNT:
+            errors[str(item.service_id)] = "Use a price of zero or more."
+        if item.duration_minutes is not None and not (
+            1 <= item.duration_minutes <= MAX_MASTER_SERVICE_DURATION_MINUTES
+        ):
+            errors[str(item.service_id)] = "Use a duration from 1 minute to 24 hours."
+    if errors:
+        raise ValidationError(errors)
+    changed = []
+    with transaction.atomic():
+        stored = BookingResource.objects.select_for_update().get(pk=master.pk, partner=partner)
+        rows = {
+            row.service_id: row
+            for row in MasterService.objects.select_for_update().filter(booking_resource=stored)
+        }
+        for item in terms:
+            row = rows.get(item.service_id)
+            plain = item.is_offered and item.price_amount is None and item.duration_minutes is None
+            if plain:
+                if row is not None:
+                    row.delete()
+                    changed.append(str(item.service_id))
+                continue
+            values = {
+                "is_offered": bool(item.is_offered),
+                "price_amount": item.price_amount,
+                "duration_minutes": item.duration_minutes,
+            }
+            if row is None:
+                MasterService.objects.create(
+                    partner=partner, booking_resource=stored, service_id=item.service_id, **values
+                )
+                changed.append(str(item.service_id))
+            elif any(getattr(row, field) != value for field, value in values.items()):
+                for field, value in values.items():
+                    setattr(row, field, value)
+                row.save(update_fields=[*values, "updated_at"])
+                changed.append(str(item.service_id))
+        if changed:
+            record_audit_event(
+                partner=partner,
+                actor=actor,
+                event_type="schedule.master_services_updated",
+                target=stored,
+                message="Master services updated.",
+                payload={"services": sorted(changed)},
+            )
+
+
 def update_schedule_settings(
     *,
     actor: User,
@@ -119,6 +331,8 @@ def update_schedule_settings(
     near_fit_tolerance_minutes: int | None = None,
     cancellation_deadline_hours: int | None = None,
     require_phone_for_booking: bool | None = None,
+    booking_flow: str | None = None,
+    offer_any_master: bool | None = None,
 ) -> PartnerScheduleSettings:
     """Update partner-owned schedule settings through explicit validation."""
 
@@ -135,6 +349,8 @@ def update_schedule_settings(
         _validate_cancellation_deadline(cancellation_deadline_hours)
     if require_phone_for_booking is not None:
         _validate_require_phone_for_booking(require_phone_for_booking)
+    if booking_flow is not None and booking_flow not in PartnerScheduleSettings.BookingFlow.values:
+        raise ValidationError({"booking_flow": "Choose the booking order."})
 
     with transaction.atomic():
         schedule_settings, _created = (
@@ -152,6 +368,10 @@ def update_schedule_settings(
             schedule_settings.cancellation_deadline_hours = cancellation_deadline_hours
         if require_phone_for_booking is not None:
             schedule_settings.require_phone_for_booking = require_phone_for_booking
+        if booking_flow is not None:
+            schedule_settings.booking_flow = booking_flow
+        if offer_any_master is not None:
+            schedule_settings.offer_any_master = bool(offer_any_master)
         schedule_settings.save()
         record_audit_event(
             partner=partner,
@@ -168,6 +388,8 @@ def update_schedule_settings(
                 "required_booking_fields": (
                     ["phone"] if schedule_settings.require_phone_for_booking else []
                 ),
+                "booking_flow": schedule_settings.booking_flow,
+                "offer_any_master": schedule_settings.offer_any_master,
             },
         )
     return schedule_settings
@@ -236,7 +458,7 @@ def create_availability_window(
 ) -> AvailabilityWindow:
     """Create a concrete bookable interval in trusted partner scope."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "schedule.hours", booking_resource=booking_resource)
     validate_availability_window_input(
         partner=partner,
         booking_resource=booking_resource,
@@ -267,7 +489,9 @@ def update_availability_window(
     schedule-conflict list. Windows that already started are read-only.
     """
 
-    ensure_partner_access(actor, window.partner)
+    ensure_team_permission(
+        actor, window.partner, "schedule.hours", booking_resource=window.booking_resource
+    )
     with transaction.atomic():
         locked = AvailabilityWindow.objects.select_for_update().get(id=window.id)
         _validate_window_is_editable(locked)
@@ -299,7 +523,9 @@ def update_availability_window(
 def delete_availability_window(*, actor: User, window: AvailabilityWindow) -> None:
     """Delete a future window; affected appointments stay and show as conflicts."""
 
-    ensure_partner_access(actor, window.partner)
+    ensure_team_permission(
+        actor, window.partner, "schedule.hours", booking_resource=window.booking_resource
+    )
     with transaction.atomic():
         locked = AvailabilityWindow.objects.select_for_update().get(id=window.id)
         _validate_window_is_editable(locked)
@@ -356,7 +582,7 @@ def create_blocked_time(
 ) -> BlockedTime:
     """Create an unavailable interval that removes generated slots."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "schedule.hours", booking_resource=booking_resource)
     validate_blocked_time_input(
         partner=partner,
         booking_resource=booking_resource,
@@ -384,7 +610,11 @@ def update_blocked_time(
 ) -> BlockedTime:
     """Update one blocked interval without bypassing partner/range checks."""
 
-    ensure_partner_access(actor, blocked_time.partner)
+    # Moving blocked time to another master needs the right on both calendars.
+    for calendar in (blocked_time.booking_resource, booking_resource):
+        ensure_team_permission(
+            actor, blocked_time.partner, "schedule.hours", booking_resource=calendar
+        )
     validate_blocked_time_input(
         partner=blocked_time.partner,
         booking_resource=booking_resource,
@@ -410,7 +640,12 @@ def update_blocked_time(
 def delete_blocked_time(*, actor: User, blocked_time: BlockedTime) -> None:
     """Delete one partner-owned blocked interval."""
 
-    ensure_partner_access(actor, blocked_time.partner)
+    ensure_team_permission(
+        actor,
+        blocked_time.partner,
+        "schedule.hours",
+        booking_resource=blocked_time.booking_resource,
+    )
     blocked_time.delete()
 
 
@@ -423,8 +658,8 @@ def acknowledge_schedule_conflicts(
 ) -> tuple[ScheduleConflictAcknowledgement, ...]:
     """Keep selected active conflicts as-is for their current schedule facts."""
 
-    ensure_partner_access(actor, partner)
     normalized_ids = _normalize_conflict_appointment_ids(appointment_ids)
+    _ensure_conflict_scope(actor=actor, partner=partner, appointment_ids=normalized_ids)
     current_time = now or timezone.now()
     with transaction.atomic():
         appointments = tuple(
@@ -493,8 +728,8 @@ def reopen_schedule_conflicts(
 ) -> int:
     """Remove current keep-as-is decisions so conflicts return to active review."""
 
-    ensure_partner_access(actor, partner)
     normalized_ids = _normalize_conflict_appointment_ids(appointment_ids)
+    _ensure_conflict_scope(actor=actor, partner=partner, appointment_ids=normalized_ids)
     with transaction.atomic():
         acknowledgements = tuple(
             ScheduleConflictAcknowledgement.objects.select_for_update()
@@ -534,8 +769,8 @@ def request_schedule_conflict_reschedules(
 ) -> ScheduleConflictRescheduleRequestResult:
     """Queue idempotent client reschedule requests for selected active conflicts."""
 
-    ensure_partner_access(actor, partner)
     normalized_ids = _normalize_conflict_appointment_ids(appointment_ids)
+    _ensure_conflict_scope(actor=actor, partner=partner, appointment_ids=normalized_ids)
     current_time = now or timezone.now()
     with transaction.atomic():
         appointments = tuple(
@@ -730,7 +965,7 @@ def _copy_schedule_period(
 ) -> ScheduleCopyResult:
     """Copy schedule facts starting in a bounded local period, never appointments."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "schedule.hours", booking_resource=booking_resource)
     _validate_booking_resource_partner(partner=partner, booking_resource=booking_resource)
     if day_count not in (1, 7):
         raise ValidationError("Schedule copy supports only one day or one week.")
@@ -783,21 +1018,23 @@ def _copy_schedule_period(
                 start_at=target_start_at,
                 end_at=target_end_at,
             )
-            if AvailabilityWindow.objects.filter(
-                partner=partner,
-                booking_resource=locked_resource,
-                start_at=target_start_at,
-                end_at=target_end_at,
-            ).exists():
-                skipped_existing += 1
-                continue
-            create_availability_window(
-                actor=actor,
+            parts = uncovered_availability_parts(
                 partner=partner,
                 booking_resource=locked_resource,
                 start_at=target_start_at,
                 end_at=target_end_at,
             )
+            if not parts:
+                skipped_existing += 1
+                continue
+            for part_start_at, part_end_at in parts:
+                create_availability_window(
+                    actor=actor,
+                    partner=partner,
+                    booking_resource=locked_resource,
+                    start_at=part_start_at,
+                    end_at=part_end_at,
+                )
             availability_created += 1
 
         for source_block in source_blocks:
@@ -888,7 +1125,7 @@ def create_availability_template(
 ) -> AvailabilityTemplate:
     """Create a reusable weekly availability template."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "schedule.hours", require_all=True)
     cleaned_name = validate_availability_template_input(name=name, sort_order=sort_order)
     return AvailabilityTemplate.objects.create(
         partner=partner,
@@ -908,7 +1145,7 @@ def update_availability_template(
 ) -> AvailabilityTemplate:
     """Update reusable template metadata without changing generated windows."""
 
-    ensure_partner_access(actor, template.partner)
+    ensure_team_permission(actor, template.partner, "schedule.hours", require_all=True)
     template.name = validate_availability_template_input(name=name, sort_order=sort_order)
     template.is_active = is_active
     template.sort_order = sort_order
@@ -919,7 +1156,7 @@ def update_availability_template(
 def delete_availability_template(*, actor: User, template: AvailabilityTemplate) -> None:
     """Delete a template while preserving concrete windows through SET_NULL."""
 
-    ensure_partner_access(actor, template.partner)
+    ensure_team_permission(actor, template.partner, "schedule.hours", require_all=True)
     template.delete()
 
 
@@ -944,7 +1181,7 @@ def create_availability_template_window(
 ) -> AvailabilityTemplateWindow:
     """Create one weekly local-time window inside a template."""
 
-    ensure_partner_access(actor, template.partner)
+    ensure_team_permission(actor, template.partner, "schedule.hours", require_all=True)
     validate_availability_template_window_input(
         weekday=weekday,
         start_time=start_time,
@@ -975,8 +1212,10 @@ def update_availability_template_window(
             .select_related("template__partner")
             .get(id=template_window.id)
         )
-        ensure_partner_access(actor, stored_window.template.partner)
-        ensure_partner_access(actor, template.partner)
+        ensure_team_permission(
+        actor, stored_window.template.partner, "schedule.hours", require_all=True
+    )
+        ensure_team_permission(actor, template.partner, "schedule.hours", require_all=True)
         if template.partner_id != stored_window.template.partner_id:
             raise ValidationError({"template": "Template must belong to the same partner."})
         validate_availability_template_window_input(
@@ -999,7 +1238,9 @@ def delete_availability_template_window(
 ) -> None:
     """Delete one partner-owned weekly template rule."""
 
-    ensure_partner_access(actor, template_window.template.partner)
+    ensure_team_permission(
+        actor, template_window.template.partner, "schedule.hours", require_all=True
+    )
     template_window.delete()
 
 
@@ -1028,7 +1269,7 @@ def apply_availability_template(
 ) -> tuple[AvailabilityWindow, ...]:
     """Apply weekly template rules into concrete UTC availability windows."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "schedule.hours", booking_resource=booking_resource)
     created: list[AvailabilityWindow] = []
     with transaction.atomic():
         template = AvailabilityTemplate.objects.select_for_update().get(id=template.id)
@@ -1039,7 +1280,10 @@ def apply_availability_template(
             start_date=start_date,
             end_date=end_date,
         )
+        # The same lock as copying, so two fills of one calendar cannot overlap.
+        booking_resource = BookingResource.objects.select_for_update().get(id=booking_resource.id)
         partner_zone = ZoneInfo(partner.timezone)
+        now = timezone.now()
         current_date = start_date
         while current_date <= end_date:
             for template_window in template.windows.filter(weekday=current_date.weekday()):
@@ -1053,28 +1297,59 @@ def apply_availability_template(
                     template_window.end_time,
                     tzinfo=partner_zone,
                 )
-                start_at = local_start.astimezone(datetime_timezone.utc)
-                end_at = local_end.astimezone(datetime_timezone.utc)
-                if AvailabilityWindow.objects.filter(
+                for start_at, end_at in uncovered_availability_parts(
                     partner=partner,
                     booking_resource=booking_resource,
-                    source_template=template,
-                    start_at=start_at,
-                    end_at=end_at,
-                ).exists():
-                    continue
-                created.append(
-                    create_availability_window(
-                        actor=actor,
-                        partner=partner,
-                        booking_resource=booking_resource,
-                        start_at=start_at,
-                        end_at=end_at,
-                        source_template=template,
+                    start_at=local_start.astimezone(datetime_timezone.utc),
+                    end_at=local_end.astimezone(datetime_timezone.utc),
+                ):
+                    if start_at < now:
+                        # Today's hours that already began are skipped, not refused.
+                        continue
+                    created.append(
+                        create_availability_window(
+                            actor=actor,
+                            partner=partner,
+                            booking_resource=booking_resource,
+                            start_at=start_at,
+                            end_at=end_at,
+                            source_template=template,
+                        )
                     )
-                )
             current_date += timedelta(days=1)
     return tuple(created)
+
+
+def uncovered_availability_parts(
+    *,
+    partner: Partner,
+    booking_resource: BookingResource,
+    start_at: datetime,
+    end_at: datetime,
+) -> list[tuple[datetime, datetime]]:
+    """The parts of an interval that no availability window of the resource covers yet.
+
+    Applying a template and copying a schedule add only these parts, so working hours
+    never end up twice on the same calendar (2026-12-11); a fully covered interval
+    yields nothing.
+    """
+
+    parts: list[tuple[datetime, datetime]] = []
+    cursor = start_at
+    for window in availability_windows_for_resource(
+        partner=partner,
+        booking_resource=booking_resource,
+        start_at=start_at,
+        end_at=end_at,
+    ):
+        if window.start_at > cursor:
+            parts.append((cursor, min(window.start_at, end_at)))
+        cursor = max(cursor, window.end_at)
+        if cursor >= end_at:
+            break
+    if cursor < end_at:
+        parts.append((cursor, end_at))
+    return parts
 
 
 def validate_availability_template_application(
@@ -1282,3 +1557,18 @@ def _overlaps_any(
     intervals: Sequence[TimeInterval],
 ) -> bool:
     return any(start_at < interval.end_at and end_at > interval.start_at for interval in intervals)
+
+
+def _ensure_conflict_scope(*, actor: User, partner: Partner, appointment_ids) -> None:
+    """Conflict decisions manage bookings: an ``own`` grant covers the member's bookings only."""
+
+    access = ensure_team_permission(actor, partner, "bookings.manage")
+    if access.can_all("bookings.manage"):
+        return
+    resource_ids = set(
+        Appointment.objects.filter(partner=partner, id__in=appointment_ids).values_list(
+            "booking_resource_id", flat=True
+        )
+    )
+    for resource_id in resource_ids:
+        access.ensure("bookings.manage", booking_resource_id=resource_id)

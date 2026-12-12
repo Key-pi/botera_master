@@ -39,6 +39,13 @@ python manage.py sync_system_templates
 echo "==> Synchronizing partner-owner admin access"
 python manage.py sync_partner_owner_access
 
+# A changed MINI_APP_URL (or an earlier failure) leaves chat menu buttons stale.
+# Telegram being unreachable must not stop the stack: failures are stored per bot.
+echo "==> Synchronizing bot chat menu buttons"
+if ! python manage.py sync_bot_menu_buttons; then
+    echo "WARNING: could not synchronize chat menu buttons; see the Mini App tab." >&2
+fi
+
 if [ "${DJANGO_SETTINGS_MODULE:-}" = "core.settings.production" ]; then
     exit 0
 fi

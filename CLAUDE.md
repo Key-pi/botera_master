@@ -30,9 +30,13 @@
 | Решения, которых ждём от пользователя | `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance |
 | Принятые решения | `docs/discovery/DECISION_LOG.md` |
 | План мини-аппа и что уже построено (API: `apps/app_api`) | `docs/spec/MINI_APP_PLAN.md` |
-| Тексты бота (uk/ru/en) | `apps/bot/content.py` (реестр, 161 ключ) |
+| План салонов (несколько мастеров у партнёра) | `docs/spec/SALONS_PLAN.md` |
+| Тексты бота (uk/ru/en) | `apps/bot/content.py` (реестр, 180 ключей) |
+| Тексты мини-аппа (uk/ru/en) | `frontend/src/i18n/<язык>.json`; правки партнёра — `PartnerMiniAppSettings.text_overrides` |
+| Дизайн мини-аппа | `docs/spec/MINI_APP_PLAN.md` > Design; токены — `frontend/src/styles.css`, компоненты — `frontend/src/components/ui.tsx`, цвет партнёра — `PartnerMiniAppSettings.accent_color` + `frontend/src/shared/appearance.ts` |
 | Какой сервис вызывать из канала (бот, админка, мини-апп) | `docs/spec/ARCHITECTURE_DECISIONS.md` > Channel Parity |
 | Права владельца партнёра в админке | `apps/accounts/permissions.py` |
+| Права сотрудников салона (роли) | каталог — `apps/team/permissions.py`, проверка — `apps/team/access.py` (`team_access_for_user`, `ensure_team_permission`) |
 | Коды диагностики и что реально пишется | `docs/spec/DIAGNOSTICS_TAXONOMY.md` > Implementation Status |
 
 Исторические документы как источник не использовать: `docs/spec/TECHNICAL_SPEC_DRAFT.md`,
@@ -48,12 +52,16 @@
   - `DJANGO_SETTINGS_MODULE=core.settings.test .venv/Scripts/python manage.py check`
   - `DJANGO_SETTINGS_MODULE=core.settings.test .venv/Scripts/python manage.py makemigrations --check --dry-run`
   - `.venv/Scripts/python -m pytest -q`
-- Ожидаемые падения на Windows-хосте, не регрессии: 9 тестов в `test_docker_workflow.py`,
+- Ожидаемые падения на Windows-хосте, не регрессии: 10 тестов в `test_docker_workflow.py`,
   `test_operations_scripts.py`, `test_production_ingress.py` (запускают `.sh`, WinError 193).
   `.mo` не коммитятся: тестовая сессия сама компилирует устаревшие каталоги
   (`tests/conftest.py`, `tests/po_compile.py`), gettext для тестов не нужен. Всё остальное
-  должно проходить. На 2026-12-11 собирается 571 тест; на Linux с Docker CLI проходят все, без
-  `docker` в PATH три пропускаются (`skipif`, они вызывают `scripts/compose.sh … config`).
+  должно проходить. На 2026-12-11 собирается 697 тестов; на Linux с Docker CLI проходят все, без
+  `docker` в PATH четыре пропускаются (`skipif`, они вызывают `scripts/compose.sh … config`).
+- Мини-апп: `frontend/` (React + TypeScript + Vite, Node 22). Проверки — `npm --prefix frontend
+  run check`, `npm --prefix frontend test`, `npm --prefix frontend run build`; после изменения API
+  перегенерировать `frontend/openapi.json` и типы (`frontend/README.md`), иначе упадёт
+  `tests/test_app_api_schema_file.py`.
 - Полный набор на PostgreSQL (advisory locks, `select_for_update`) — только в Docker, и всегда с
   явным модулем настроек: контейнер экспортирует `core.settings.local`, а pytest-django ставит
   переменную окружения выше `pyproject.toml`.
@@ -88,6 +96,11 @@
   `DIAGNOSTICS_TAXONOMY.md` > Implementation Status. Итоги доставки по-прежнему в
   `DeliveryAttempt`, `*.failure_code`, `BotInstance.last_error_code`.
 - Деньги в базе — целые копейки; формы для партнёра принимают и показывают гривны.
+- Сервисы, до которых доходят сотрудники салона (записи, заявки, предложения, штрафы, сообщения
+  клиентам, рабочие часы), проверяют права роли через `apps/team/access.py`
+  (`ensure_team_permission`, `ensure_appointment_permission`), а не `ensure_partner_access`;
+  владелец проходит любую проверку. Только владельческие операции (настройки, каталог, команда)
+  оставляют `ensure_partner_access`.
 - Настоящий токен бота нельзя писать в команды, файлы, логи и документы; хук
   `.claude/hooks/block-raw-bot-token.sh` блокирует такие вызовы. В тестах используется фейковый
   `VALID_TOKEN` с хвостом `ABCDEFGHIJKLMNOPQRSTUVWXYZ...`.

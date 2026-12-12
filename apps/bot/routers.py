@@ -12,10 +12,11 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, ErrorEvent, Message
 from asgiref.sync import sync_to_async
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 
 from apps.bot.booking import (
     BOOKING_CALLBACK_PREFIX,
+    FIRST_MASTER,
     BotBookingReply,
     booking_requires_phone,
     booking_selection_signature,
@@ -23,14 +24,18 @@ from apps.bot.booking import (
     build_booking_comment_prompt_reply,
     build_booking_dates_reply,
     build_booking_final_confirm_reply,
+    build_booking_masters_reply,
     build_booking_month_dates_reply,
     build_booking_months_reply,
     build_booking_required_phone_reply,
     build_booking_services_reply,
     build_booking_slot_taken_reply,
     build_booking_slots_reply,
+    build_booking_start_reply,
     build_booking_summary_reply,
     confirm_booking_reply,
+    master_choice_from_token,
+    master_does_services,
     normalize_booking_comment,
     parse_date_token,
     parse_month_token,
@@ -38,6 +43,8 @@ from apps.bot.booking import (
     parse_timestamp_token,
     parse_uuid_token,
     remove_booking_service_selection,
+    salon_booking_flow,
+    slot_master_from_token,
     toggle_booking_service_selection,
     validate_date_source_token,
 )
@@ -166,7 +173,7 @@ from apps.bot.profile import (
 from apps.bot.profile import (
     parse_uuid_token as parse_profile_uuid_token,
 )
-from apps.bot.selectors import master_telegram_contact_for_user
+from apps.bot.selectors import StaffContact, staff_contact_for_user
 from apps.bot.services import (
     MASTER_CONTACT_LINK_PREFIX,
     handle_start_command,
@@ -178,6 +185,8 @@ from apps.bot.services import (
 from apps.clients.models import ClientProfile
 from apps.clients.services import update_client_profile_phone_from_telegram
 from apps.partners.models import Partner
+from apps.schedule.models import PartnerScheduleSettings
+from apps.schedule.selectors import effective_schedule_settings
 from core.timezones import to_partner_time
 
 
@@ -266,6 +275,9 @@ class BookingCallbackResult:
     pending_start_at: datetime | None = None
     date_source: str = ""
     complete: bool = False
+    # Salons: the chosen master ("", "any" or a token); None keeps the stored one.
+    master_token: str | None = None
+    pending_master_token: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,6 +289,8 @@ class BookingStateValues:
     client_comment: str = ""
     pending_start_at: datetime | None = None
     date_source: str = ""
+    master_token: str = ""
+    pending_master_token: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -331,6 +345,8 @@ BOOKING_SUMMARY_SIGNATURE_STATE_KEY = "booking_summary_signature"
 BOOKING_COMMENT_STATE_KEY = "booking_comment"
 BOOKING_PENDING_START_STATE_KEY = "booking_pending_start"
 BOOKING_DATE_SOURCE_STATE_KEY = "booking_date_source"
+BOOKING_MASTER_STATE_KEY = "booking_master"
+BOOKING_PENDING_MASTER_STATE_KEY = "booking_pending_master"
 BOOKING_INPUT_COMMENT = "comment"
 BOOKING_INPUT_PHONE = "phone"
 MASTER_PROPOSAL_APPOINTMENT_STATE_KEY = "master_proposal_appointment_id"
@@ -363,12 +379,13 @@ def build_partner_router() -> Router:
         user = message.from_user
         payload = command.args or ""
         if not payload.startswith(f"{MASTER_CONTACT_LINK_PREFIX}_"):
-            contact = await sync_to_async(master_telegram_contact_for_user)(
+            contact = await sync_to_async(staff_contact_for_user)(
                 partner=partner,
                 telegram_user_id=user.id,
             )
             if contact is not None and contact.user is not None:
-                await sync_to_async(mark_master_contact_reachable)(contact=contact)
+                if not isinstance(contact, StaffContact):  # the owner's delivery contact
+                    await sync_to_async(mark_master_contact_reachable)(contact=contact)
                 reply = await sync_to_async(build_master_workspace_reply)(
                     partner=partner,
                     actor=contact.user,
@@ -386,8 +403,26 @@ def build_partner_router() -> Router:
                 language_code=user.language_code or "",
                 start_payload=payload,
             )
+            if result.team_invite_failed:
+                await message.answer(result.text)
+                return
+            if result.team_member_id:
+                # Joined the team: their workspace, by their role, right away.
+                staff = await sync_to_async(staff_contact_for_user)(
+                    partner=partner, telegram_user_id=user.id
+                )
+                if staff is None:
+                    await message.answer(result.text)
+                    return
+                reply = await sync_to_async(build_master_workspace_reply)(
+                    partner=partner, actor=staff.user
+                )
+                await message.answer(
+                    f"{result.text}\n\n{reply.text}", reply_markup=reply.reply_markup
+                )
+                return
             if result.master_contact_bound:
-                contact = await sync_to_async(master_telegram_contact_for_user)(
+                contact = await sync_to_async(staff_contact_for_user)(
                     partner=partner,
                     telegram_user_id=user.id,
                 )
@@ -404,12 +439,14 @@ def build_partner_router() -> Router:
                 )
                 return
 
-            reply = build_client_start_reply(
+            # Reads the partner's menu and Mini App settings: not on the event loop.
+            reply = await sync_to_async(build_client_start_reply)(
+                partner=partner,
                 text=result.text,
                 language=result.client_language or partner.default_language,
             )
             await message.answer(reply.text, reply_markup=reply.reply_markup)
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             text = await sync_to_async(render_invalid_master_contact_link_message)(partner=partner)
             await message.answer(text)
 
@@ -486,7 +523,7 @@ def build_partner_router() -> Router:
         profile = await _client_profile_for_message(message=message, partner=partner)
         if profile is None:
             return
-        reply = await sync_to_async(build_booking_categories_reply)(
+        reply = await sync_to_async(build_booking_start_reply)(
             partner=partner,
             language=profile.language,
         )
@@ -562,7 +599,7 @@ def build_partner_router() -> Router:
                 booking_state=booking_state,
                 text=message.text,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             if booking_state.pending_start_at is None or not booking_state.date_source:
                 await state.clear()
                 reply = await sync_to_async(_invalid_booking_action_reply)(
@@ -570,12 +607,10 @@ def build_partner_router() -> Router:
                     language=profile.language,
                 )
             else:
-                reply = await sync_to_async(build_booking_comment_prompt_reply)(
+                reply = await sync_to_async(_booking_comment_prompt_from_state)(
                     partner=partner,
-                    start_at=booking_state.pending_start_at,
                     language=profile.language,
-                    date_source=booking_state.date_source,
-                    client_comment=booking_state.client_comment,
+                    booking_state=booking_state,
                 )
         else:
             reply = result.reply
@@ -608,7 +643,7 @@ def build_partner_router() -> Router:
                 booking_state=booking_state,
                 phone=phone,
             )
-        except ValidationError as exc:
+        except (ValidationError, PermissionDenied) as exc:
             if (
                 "phone" not in getattr(exc, "message_dict", {})
                 or booking_state.pending_start_at is None
@@ -620,11 +655,10 @@ def build_partner_router() -> Router:
                     language=profile.language,
                 )
             else:
-                reply = await sync_to_async(build_booking_required_phone_reply)(
+                reply = await sync_to_async(_booking_phone_prompt_from_state)(
                     partner=partner,
-                    start_at=booking_state.pending_start_at,
                     language=profile.language,
-                    date_source=booking_state.date_source,
+                    booking_state=booking_state,
                 )
         else:
             reply = result.reply
@@ -698,7 +732,7 @@ def build_partner_router() -> Router:
                     client_profile=profile,
                     text=message.text,
                 )
-            except ValidationError:
+            except (ValidationError, PermissionDenied):
                 reply = await sync_to_async(build_contact_master_prompt_reply)(
                     partner=partner,
                     client_profile=profile,
@@ -717,7 +751,7 @@ def build_partner_router() -> Router:
         if message.from_user is None:
             await state.clear()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=message.from_user.id,
         )
@@ -743,7 +777,7 @@ def build_partner_router() -> Router:
                     source_message_id=source_message_id,
                     text=message.text,
                 )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_master_message_action_reply)(partner=partner)
         else:
@@ -760,7 +794,7 @@ def build_partner_router() -> Router:
         if message.from_user is None:
             await state.clear()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=message.from_user.id,
         )
@@ -792,7 +826,7 @@ def build_partner_router() -> Router:
                         return_page=return_page,
                         text=message.text,
                     )
-                except ValidationError:
+                except (ValidationError, PermissionDenied):
                     reply = await sync_to_async(build_master_appointment_message_prompt_reply)(
                         partner=partner,
                         actor=contact.user,
@@ -801,7 +835,7 @@ def build_partner_router() -> Router:
                         return_page=return_page,
                         invalid_message=True,
                     )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_master_message_action_reply)(partner=partner)
         else:
@@ -818,7 +852,7 @@ def build_partner_router() -> Router:
         if message.from_user is None:
             await state.clear()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=message.from_user.id,
         )
@@ -850,7 +884,7 @@ def build_partner_router() -> Router:
                         return_page=return_page,
                         text=message.text,
                     )
-                except ValidationError:
+                except (ValidationError, PermissionDenied):
                     reply = await sync_to_async(build_master_late_arrival_prompt_reply)(
                         partner=partner,
                         actor=contact.user,
@@ -859,7 +893,7 @@ def build_partner_router() -> Router:
                         return_page=return_page,
                         invalid_input=True,
                     )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_master_message_action_reply)(partner=partner)
         else:
@@ -876,7 +910,7 @@ def build_partner_router() -> Router:
         if message.from_user is None:
             await state.clear()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=message.from_user.id,
         )
@@ -908,7 +942,7 @@ def build_partner_router() -> Router:
                         return_page=return_page,
                         private_master_note=message.text,
                     )
-                except ValidationError:
+                except (ValidationError, PermissionDenied):
                     reply = await sync_to_async(build_master_private_note_prompt_reply)(
                         partner=partner,
                         actor=contact.user,
@@ -917,7 +951,7 @@ def build_partner_router() -> Router:
                         return_page=return_page,
                         invalid_input=True,
                     )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_master_message_action_reply)(partner=partner)
         else:
@@ -934,7 +968,7 @@ def build_partner_router() -> Router:
         if message.from_user is None:
             await state.clear()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=message.from_user.id,
         )
@@ -957,7 +991,7 @@ def build_partner_router() -> Router:
                 return_period=return_period,
                 return_page=return_page,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_master_message_action_reply)(partner=partner)
             await message.answer(reply.text)
@@ -975,7 +1009,7 @@ def build_partner_router() -> Router:
         if message.from_user is None:
             await state.clear()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=message.from_user.id,
         )
@@ -992,7 +1026,7 @@ def build_partner_router() -> Router:
                 draft=draft,
                 text=message.text or "",
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(build_master_change_action_failed_reply)(partner=partner)
             await message.answer(reply.text)
@@ -1006,7 +1040,7 @@ def build_partner_router() -> Router:
         partner: Partner,
         state: FSMContext,
     ) -> None:
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=callback.from_user.id,
         )
@@ -1031,7 +1065,7 @@ def build_partner_router() -> Router:
             text = await sync_to_async(master_change_stale_button_text)(partner=partner)
             await callback.answer(text[:200], show_alert=True)
             return
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(build_master_change_action_failed_reply)(partner=partner)
         else:
@@ -1049,7 +1083,7 @@ def build_partner_router() -> Router:
         if message.from_user is None:
             await state.clear()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=message.from_user.id,
         )
@@ -1075,7 +1109,7 @@ def build_partner_router() -> Router:
                     source_notification_id=source_notification_id,
                     text=message.text,
                 )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_failed_notification_action_reply)(partner=partner)
         else:
@@ -1125,7 +1159,7 @@ def build_partner_router() -> Router:
                 client_profile=profile,
                 callback_data=callback.data,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             rendered = await sync_to_async(render_content_template)(
                 partner=partner,
@@ -1171,8 +1205,9 @@ def build_partner_router() -> Router:
                 selected_service_ids=booking_state.selected_service_ids,
                 summary_signature=booking_state.summary_signature,
                 client_comment=booking_state.client_comment,
+                master_token=booking_state.master_token,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_booking_action_reply)(
                 partner=partner,
@@ -1198,7 +1233,7 @@ def build_partner_router() -> Router:
         if callback.data == f"{MASTER_WORKSPACE_CALLBACK_PREFIX}:noop":
             await callback.answer()
             return
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=callback.from_user.id,
         )
@@ -1220,7 +1255,7 @@ def build_partner_router() -> Router:
                 actor=contact.user,
                 data=callback.data,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             rendered = await sync_to_async(render_content_template)(
                 partner=partner,
                 key="error.invalid_action",
@@ -1270,7 +1305,7 @@ def build_partner_router() -> Router:
                 client_profile=profile,
                 data=callback.data,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(_invalid_profile_action_reply)(
                 partner=partner,
@@ -1293,7 +1328,7 @@ def build_partner_router() -> Router:
         partner: Partner,
         state: FSMContext,
     ) -> None:
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=callback.from_user.id,
         )
@@ -1315,7 +1350,7 @@ def build_partner_router() -> Router:
                 actor=contact.user,
                 data=callback.data,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             rendered = await sync_to_async(render_content_template)(
                 partner=partner,
@@ -1348,7 +1383,7 @@ def build_partner_router() -> Router:
         partner: Partner,
         state: FSMContext,
     ) -> None:
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=callback.from_user.id,
         )
@@ -1371,7 +1406,7 @@ def build_partner_router() -> Router:
                 data=callback.data,
                 deliver=deliver_scheduled_notification,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             rendered = await sync_to_async(render_content_template)(
                 partner=partner,
@@ -1414,7 +1449,7 @@ def build_partner_router() -> Router:
             await callback.answer()
             return
 
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=callback.from_user.id,
         )
@@ -1438,7 +1473,7 @@ def build_partner_router() -> Router:
                 data=callback.data,
                 proposal_state=proposal_state,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(build_master_reschedule_action_failed_reply)(
                 partner=partner,
@@ -1467,7 +1502,7 @@ def build_partner_router() -> Router:
             await callback.answer()
             return
 
-        contact = await sync_to_async(master_telegram_contact_for_user)(
+        contact = await sync_to_async(staff_contact_for_user)(
             partner=partner,
             telegram_user_id=callback.from_user.id,
         )
@@ -1491,11 +1526,12 @@ def build_partner_router() -> Router:
                 data=callback.data,
                 proposal_state=proposal_state,
             )
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             await state.clear()
             reply = await sync_to_async(build_master_booking_request_action_failed_reply)(
                 partner=partner,
                 appointment_id=_master_request_id_from_callback(callback.data),
+                actor=contact.user,
             )
         else:
             reply = result.reply
@@ -1573,6 +1609,7 @@ def _booking_reply_from_callback_data(
     selected_service_ids: tuple[UUID, ...] = (),
     summary_signature: str = "",
     client_comment: str = "",
+    master_token: str = "",
 ) -> BookingCallbackResult:
     parts = data.split(":")
     if len(parts) < 2 or parts[0] != BOOKING_CALLBACK_PREFIX:
@@ -1580,13 +1617,120 @@ def _booking_reply_from_callback_data(
 
     action = parts[1]
     language = client_profile.language
+    # Salons (SALONS_PLAN.md): "" for one working master, else the salon's booking order.
+    flow = salon_booking_flow(partner)
+    master_first = flow == PartnerScheduleSettings.BookingFlow.MASTER_FIRST
+    chosen = (
+        master_choice_from_token(partner=partner, token=master_token) if flow else FIRST_MASTER
+    )
+    master_chosen = chosen.resource is not None or chosen.any_master
+    # Service first keeps the whole catalog; master first shows the chosen master's part.
+    catalog_master = chosen if master_first else FIRST_MASTER
+    # Changing services in service-first order drops the master: they may not do the new set.
+    reset_master = "" if flow and not master_first else None
+
+    if action == "masters" and len(parts) == 3:
+        if not flow:
+            raise ValidationError({"callback": "Unsupported callback."})
+        return BookingCallbackResult(
+            reply=_booking_masters_step(
+                partner=partner,
+                language=language,
+                master_first=master_first,
+                selected_service_ids=selected_service_ids,
+            ),
+            selected_service_ids=selected_service_ids,
+            summary_signature=summary_signature,
+        )
+    if action == "master" and len(parts) == 3:
+        if not flow:
+            raise ValidationError({"callback": "Unsupported callback."})
+        choice = master_choice_from_token(partner=partner, token=parts[2])
+        if choice.any_master and not effective_schedule_settings(partner).offer_any_master:
+            raise ValidationError({"callback": "Any master is not offered."})
+        fits = bool(selected_service_ids) and master_does_services(
+            partner=partner, master=choice, selected_service_ids=selected_service_ids
+        )
+        if master_first:
+            if not fits:
+                return BookingCallbackResult(
+                    reply=build_booking_categories_reply(
+                        partner=partner, language=language, master=choice
+                    ),
+                    selected_service_ids=(),
+                    client_comment="",
+                    master_token=parts[2],
+                )
+            current_signature = booking_selection_signature(
+                partner=partner, selected_service_ids=selected_service_ids
+            )
+            return BookingCallbackResult(
+                reply=build_booking_summary_reply(
+                    partner=partner,
+                    selected_service_ids=selected_service_ids,
+                    language=language,
+                    master=choice,
+                ),
+                selected_service_ids=selected_service_ids,
+                summary_signature=current_signature,
+                master_token=parts[2],
+            )
+        if not selected_service_ids:
+            return BookingCallbackResult(
+                reply=build_booking_categories_reply(partner=partner, language=language),
+                selected_service_ids=(),
+                master_token="",
+            )
+        if not fits:
+            return BookingCallbackResult(
+                reply=_booking_masters_step(
+                    partner=partner,
+                    language=language,
+                    master_first=False,
+                    selected_service_ids=selected_service_ids,
+                ),
+                selected_service_ids=selected_service_ids,
+                summary_signature=summary_signature,
+                master_token="",
+            )
+        review_result = _booking_selection_review_result(
+            partner=partner,
+            language=language,
+            selected_service_ids=selected_service_ids,
+            summary_signature=summary_signature,
+        )
+        if review_result is not None:
+            return review_result
+        return BookingCallbackResult(
+            reply=build_booking_dates_reply(
+                partner=partner,
+                selected_service_ids=selected_service_ids,
+                language=language,
+                master=choice,
+            ),
+            selected_service_ids=selected_service_ids,
+            summary_signature=summary_signature,
+            master_token=parts[2],
+        )
     if action == "cat" and len(parts) == 3:
+        if master_first and not master_chosen:
+            return BookingCallbackResult(
+                reply=_booking_masters_step(
+                    partner=partner,
+                    language=language,
+                    master_first=True,
+                    selected_service_ids=selected_service_ids,
+                ),
+                selected_service_ids=selected_service_ids,
+                summary_signature=summary_signature,
+            )
         return BookingCallbackResult(
             reply=build_booking_categories_reply(
                 partner=partner,
                 language=language,
                 page=parse_page_token(parts[2]),
                 selected_service_ids=selected_service_ids,
+                master=catalog_master,
             ),
             selected_service_ids=selected_service_ids,
             summary_signature=summary_signature,
@@ -1599,6 +1743,7 @@ def _booking_reply_from_callback_data(
                 language=language,
                 page=parse_page_token(parts[3]),
                 selected_service_ids=selected_service_ids,
+                master=catalog_master,
             ),
             selected_service_ids=selected_service_ids,
             summary_signature=summary_signature,
@@ -1616,8 +1761,10 @@ def _booking_reply_from_callback_data(
                 language=language,
                 page=parse_page_token(parts[3]),
                 selected_service_ids=change.selected_service_ids,
+                master=catalog_master,
             ),
             selected_service_ids=change.selected_service_ids,
+            master_token=reset_master,
         )
     if action == "clear" and len(parts) == 4:
         category_id = parse_uuid_token(parts[2])
@@ -1627,9 +1774,11 @@ def _booking_reply_from_callback_data(
                 category_id=category_id,
                 language=language,
                 page=parse_page_token(parts[3]),
+                master=catalog_master,
             ),
             selected_service_ids=(),
             client_comment="",
+            master_token=reset_master,
         )
     if action == "clearcat" and len(parts) == 3:
         return BookingCallbackResult(
@@ -1637,19 +1786,26 @@ def _booking_reply_from_callback_data(
                 partner=partner,
                 language=language,
                 page=parse_page_token(parts[2]),
+                master=catalog_master,
             ),
             selected_service_ids=(),
             client_comment="",
+            master_token=reset_master,
         )
     if action == "restart" and len(parts) == 3:
-        return BookingCallbackResult(
-            reply=build_booking_categories_reply(
+        if master_first:
+            reply = build_booking_start_reply(partner=partner, language=language)
+        else:
+            reply = build_booking_categories_reply(
                 partner=partner,
                 language=language,
                 page=parse_page_token(parts[2]),
-            ),
+            )
+        return BookingCallbackResult(
+            reply=reply,
             selected_service_ids=(),
             client_comment="",
+            master_token="",
         )
     if action == "sum" and len(parts) == 3:
         current_signature = booking_selection_signature(
@@ -1664,6 +1820,7 @@ def _booking_reply_from_callback_data(
                 language=language,
                 page=parse_page_token(parts[2]),
                 selection_changed=selection_changed,
+                master=chosen,
             ),
             selected_service_ids=selected_service_ids,
             summary_signature=current_signature,
@@ -1684,9 +1841,12 @@ def _booking_reply_from_callback_data(
         )
         if not updated_ids:
             return BookingCallbackResult(
-                reply=build_booking_categories_reply(partner=partner, language=language),
+                reply=build_booking_categories_reply(
+                    partner=partner, language=language, master=catalog_master
+                ),
                 selected_service_ids=(),
                 client_comment="",
+                master_token=reset_master,
             )
         current_signature = booking_selection_signature(
             partner=partner,
@@ -1699,6 +1859,7 @@ def _booking_reply_from_callback_data(
                 language=language,
                 page=parse_page_token(parts[3]),
                 selection_changed=selection_changed,
+                master=chosen,
             ),
             selected_service_ids=updated_ids,
             summary_signature=current_signature,
@@ -1723,6 +1884,19 @@ def _booking_reply_from_callback_data(
         if review_result is not None:
             return review_result
 
+    if action in {"dates", "months", "month", "slots"} and flow and not master_chosen:
+        # A salon picks the master before the calendar: whose time is being shown.
+        return BookingCallbackResult(
+            reply=_booking_masters_step(
+                partner=partner,
+                language=language,
+                master_first=master_first,
+                selected_service_ids=selected_service_ids,
+            ),
+            selected_service_ids=selected_service_ids,
+            summary_signature=summary_signature,
+        )
+
     if action == "dates" and len(parts) == 3:
         return BookingCallbackResult(
             reply=build_booking_dates_reply(
@@ -1730,6 +1904,7 @@ def _booking_reply_from_callback_data(
                 selected_service_ids=selected_service_ids,
                 language=language,
                 page=parse_page_token(parts[2]),
+                master=chosen,
             ),
             selected_service_ids=selected_service_ids,
             summary_signature=summary_signature,
@@ -1741,6 +1916,7 @@ def _booking_reply_from_callback_data(
                 selected_service_ids=selected_service_ids,
                 language=language,
                 page=parse_page_token(parts[2]),
+                master=chosen,
             ),
             selected_service_ids=selected_service_ids,
             summary_signature=summary_signature,
@@ -1753,6 +1929,7 @@ def _booking_reply_from_callback_data(
                 month_start=parse_month_token(parts[2]),
                 language=language,
                 page=parse_page_token(parts[3]),
+                master=chosen,
             ),
             selected_service_ids=selected_service_ids,
             summary_signature=summary_signature,
@@ -1766,27 +1943,35 @@ def _booking_reply_from_callback_data(
                 language=language,
                 page=parse_page_token(parts[3]),
                 date_source=parts[4],
+                master=chosen,
             ),
             selected_service_ids=selected_service_ids,
             summary_signature=summary_signature,
         )
-    if action == "final" and len(parts) == 4:
+
+    # After a slot: the concrete master (the chosen one, or the slot's under "any master")
+    # travels as an optional fifth callback part.
+    if action in {"final", "comment", "uncomment", "create"} and len(parts) in {4, 5}:
+        slot_token = parts[4] if len(parts) == 5 else None
+        slot_master = slot_master_from_token(partner=partner, token=slot_token, chosen=chosen)
+        start_at = parse_timestamp_token(parts[2])
+        date_source = parts[3]
+    if action == "final" and len(parts) in {4, 5}:
         return BookingCallbackResult(
             reply=build_booking_final_confirm_reply(
                 partner=partner,
                 selected_service_ids=selected_service_ids,
-                start_at=parse_timestamp_token(parts[2]),
+                start_at=start_at,
                 language=language,
-                date_source=parts[3],
+                date_source=date_source,
                 client_comment=client_comment,
+                master=slot_master,
             ),
             selected_service_ids=selected_service_ids,
             summary_signature=summary_signature,
             client_comment=client_comment,
         )
-    if action == "comment" and len(parts) == 4:
-        start_at = parse_timestamp_token(parts[2])
-        date_source = parts[3]
+    if action == "comment" and len(parts) in {4, 5}:
         return BookingCallbackResult(
             reply=build_booking_comment_prompt_reply(
                 partner=partner,
@@ -1794,16 +1979,16 @@ def _booking_reply_from_callback_data(
                 language=language,
                 date_source=date_source,
                 client_comment=client_comment,
+                master=slot_master,
             ),
             selected_service_ids=selected_service_ids,
             summary_signature=summary_signature,
             input_mode=BOOKING_INPUT_COMMENT,
             pending_start_at=start_at,
             date_source=date_source,
+            pending_master_token=slot_token or "",
         )
-    if action == "uncomment" and len(parts) == 4:
-        start_at = parse_timestamp_token(parts[2])
-        date_source = parts[3]
+    if action == "uncomment" and len(parts) in {4, 5}:
         return BookingCallbackResult(
             reply=build_booking_final_confirm_reply(
                 partner=partner,
@@ -1811,14 +1996,13 @@ def _booking_reply_from_callback_data(
                 start_at=start_at,
                 language=language,
                 date_source=date_source,
+                master=slot_master,
             ),
             selected_service_ids=selected_service_ids,
             summary_signature=summary_signature,
             client_comment="",
         )
-    if action == "create" and len(parts) == 4:
-        start_at = parse_timestamp_token(parts[2])
-        date_source = parts[3]
+    if action == "create" and len(parts) in {4, 5}:
         validate_date_source_token(
             date_source=date_source,
             local_date=to_partner_time(start_at, partner.timezone).date(),
@@ -1830,12 +2014,14 @@ def _booking_reply_from_callback_data(
                     start_at=start_at,
                     language=language,
                     date_source=date_source,
+                    master=slot_master,
                 ),
                 selected_service_ids=selected_service_ids,
                 summary_signature=summary_signature,
                 input_mode=BOOKING_INPUT_PHONE,
                 pending_start_at=start_at,
                 date_source=date_source,
+                pending_master_token=slot_token or "",
             )
         try:
             reply = confirm_booking_reply(
@@ -1845,8 +2031,9 @@ def _booking_reply_from_callback_data(
                 start_at=start_at,
                 language=language,
                 client_comment=client_comment,
+                master=slot_master,
             )
-        except ValidationError as exc:
+        except (ValidationError, PermissionDenied) as exc:
             if "start_at" not in getattr(exc, "message_dict", {}):
                 raise
             return BookingCallbackResult(
@@ -1867,6 +2054,27 @@ def _booking_reply_from_callback_data(
         )
 
     raise ValidationError({"callback": "Unsupported callback."})
+
+
+def _booking_masters_step(
+    *,
+    partner: Partner,
+    language: str,
+    master_first: bool,
+    selected_service_ids: tuple[UUID, ...],
+):
+    """The master list: all masters first, or those doing the chosen services after."""
+
+    if master_first:
+        back = f"{BOOKING_CALLBACK_PREFIX}:sum:1" if selected_service_ids else ""
+        return build_booking_masters_reply(
+            partner=partner, language=language, master_first=True, back_callback=back
+        )
+    if not selected_service_ids:
+        return build_booking_categories_reply(partner=partner, language=language)
+    return build_booking_masters_reply(
+        partner=partner, language=language, selected_service_ids=selected_service_ids
+    )
 
 
 def _booking_selection_review_result(
@@ -1911,6 +2119,7 @@ def _booking_reply_from_comment_input(
         selected_service_ids=booking_state.selected_service_ids,
         summary_signature=booking_state.summary_signature,
         client_comment=comment,
+        master_token=booking_state.master_token,
     )
     return result
 
@@ -1935,6 +2144,7 @@ def _booking_reply_from_phone_input(
         selected_service_ids=booking_state.selected_service_ids,
         summary_signature=booking_state.summary_signature,
         client_comment=booking_state.client_comment,
+        master_token=booking_state.master_token,
     )
 
 
@@ -1942,7 +2152,44 @@ def _pending_booking_callback(action: str, booking_state: BookingStateValues) ->
     if booking_state.pending_start_at is None or not booking_state.date_source:
         raise ValidationError({"callback": "Pending booking input has expired."})
     timestamp = int(booking_state.pending_start_at.timestamp())
-    return f"{BOOKING_CALLBACK_PREFIX}:{action}:{timestamp}:{booking_state.date_source}"
+    data = f"{BOOKING_CALLBACK_PREFIX}:{action}:{timestamp}:{booking_state.date_source}"
+    if booking_state.pending_master_token:
+        data = f"{data}:{booking_state.pending_master_token}"
+    return data
+
+
+def _pending_master(*, partner: Partner, booking_state: BookingStateValues):
+    try:
+        return master_choice_from_token(
+            partner=partner, token=booking_state.pending_master_token
+        )
+    except (ValidationError, PermissionDenied):
+        return FIRST_MASTER
+
+
+def _booking_comment_prompt_from_state(
+    *, partner: Partner, language: str, booking_state: BookingStateValues
+):
+    return build_booking_comment_prompt_reply(
+        partner=partner,
+        start_at=booking_state.pending_start_at,
+        language=language,
+        date_source=booking_state.date_source,
+        client_comment=booking_state.client_comment,
+        master=_pending_master(partner=partner, booking_state=booking_state),
+    )
+
+
+def _booking_phone_prompt_from_state(
+    *, partner: Partner, language: str, booking_state: BookingStateValues
+):
+    return build_booking_required_phone_reply(
+        partner=partner,
+        start_at=booking_state.pending_start_at,
+        language=language,
+        date_source=booking_state.date_source,
+        master=_pending_master(partner=partner, booking_state=booking_state),
+    )
 
 
 def _invalid_booking_action_reply(*, partner: Partner, language: str):
@@ -1951,7 +2198,7 @@ def _invalid_booking_action_reply(*, partner: Partner, language: str):
         key="booking.selection_changed",
         language=language,
     )
-    categories = build_booking_categories_reply(partner=partner, language=language)
+    categories = build_booking_start_reply(partner=partner, language=language)
     return BotBookingReply(
         text=f"{rendered.body}\n\n{categories.text}",
         reply_markup=categories.reply_markup,
@@ -2270,6 +2517,7 @@ def _master_callback_result_from_data(
             reply=build_master_booking_request_reply(
                 partner=partner,
                 appointment_id=appointment_id,
+                actor=actor,
             )
         )
     if action == "confirm" and len(parts) == 3:
@@ -2285,6 +2533,7 @@ def _master_callback_result_from_data(
             reply=build_master_booking_request_decline_reply(
                 partner=partner,
                 appointment_id=appointment_id,
+                actor=actor,
             )
         )
     if action == "declinego" and len(parts) == 3:
@@ -2475,7 +2724,7 @@ def _master_request_id_from_callback(data: str) -> UUID | None:
         return None
     try:
         return parse_master_request_appointment_id(parts[2])
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         return None
 
 
@@ -2515,6 +2764,8 @@ async def _store_booking_state(
     client_comment: str = "",
     pending_start_at: datetime | None = None,
     date_source: str = "",
+    master_token: str = "",
+    pending_master_token: str = "",
     next_state: State = BookingFlowState.active,
 ) -> None:
     await state.set_state(next_state)
@@ -2527,6 +2778,8 @@ async def _store_booking_state(
                 int(pending_start_at.timestamp()) if pending_start_at is not None else ""
             ),
             BOOKING_DATE_SOURCE_STATE_KEY: date_source,
+            BOOKING_MASTER_STATE_KEY: master_token,
+            BOOKING_PENDING_MASTER_STATE_KEY: pending_master_token,
         }
     )
 
@@ -2557,6 +2810,10 @@ async def _apply_booking_result_to_state(
         client_comment=client_comment,
         pending_start_at=result.pending_start_at,
         date_source=result.date_source,
+        master_token=(
+            previous.master_token if result.master_token is None else result.master_token
+        ),
+        pending_master_token=result.pending_master_token,
         next_state=next_state,
     )
 
@@ -2575,7 +2832,7 @@ def _booking_state_values(data: dict) -> BookingStateValues:
     raw_comment = data.get(BOOKING_COMMENT_STATE_KEY, "")
     try:
         client_comment = normalize_booking_comment(raw_comment)
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         client_comment = ""
 
     pending_start_at = None
@@ -2583,7 +2840,7 @@ def _booking_state_values(data: dict) -> BookingStateValues:
     if raw_start not in (None, ""):
         try:
             pending_start_at = parse_timestamp_token(str(raw_start))
-        except ValidationError:
+        except (ValidationError, PermissionDenied):
             pending_start_at = None
 
     date_source = data.get(BOOKING_DATE_SOURCE_STATE_KEY, "")
@@ -2595,7 +2852,17 @@ def _booking_state_values(data: dict) -> BookingStateValues:
         client_comment=client_comment,
         pending_start_at=pending_start_at,
         date_source=date_source,
+        master_token=_state_token(data.get(BOOKING_MASTER_STATE_KEY)),
+        pending_master_token=_state_token(data.get(BOOKING_PENDING_MASTER_STATE_KEY)),
     )
+
+
+def _state_token(value) -> str:
+    """A stored master token, shape-checked only: it is resolved again on every use."""
+
+    if not isinstance(value, str) or len(value) > 12 or not value.isalnum():
+        return ""
+    return value
 
 
 async def _store_master_change_state(
@@ -2656,7 +2923,7 @@ def _master_message_state_id(data: dict) -> UUID | None:
         return None
     try:
         return parse_master_message_id(str(raw_message_id))
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         return None
 
 
@@ -2684,7 +2951,7 @@ def _failed_notification_state_id(data: dict) -> UUID | None:
         return None
     try:
         return parse_failed_notification_id(str(raw_notification_id))
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         return None
 
 
@@ -2714,7 +2981,7 @@ def _master_proposal_state_values(data: dict) -> MasterProposalStateValues:
             if raw_appointment_id
             else None
         )
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         return MasterProposalStateValues()
 
     raw_start_ats = data.get(MASTER_PROPOSAL_STARTS_STATE_KEY, ())
@@ -2724,7 +2991,7 @@ def _master_proposal_state_values(data: dict) -> MasterProposalStateValues:
         selected_start_ats = tuple(
             parse_master_proposal_timestamp_token(str(value)) for value in raw_start_ats
         )
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         return MasterProposalStateValues(appointment_id=appointment_id)
     return MasterProposalStateValues(
         appointment_id=appointment_id,
@@ -2765,7 +3032,7 @@ async def _handle_client_profile_edit_message(
             field=field,
             value=value,
         )
-    except ValidationError:
+    except (ValidationError, PermissionDenied):
         reply = await sync_to_async(build_profile_edit_prompt_reply)(
             partner=partner,
             client_profile=profile,
@@ -2793,11 +3060,11 @@ async def _client_profile_for_message(*, message: Message, partner: Partner):
 
 
 async def _master_contact_for_message(*, message: Message, partner: Partner):
-    """Resolve a linked master before generic input can enter client flow."""
+    """Resolve the owner or a team member before generic input can enter client flow."""
 
     if message.from_user is None:
         return None
-    return await sync_to_async(master_telegram_contact_for_user)(
+    return await sync_to_async(staff_contact_for_user)(
         partner=partner,
         telegram_user_id=message.from_user.id,
     )

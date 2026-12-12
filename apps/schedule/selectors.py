@@ -13,6 +13,7 @@ from django.db.models import QuerySet
 from django.utils import timezone
 
 from apps.appointments.models import Appointment
+from apps.catalog.models import Service
 from apps.schedule.models import (
     DEFAULT_NEAR_FIT_TOLERANCE_MINUTES,
     MAX_BOOKING_HORIZON_DAYS,
@@ -20,6 +21,7 @@ from apps.schedule.models import (
     AvailabilityWindow,
     BlockedTime,
     BookingResource,
+    MasterService,
     PartnerScheduleSettings,
     ScheduleConflictAcknowledgement,
 )
@@ -144,6 +146,118 @@ def booking_resources_for_partner(partner: Partner) -> QuerySet[BookingResource]
         "sort_order",
         "name",
     )
+
+
+@dataclass(frozen=True)
+class ServiceTerms:
+    """What one master charges and takes for one service (salons)."""
+
+    service: Service
+    price_amount: int
+    duration_minutes: int
+    is_own_price: bool
+    is_own_duration: bool
+
+
+def master_for_partner(*, partner: Partner, master_id) -> BookingResource | None:
+    """A master (calendar) of this partner, active or not; None for anyone else's."""
+
+    return BookingResource.objects.filter(partner=partner, id=master_id).first()
+
+
+def partner_has_several_masters(partner: Partner) -> bool:
+    """A salon with more than one working master: clients choose a master (salons)."""
+
+    return active_booking_resources_for_partner(partner).count() > 1
+
+
+def master_service_rows_by_id(master: BookingResource) -> dict:
+    """The master's exception rows by service id (catalog listings for one master)."""
+
+    return {row.service_id: row for row in MasterService.objects.filter(booking_resource=master)}
+
+
+def master_in_partners(*, partners, master_id) -> BookingResource | None:
+    """A master of one of the given (visible) partners, with its partner loaded."""
+
+    return (
+        BookingResource.objects.select_related("partner")
+        .filter(id=master_id, partner__in=partners)
+        .first()
+    )
+
+
+def master_service_terms(
+    *,
+    partner: Partner,
+    master: BookingResource,
+    services: Iterable[Service],
+) -> tuple[ServiceTerms, ...] | None:
+    """The master's price and duration for each service, or None if one is not performed.
+
+    A service without a ``MasterService`` row is performed at the catalog terms.
+    """
+
+    services = tuple(services)
+    if master.partner_id != partner.id or any(s.partner_id != partner.id for s in services):
+        return None
+    rows = {
+        row.service_id: row
+        for row in MasterService.objects.filter(
+            booking_resource=master,
+            service_id__in=[service.id for service in services],
+        )
+    }
+    terms = []
+    for service in services:
+        row = rows.get(service.id)
+        if row is not None and not row.is_offered:
+            return None
+        own_price = row is not None and row.price_amount is not None
+        own_duration = row is not None and row.duration_minutes is not None
+        terms.append(
+            ServiceTerms(
+                service=service,
+                price_amount=row.price_amount if own_price else service.price_amount,
+                duration_minutes=row.duration_minutes if own_duration else service.duration_minutes,
+                is_own_price=own_price,
+                is_own_duration=own_duration,
+            )
+        )
+    return tuple(terms)
+
+
+def masters_for_services(
+    *,
+    partner: Partner,
+    services: Iterable[Service],
+) -> list[tuple[BookingResource, tuple[ServiceTerms, ...]]]:
+    """Active masters who perform every given service, in the salon's order, with terms."""
+
+    services = tuple(services)
+    suitable = []
+    for master in active_booking_resources_for_partner(partner):
+        terms = master_service_terms(partner=partner, master=master, services=services)
+        if terms is not None:
+            suitable.append((master, terms))
+    return suitable
+
+
+def master_service_rows(
+    *,
+    partner: Partner,
+    master: BookingResource,
+) -> list[tuple[Service, MasterService | None]]:
+    """Every service of the catalog with the master's row, if any (for the admin page)."""
+
+    rows = {row.service_id: row for row in MasterService.objects.filter(booking_resource=master)}
+    services = Service.objects.filter(partner=partner).select_related("category").order_by(
+        "category__sort_order",
+        "category__name",
+        "sort_order",
+        "name",
+    )
+    return [(service, rows.get(service.id)) for service in services]
 
 
 def schedule_settings_for_partner(partner: Partner) -> PartnerScheduleSettings | None:
@@ -380,6 +494,40 @@ def blocked_times_starting_in_period(
         start_at__gte=start_at,
         start_at__lt=end_at,
     ).order_by("start_at", "end_at", "id")
+
+
+def availability_window_for_partner(
+    *,
+    partner: Partner,
+    window_id,
+) -> AvailabilityWindow | None:
+    """Return one availability window of this partner, or None (Mini App lookups)."""
+
+    return (
+        AvailabilityWindow.objects.filter(partner=partner, id=window_id)
+        .select_related("partner", "booking_resource")
+        .first()
+    )
+
+
+def blocked_time_for_partner(*, partner: Partner, blocked_time_id) -> BlockedTime | None:
+    """Return one blocked interval of this partner, or None (Mini App lookups)."""
+
+    return (
+        BlockedTime.objects.filter(partner=partner, id=blocked_time_id)
+        .select_related("partner", "booking_resource")
+        .first()
+    )
+
+
+def availability_template_for_partner(
+    *,
+    partner: Partner,
+    template_id,
+) -> AvailabilityTemplate | None:
+    """Return one availability template of this partner, or None (Mini App lookups)."""
+
+    return AvailabilityTemplate.objects.filter(partner=partner, id=template_id).first()
 
 
 def availability_templates_for_partner(

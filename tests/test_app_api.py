@@ -16,6 +16,7 @@ from apps.bot.services import (
     bind_master_contact_from_start_payload,
     create_master_contact_link,
     set_bot_token,
+    update_mini_app_settings,
 )
 from apps.clients.models import ClientProfile
 from apps.clients.services import upsert_telegram_identity
@@ -49,6 +50,12 @@ def _partner(name: str, *, token: str, bot_id: int):
     )
     Partner.objects.filter(id=created.partner.id).update(status=Partner.Status.ACTIVE)
     created.partner.refresh_from_db()
+    update_mini_app_settings(
+        actor=created.owner,
+        partner=created.partner,
+        client_app_enabled=True,
+        master_app_enabled=True,
+    )
     return created
 
 
@@ -232,9 +239,9 @@ def test_invalid_request_body_uses_the_common_error_shape(client, partner_a):
 
 
 def test_openapi_schema_lists_the_login_and_me_operations():
-    from apps.app_api.api import api
+    from apps.app_api.api import openapi_schema
 
-    schema = api.get_openapi_schema()
+    schema = openapi_schema()
 
     assert "/api/app/v1/auth/telegram" in schema["paths"]
     assert "/api/app/v1/me" in schema["paths"]

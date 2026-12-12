@@ -8,7 +8,6 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.accounts.services import ensure_partner_access
 from apps.audit.services import record_audit_event
 from apps.clients.models import ClientProfile
 from apps.clients.services import mark_client_unreachable
@@ -16,6 +15,7 @@ from apps.messaging.models import ConversationMessage
 from apps.notifications.models import NOTIFICATION_RETAIN_DAYS, DeliveryAttempt
 from apps.notifications.services import TERMINAL_TELEGRAM_FAILURE_CODES, DeliveryResult
 from apps.partners.models import Partner
+from apps.team.access import ensure_client_permission
 from core.security.masking import mask_sensitive_text
 
 DeliverConversationMessage = Callable[[ConversationMessage], DeliveryResult]
@@ -51,7 +51,7 @@ def create_master_reply_to_client(
 ) -> ConversationMessage:
     """Store a master reply that should be delivered to the client through the bot."""
 
-    ensure_partner_access(actor, client_profile.partner)
+    ensure_client_permission(actor, client_profile, "bookings.message")
     cleaned_text = validate_conversation_message_text(text)
     with transaction.atomic():
         message = ConversationMessage.objects.create(

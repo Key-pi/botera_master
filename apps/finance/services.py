@@ -19,7 +19,9 @@ from apps.finance.models import Expense, PartnerPenaltySettings, Penalty, Penalt
 from apps.finance.selectors import (
     PENALTY_APPLICATION_BLOCKED_STATUSES,
     appointment_penalty_status_allows,
+    penalty_is_outdated_for_appointment,
 )
+from apps.team.access import ensure_appointment_permission, ensure_team_permission
 
 if TYPE_CHECKING:
     from datetime import date
@@ -229,7 +231,7 @@ def create_late_cancel_penalty_for_appointment(
     """
 
     if actor is not None:
-        ensure_partner_access(actor, appointment.partner)
+        ensure_appointment_permission(actor, appointment, "finance.penalties")
     settings = _penalty_settings_enabled(appointment.partner)
     if appointment.status not in {
         Appointment.Status.CANCELLED_BY_CLIENT,
@@ -264,7 +266,7 @@ def create_no_show_penalty_for_appointment(
 ) -> Penalty:
     """Create the configured no-show penalty after the master marks no-show."""
 
-    ensure_partner_access(actor, appointment.partner)
+    ensure_appointment_permission(actor, appointment, "finance.penalties")
     settings = _penalty_settings_enabled(appointment.partner)
     if appointment.status != Appointment.Status.NO_SHOW:
         raise ValidationError({"appointment": "No-show penalty requires no-show status."})
@@ -290,7 +292,7 @@ def create_late_arrival_penalty_for_appointment(
 ) -> Penalty:
     """Create the configured late-arrival penalty when lateness crosses the threshold."""
 
-    ensure_partner_access(actor, appointment.partner)
+    ensure_appointment_permission(actor, appointment, "finance.penalties")
     settings = _penalty_settings_enabled(appointment.partner)
     if late_by_minutes < settings.late_arrival_threshold_minutes:
         raise ValidationError({"late_by_minutes": "Late-arrival threshold was not reached."})
@@ -325,7 +327,7 @@ def apply_penalties_to_appointment(
 ) -> tuple[PenaltyApplication, ...]:
     """Apply selected unpaid penalties to an appointment total."""
 
-    ensure_partner_access(actor, appointment.partner)
+    ensure_appointment_permission(actor, appointment, "finance.penalties")
     if not penalties:
         raise ValidationError({"penalties": "At least one penalty is required."})
 
@@ -376,7 +378,7 @@ def settle_penalty_application(
 ) -> PenaltyApplication:
     """Mark an applied penalty as paid through its appointment."""
 
-    ensure_partner_access(actor, application.partner)
+    _ensure_penalty_permission(actor, application)
     now = timezone.now()
     with transaction.atomic():
         application = (
@@ -403,7 +405,7 @@ def settle_active_penalty_applications_for_appointment(
 ) -> tuple[PenaltyApplication, ...]:
     """Atomically mark every active penalty application on one appointment paid."""
 
-    ensure_partner_access(actor, appointment.partner)
+    ensure_appointment_permission(actor, appointment, "finance.penalties")
     settled_at = timezone.now()
     with transaction.atomic():
         locked_appointment = Appointment.objects.select_for_update().get(
@@ -452,7 +454,7 @@ def release_penalty_application(
 ) -> PenaltyApplication:
     """Release an active application and return the penalty to unpaid."""
 
-    ensure_partner_access(actor, application.partner)
+    _ensure_penalty_permission(actor, application)
     return _release_penalty_application(
         application_id=application.id,
         released_at=timezone.now(),
@@ -506,7 +508,7 @@ def _lock_appointments_before_penalty(*, penalty_id, extra_appointment_ids=()) -
 def mark_penalty_paid(*, actor: User, penalty: Penalty) -> Penalty:
     """Mark an unpaid penalty paid, or settle its active appointment application."""
 
-    ensure_partner_access(actor, penalty.partner)
+    _ensure_penalty_permission(actor, penalty)
     with transaction.atomic():
         _lock_appointments_before_penalty(penalty_id=penalty.id)
         penalty = Penalty.objects.select_for_update().get(id=penalty.id)
@@ -554,7 +556,7 @@ def waive_penalty(
     ``note`` replaces the penalty note; ``reason`` only goes to the audit record.
     """
 
-    ensure_partner_access(actor, penalty.partner)
+    _ensure_penalty_permission(actor, penalty)
     now = timezone.now()
     with transaction.atomic():
         _lock_appointments_before_penalty(penalty_id=penalty.id)
@@ -602,7 +604,7 @@ def waive_penalty_no_longer_matching_status(*, actor: User, penalty: Penalty) ->
     penalty the current status supports.
     """
 
-    ensure_partner_access(actor, penalty.partner)
+    _ensure_penalty_permission(actor, penalty)
     with transaction.atomic():
         source_id = (
             Penalty.objects.filter(id=penalty.id).values_list("source_appointment_id", flat=True)
@@ -938,6 +940,10 @@ def _validate_penalty_can_apply(*, penalty: Penalty, appointment: Appointment) -
         status=PenaltyApplication.Status.ACTIVE,
     ).exists():
         raise ValidationError({"penalties": "Penalty is already applied."})
+    if penalty_is_outdated_for_appointment(penalty=penalty, appointment=appointment):
+        raise ValidationError(
+            {"penalties": "This penalty no longer fits the appointment's status; waive it."}
+        )
 
 
 def _penalty_settings_enabled(partner: Partner) -> PartnerPenaltySettings:
@@ -979,3 +985,16 @@ def _normalize_currency(currency: str) -> str:
 def _ensure_actor_or_runtime_access(*, actor: User | None, partner: Partner) -> None:
     if actor is not None:
         ensure_partner_access(actor, partner)
+
+
+def _ensure_penalty_permission(actor: User, record) -> None:
+    """Penalty rights: on the penalty's booking when it has one, else for every master."""
+
+    # A penalty application belongs to a booking; a penalty to the booking that caused it.
+    appointment = getattr(record, "appointment", None) or getattr(
+        record, "source_appointment", None
+    )
+    if appointment is not None:
+        ensure_appointment_permission(actor, appointment, "finance.penalties")
+    else:
+        ensure_team_permission(actor, record.partner, "finance.penalties", require_all=True)

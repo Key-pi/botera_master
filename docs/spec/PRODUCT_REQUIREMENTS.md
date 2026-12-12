@@ -1,8 +1,8 @@
 # BoteraMaster Product Requirements
 
 Status: finalized MVP product requirements on 2026-08-20, extended with approved behavior through
-the Pilot Wiring and Pilot Acceptance milestones and the 2026-12-10 gap closure. Last checked
-against the implementation on 2026-12-11.
+the Pilot Wiring and Pilot Acceptance milestones, the 2026-12-10 gap closure, the Mini App, and
+salons phases 1 and 2 (2026-12-11). Last checked against the implementation on 2026-12-11.
 
 This document describes product requirements for the BoteraMaster MVP. It is based on `docs/spec/MVP_SPEC_OVERVIEW.md`. It is not an implementation plan and does not choose a final technical architecture.
 
@@ -31,7 +31,8 @@ BoteraMaster belongs to the broader Botera ecosystem idea. Future cross-product 
 
 ## MVP Non-Goals
 
-- Studios or multi-master organizations.
+- Studios or multi-master organizations (salons). Planned after the MVP since 2026-12-11 in
+  `SALONS_PLAN.md`; until its phases ship, a partner has one master.
 - Employee roles or granular partner-side permissions.
 - Online payments.
 - Manual prepayment by requisites.
@@ -237,6 +238,11 @@ Superuser can:
 - Partners should be able to save availability templates and reuse/apply them later.
 - More than one availability template per partner should be supported in MVP.
 - Partner can apply an availability template to a future week or date range.
+- Since 2026-12-11 (user answer "да"): applying a template and copying a day or a week add only
+  the working hours the calendar does not have yet. Hours already open (by hand, from another
+  template, or from an earlier copy) are not added twice; a template window that partly overlaps
+  them adds only the rest. Applying a template from today skips today's hours that already began
+  instead of refusing the whole application.
 - Applying a template should preview conflicts with existing confirmed appointments instead of silently applying a conflicting change.
 - A repeatable weekly base schedule can be represented as a reusable template rather than being the only scheduling mode.
 - Booking horizon must be partner-configurable so partners can decide how far ahead clients may book.
@@ -574,6 +580,116 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - Business configuration remains admin-only in MVP. The Telegram workspace is an operational
   surface, not a second settings panel.
 
+### Bot Menus
+
+- Since 2026-12-11 (user: everything in the bot and the app should be configurable in admin):
+  each partner sets the client menu (shown with `/start` and in the personal area) and the
+  master workspace menu: which buttons appear, in what order, and which buttons share a row (at
+  most three). The built-in menus stay until a partner saves their own, and can be restored.
+  A menu keeps at least one button besides the app button; hiding every button is refused
+  rather than read as a reset. Every label is bot content the partner can edit (Content tab,
+  Menu buttons: `menu.client.*`, `menu.master.*`; the app button keeps `profile.open_app` and
+  `master.open_app`). The master's list buttons still add their counts after the label.
+
+### Salons (several masters)
+
+Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
+
+- The owner adds masters on the Masters page (name, a short description for clients, order) and
+  switches them off; the salon's first master (the partner's existing calendar) always stays on,
+  and a master with bookings ahead cannot be switched off.
+- Each master performs every catalog service at the catalog price and duration unless the owner
+  unticks a service or sets an own price or duration for that master.
+- Each master has an own calendar: working hours, blocked time, and bookings added in the admin
+  calendar (its Master selector) belong to that master and never overlap within it.
+- One product for any business (user, 2026-12-11): a solo master sees no salon step while they
+  have one working master.
+- In the Mini App a salon's client picks a master (or "any free master" if the salon offers it)
+  before or after the services, as set in Bot > Booking (booking order); the client sees the
+  master's own price and duration, and the master's name on the booking. With "any free master"
+  each free time is offered once and goes to the first free master in the salon's order.
+- The Telegram bot follows the same booking order. Service first: the master is chosen after the
+  services (each with their total; "Any free master" first when offered), then their dates.
+  Master first: booking opens with the masters, and the catalog shows only the chosen master's
+  services at their prices. The chosen master is shown above the steps with a "Change master"
+  button; changing the services in service-first order asks for the master again. With "any
+  free master" each time names its master, and the booking goes to that master. The confirmation
+  and the "booked" message name the master. A solo master's bot is unchanged.
+- Messages name the master in a salon: every notification about a booking, to the client or to
+  the owner, ends with a master line, the owner's morning digest names the master on each line,
+  and the bot's booking lists and details show the master. The line is partner content
+  (`appointment.master_line`, "Майстер: {master_name}" by default), so a salon can call masters
+  differently.
+- Team and roles (2026-12-11, user: "что бы можно было назначать, кто что может, роли были"):
+  the owner adds people on the Team page, each with a role and optionally an own calendar (a
+  master); someone without a calendar, such as a front desk, is allowed. A role is a set of rights
+  with checkboxes; bookings, hours, clients and finance rights apply to the own calendar or to
+  every master. Every salon starts with the roles Administrator and Master, which the owner can
+  change, and can add own roles. A person joins by opening the invitation link in the salon's bot.
+  Roles apply in the bot and the Mini App; the web admin stays the owner's. Changes apply at once.
+  In the bot a team member gets the same workspace as the owner, limited by the role: lists and
+  counts show only the calendars they may see, and a booking shows only the actions they may
+  take (confirm or decline, change, penalties, note, message the client). Changing the bot's
+  language needs the salon settings right. The Mini App works the same way: a member opens the
+  master side with their rights, picks whose calendar to see among the masters they may open
+  (the owner sees every master), and sees only the tabs and actions the role allows.
+- Who is notified in a salon: the owner keeps getting every work notification (a copy). A team
+  member also gets the notifications about bookings their role covers: requests (with the right
+  to decide them), bookings made, cancelled or moved by clients, answers to proposals, failed
+  deliveries to clients, and penalty notices. Reminders before a booking go to the master who
+  does it; the owner gets them only for calendars without a joined master. Each person's
+  morning digest lists only what they may see. Client messages still go to the owner.
+- Planned: the owner (salon or solo master) runs the business from the Mini App too, see
+  `MINI_APP_PLAN.md` > Phases; its screens follow the same rights.
+
+### Telegram Mini App
+
+Built on 2026-12-11 (`MINI_APP_PLAN.md`). Each partner switches it on in admin (Bot workspace >
+Mini App), separately for clients and for the master; both are off by default (user decision
+2026-12-11). The bot then shows the app buttons, and the app refuses a switched-off audience.
+
+- The Mini App opens inside the partner's own bot and works only for that partner. Clients and
+  the linked master sign in with Telegram; nothing else is asked.
+- Entry points: clients get an "Open the app" button in the bot menu, with a new booking, and
+  on notifications about a booking (each opens that booking); the master gets an "Open in the
+  app" button in the workspace (the calendar) and on request notifications (that request). The
+  bot's chat menu button can open the app as well; it is shown in every chat with the bot, so it
+  works only while the app is on for clients. Partners choose each of these places in admin and
+  edit the labels as bot content.
+- Partners can change every text of the app in each language (admin > Bot > Mini App > Texts);
+  an empty field keeps the built-in text. A question the app asks in Telegram's confirmation
+  popup (cancel a booking, mark a visit, delete working hours) is limited to 200 characters.
+- Look (2026-12-11, user: a modern design): the app takes the colors of the user's own Telegram
+  theme, light or dark, with its accent color, so it reads as part of Telegram. Client sections
+  are tabs (Home, Bookings, Profile); master sections are tabs (Calendar, Requests with a count,
+  Bookings, Schedule). The client's next visit is a ticket with the time set large; the master's
+  day is a timeline. Booking picks a date from a strip of free days and a time grouped into
+  morning, afternoon, and evening; Telegram's back button steps back through the booking.
+- Partner colors (2026-12-11): a partner may set its own main color in admin (Bot > Mini App >
+  Colors) for buttons, the chosen date and time, the active tab, and links, and may tint the page
+  background lightly with it. Light or dark stays the user's Telegram theme; the app shifts the
+  shade where a color would be hard to read.
+- A client can book (services, date, time, comment, and the phone when the partner requires
+  it), see future bookings and history, cancel under the same late-cancellation rules as in the
+  bot, move a confirmed booking, answer the master's proposal (accept, decline, or choose another
+  time), and change their name, phone, and language.
+- The master sees the requests and conflicts that need attention and a calendar by day, week, or
+  month with working hours, blocked time, and appointments. On an appointment the master can do
+  what the bot and admin allow at that moment: confirm or decline a request, mark the visit done
+  or a no-show, cancel, propose up to five free times, propose changes to services, prices,
+  durations, or the comment (saved at once for a client the bot cannot reach), withdraw a
+  proposal, answer a client's reschedule request, charge the offered penalty, add the client's
+  debts, mark added debts paid, correct a final status with a reason, waive a penalty the
+  corrected status no longer supports, and keep a private note.
+- The master can add, move, and delete working hours (seeing which confirmed bookings a change
+  would leave outside working hours before saving), add and remove blocked time, apply a weekly
+  template to a date range, copy a day or a week, and handle schedule conflicts (keep as is, ask
+  clients to choose another time, reopen).
+- Messaging, broadcasts, settings, catalog, clients, finance, bot content, manual appointments,
+  and template editing stay in the bot and admin.
+- Texts are in Ukrainian, Russian, and English: a client sees their profile language, the master
+  the partner language. Times are shown in the partner's time zone.
+
 ### Multilingual Content
 
 - MVP languages: Ukrainian, Russian, English.
@@ -590,7 +706,7 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
 - The confirmed conceptual schema is `SystemTemplate(key, language)` plus `PartnerTemplateOverride(partner, key, language)`.
 - System templates define default text/label, content type, allowed placeholders, and whether the template is required.
 - Partner overrides are optional and language-specific.
-- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (161 keys on 2026-12-10, 78 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
+- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (180 keys on 2026-12-11, 95 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
 - Partner should have broad control over bot content in MVP, including as many user-facing bot messages and button labels as is practical for the initial release.
 - MVP editable content should include booking flow, reminders, cancellation/reschedule, client profile, broadcast buttons, contact master, penalties, and no-show related messages/buttons.
 - MVP editable content key groups start with: start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.
@@ -800,6 +916,10 @@ Exact moderation/abuse handling and detailed privacy/support policies remain des
   status no longer supports (for example, no-show corrected to completed), the admin card and the
   Telegram appointment details offer to waive it. Nothing is waived automatically; the offer
   disappears once the penalty is waived or paid, or the status supports it again.
+- Since 2026-12-11 (user answer "да"): such a penalty is not offered as a debt of its own
+  appointment, and adding it there is refused in every channel, so one card never offers to both
+  waive and charge it. If the master keeps it, it stays an ordinary unpaid debt that can be added
+  to the client's other appointments.
 - Client does not need penalty-specific messaging in MVP; the general "contact master" action is enough.
 - Client-facing price display should be detailed: service price, penalties, and final total.
 - Penalties appear as one separate combined line in income/revenue reports.

@@ -1,0 +1,9 @@
+{% load i18n %}
+<nav class="salon-nav" aria-label="{% translate 'Partner workspace' %}">
+  <a href="{% url 'partners:dashboard' %}?partner={{ selected_partner.pk }}">{% translate "Dashboard" %}</a>
+  <a href="{% url 'schedule:calendar' %}?partner={{ selected_partner.pk }}">{% translate "Calendar" %}</a>
+  <a href="{% url 'schedule:masters' %}?partner={{ selected_partner.pk }}">{% translate "Masters" %}</a>
+  <a href="{% url 'team:team' %}?partner={{ selected_partner.pk }}"{% if nav_team %} aria-current="page"{% endif %}>{% translate "Team" %}</a>
+  <a href="{% url 'admin:catalog_service_changelist' %}?partner__id__exact={{ selected_partner.pk }}">{% translate "Catalog" %}</a>
+  <a href="{% url 'bot:workspace' %}?partner={{ selected_partner.pk }}">{% translate "Bot" %}</a>
+</nav>

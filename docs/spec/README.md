@@ -30,10 +30,15 @@ Use these for day-to-day work. `AGENTS.md` lists the same set as canonical.
 
 ## Plans
 
-Approved direction for work that is not built yet. Not a description of current behavior.
+Approved direction, with a record of what is already built. Current behavior is in
+`PRODUCT_REQUIREMENTS.md` and the code.
 
-- `MINI_APP_PLAN.md` - Telegram Mini App for clients and masters (2026-12-10): first scope, API,
-  authentication, frontend stack, bot entry points, and the later App Store / Google Play path.
+- `MINI_APP_PLAN.md` - Telegram Mini App for clients and masters (2026-12-10): scope, API,
+  authentication, frontend stack and design, bot entry points, partner configuration, and the
+  later App Store / Google Play path. Phases 2-5 are built (see its Built So Far section); the
+  pilot and the store apps are not.
+- `SALONS_PLAN.md` - salons: several masters under one partner (2026-12-11): decisions, proposed
+  data model, channels, and phases. Not built yet.
 
 ## Historical Documents
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from datetime import timezone as datetime_timezone
@@ -162,11 +163,24 @@ PENALTY_APPLICATION_BLOCKED_STATUSES = frozenset(
 )
 
 
+def penalties_fingerprint(penalties) -> str:
+    """Short digest of a set of penalties, for confirmations that must not go stale.
+
+    A channel shows the debts it will add together with this digest; when the master
+    confirms, the channel compares the digest of the current debts first, so a list
+    that changed in between is shown again instead of being applied (bot and Mini App).
+    """
+
+    joined = ",".join(sorted(penalty.id.hex for penalty in penalties))
+    return hashlib.sha256(joined.encode()).hexdigest()[:8]
+
+
 def debts_applicable_to_appointment(*, appointment: Appointment) -> QuerySet[Penalty]:
     """Return the client's unpaid penalties that may be added to this appointment.
 
     The same rule as ``apply_penalties_to_appointment``: unpaid, same currency, not
-    already applied elsewhere, and the appointment is not cancelled or a no-show.
+    already applied elsewhere, the appointment is not cancelled or a no-show, and not
+    a penalty of this appointment that its corrected status no longer supports.
     """
 
     if appointment.status in PENALTY_APPLICATION_BLOCKED_STATUSES:
@@ -175,7 +189,26 @@ def debts_applicable_to_appointment(*, appointment: Appointment) -> QuerySet[Pen
         penalties_for_client(appointment.client_profile)
         .filter(status=Penalty.Status.UNPAID, currency=appointment.currency)
         .exclude(applications__status=PenaltyApplication.Status.ACTIVE)
+        .exclude(
+            id__in=[
+                penalty.id
+                for penalty in penalties_no_longer_matching_status(appointment=appointment)
+            ]
+        )
         .order_by("created_at", "id")
+    )
+
+
+def penalty_is_outdated_for_appointment(*, penalty: Penalty, appointment: Appointment) -> bool:
+    """Whether ``penalty`` belongs to this appointment and its status no longer supports it.
+
+    Such a penalty (for example a no-show penalty after the visit was corrected to
+    completed) is offered for waiving, so no channel offers it as a debt of that same
+    appointment, and ``apply_penalties_to_appointment`` refuses it there (2026-12-11).
+    """
+
+    return penalty.source_appointment_id == appointment.id and not (
+        appointment_penalty_status_allows(appointment=appointment, reason=penalty.reason)
     )
 
 

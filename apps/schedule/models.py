@@ -21,6 +21,7 @@ MAX_CANCELLATION_DEADLINE_HOURS = 168
 MAX_AVAILABILITY_WINDOW_LENGTH = timedelta(hours=24)
 MAX_BLOCKED_TIME_LENGTH = timedelta(days=31)
 MAX_ADVISORY_LOCK_KEY = 2_147_483_647
+MAX_MASTER_SERVICE_DURATION_MINUTES = 24 * 60
 
 
 def generate_advisory_lock_key() -> int:
@@ -45,6 +46,8 @@ class BookingResource(PartnerBoundModel):
     is_default = models.BooleanField(_("default"), default=False)
     is_active = models.BooleanField(_("active"), default=True)
     sort_order = models.PositiveIntegerField(_("sort order"), default=0)
+    # Salons: a resource is a master's calendar; clients see the name and this line.
+    description = models.CharField(_("description"), max_length=500, blank=True)
     advisory_lock_key = models.PositiveIntegerField(
         _("advisory lock key"),
         unique=True,
@@ -86,6 +89,10 @@ class PartnerScheduleSettings(PartnerBoundModel):
         AUTO = "auto", _("Auto")
         MANUAL = "manual", _("Manual")
 
+    class BookingFlow(models.TextChoices):
+        SERVICE_FIRST = "service_first", _("Service, then master")
+        MASTER_FIRST = "master_first", _("Master, then services")
+
     partner = models.OneToOneField(
         "partners.Partner",
         on_delete=models.CASCADE,
@@ -113,6 +120,15 @@ class PartnerScheduleSettings(PartnerBoundModel):
         default=DEFAULT_CANCELLATION_DEADLINE_HOURS,
     )
     require_phone_for_booking = models.BooleanField(_("require phone for booking"), default=False)
+    # Salons (SALONS_PLAN.md): the order a client picks in, and whether "any free master" is
+    # offered. Without a second active master the client never chooses a master.
+    booking_flow = models.CharField(
+        _("booking order"),
+        max_length=16,
+        choices=BookingFlow.choices,
+        default=BookingFlow.SERVICE_FIRST,
+    )
+    offer_any_master = models.BooleanField(_("offer any free master"), default=True)
 
     class Meta:
         verbose_name = _("partner schedule settings")
@@ -144,6 +160,58 @@ class PartnerScheduleSettings(PartnerBoundModel):
 
     def __str__(self) -> str:
         return f"{self.partner} schedule settings"
+
+
+class MasterService(PartnerBoundModel):
+    """A master's terms for one catalog service (salons, SALONS_PLAN.md).
+
+    Rows are exceptions: a master with no row for a service performs it at the catalog price
+    and duration. ``is_offered`` false means the master does not perform it; an empty price
+    or duration means the catalog value.
+    """
+
+    booking_resource = models.ForeignKey(
+        BookingResource,
+        on_delete=models.CASCADE,
+        related_name="service_terms",
+        verbose_name=_("master"),
+    )
+    service = models.ForeignKey(
+        "catalog.Service",
+        on_delete=models.CASCADE,
+        related_name="master_terms",
+        verbose_name=_("service"),
+    )
+    is_offered = models.BooleanField(_("performs this service"), default=True)
+    price_amount = models.PositiveIntegerField(_("own price"), null=True, blank=True)
+    duration_minutes = models.PositiveIntegerField(
+        _("own duration in minutes"), null=True, blank=True
+    )
+
+    class Meta:
+        verbose_name = _("master service")
+        verbose_name_plural = _("master services")
+        ordering = ["booking_resource__sort_order", "service__sort_order"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["booking_resource", "service"],
+                name="schedule_unique_master_service",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(duration_minutes__isnull=True)
+                | (
+                    models.Q(duration_minutes__gte=1)
+                    & models.Q(duration_minutes__lte=MAX_MASTER_SERVICE_DURATION_MINUTES)
+                ),
+                name="schedule_master_service_duration_bounds",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["partner", "service"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.booking_resource} - {self.service}"
 
 
 class AvailabilityTemplate(PartnerBoundModel):

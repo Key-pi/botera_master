@@ -13,6 +13,26 @@
 		file_server
 	}
 
+	# Telegram Mini App: a static single-page app built into the Caddy image
+	# (infrastructure/caddy/Dockerfile). /app/<bot id>/ and every other app path
+	# fall back to index.html, which is always revalidated so a deploy reaches open
+	# apps on their next start. Hashed assets are cached for a year; a missing one
+	# (an old chunk after a deploy) is a plain 404, never index.html.
+	redir /app /app/ 308
+	handle_path /app/* {
+		root * /srv/miniapp
+		handle /assets/* {
+			@found file
+			header @found Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle {
+			header Cache-Control "no-cache"
+			try_files {path} /index.html
+			file_server
+		}
+	}
+
 	handle {
 		reverse_proxy web:8000
 	}

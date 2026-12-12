@@ -139,13 +139,28 @@ def partner_appointment_list(
     partner: Partner,
     period: str,
     now: datetime | None = None,
+    booking_resource_ids=None,
 ) -> QuerySet[Appointment]:
     """Return one of the master's working lists: requests, today, tomorrow, upcoming.
 
     The Telegram master workspace and the master Mini App show the same lists, so
     they read them here. Today and tomorrow follow the partner's time zone.
+    ``booking_resource_ids`` (``None``: every calendar) narrows a list to what a team
+    member may see (``team.access.TeamAccess.resource_ids``).
     """
 
+    queryset = _partner_appointment_list(partner=partner, period=period, now=now)
+    if booking_resource_ids is not None:
+        queryset = queryset.filter(booking_resource_id__in=booking_resource_ids)
+    return queryset
+
+
+def _partner_appointment_list(
+    *,
+    partner: Partner,
+    period: str,
+    now: datetime | None = None,
+) -> QuerySet[Appointment]:
     current_time = now or timezone.now()
     if period == PARTNER_LIST_REQUESTS:
         return requested_appointments_for_partner(partner=partner)
@@ -189,6 +204,23 @@ def appointment_for_partner_by_id(
         appointments_for_partner(partner)
         .prefetch_related("service_items")
         .filter(id=appointment_id)
+        .first()
+    )
+
+
+def client_appointment_by_id(*, partner: Partner, client_profile, appointment_id):
+    """Return one appointment of this client at this partner, or None."""
+
+    from apps.appointments.models import Appointment
+
+    return (
+        Appointment.objects.filter(
+            partner=partner,
+            client_profile=client_profile,
+            id=appointment_id,
+        )
+        .select_related("partner", "client_profile")
+        .prefetch_related("service_items")
         .first()
     )
 
