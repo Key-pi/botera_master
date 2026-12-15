@@ -324,7 +324,7 @@ Rules:
 - common navigation and system/service errors are system-only localized. Shared navigation
   labels (`common.*`) and system errors (`error.*`) are system-only registry keys, read with
   `common_label` / `system_text`; labels used by a single screen stay as uk/ru/en dicts inside
-  the adapter. The registry has 182 keys, 97 of them editable.
+  the adapter. The registry has 185 keys, 97 of them editable.
 - unique per (`key`, `language`).
 
 ### PartnerTemplateOverride

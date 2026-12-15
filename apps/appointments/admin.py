@@ -32,7 +32,7 @@ from apps.appointments.forms import (
 )
 from apps.appointments.master_moves import (
     appointment_allows_master_move,
-    masters_for_move,
+    master_move_options,
     move_appointment_to_master,
 )
 from apps.appointments.models import (
@@ -821,7 +821,8 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 level=messages.WARNING,
             )
             return HttpResponseRedirect(change_url)
-        masters = masters_for_move(appointment)
+        options = master_move_options(actor=request.user, appointment=appointment)
+        masters = options.masters
         form = AppointmentMoveToMasterAdminForm(request.POST or None, masters=masters)
         if request.method == "POST" and form.is_valid():
             try:
@@ -847,6 +848,7 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
             "appointment": appointment,
             "form": form,
             "masters": masters,
+            "blocked_reason": options.blocked_reason,
             "change_url": change_url,
             "title": _("Move to another master"),
         }

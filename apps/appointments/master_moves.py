@@ -8,6 +8,7 @@ master must perform every service of the booking, work at that time, and be free
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -29,7 +30,11 @@ from apps.schedule.selectors import (
     blocked_times_for_resource,
     schedule_settings_for_partner,
 )
-from apps.team.access import ensure_appointment_permission, ensure_team_permission
+from apps.team.access import (
+    ensure_appointment_permission,
+    ensure_team_permission,
+    team_access_for_user,
+)
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -66,6 +71,77 @@ def masters_for_move(appointment: Appointment) -> tuple[BookingResource, ...]:
         master
         for master in active_booking_resources_for_partner(appointment.partner)
         if master.id != appointment.booking_resource_id and master.id not in not_offered
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class MasterMoveOptions:
+    """Who ``actor`` may give the booking to right now, or why nobody (every channel uses this)."""
+
+    masters: tuple[BookingResource, ...]
+    blocked_reason: str = ""
+    blocked_code: str = ""  # not_movable | pending_proposal | no_free_master (for the Mini App)
+
+
+def actor_may_offer_master_move(*, actor: User, appointment: Appointment, now=None) -> bool:
+    """Show the move action: a movable booking the actor manages, and another calendar they manage.
+
+    Cheap enough for every booking card; who actually fits is ``master_move_options``.
+    """
+
+    if not appointment_allows_master_move(appointment, now=now):
+        return False
+    access = team_access_for_user(actor, appointment.partner)
+    if access is None or access.read_only:
+        return False
+    if not access.can("bookings.manage", booking_resource_id=appointment.booking_resource_id):
+        return False
+    return any(
+        access.can("bookings.manage", booking_resource_id=master.id)
+        for master in active_booking_resources_for_partner(appointment.partner)
+        if master.id != appointment.booking_resource_id
+    )
+
+
+def master_move_options(
+    *, actor: User, appointment: Appointment, now: datetime | None = None
+) -> MasterMoveOptions:
+    """Masters the actor may manage who do every service, work then and are free.
+
+    The admin, the bot and the Mini App all list these, so a choice offered anywhere passes
+    ``move_appointment_to_master`` unless something changed meanwhile.
+    """
+
+    if not actor_may_offer_master_move(actor=actor, appointment=appointment, now=now):
+        return MasterMoveOptions(
+            masters=(),
+            blocked_reason=gettext("Only a future requested or confirmed booking can be moved."),
+            blocked_code="not_movable",
+        )
+    if appointment.proposals.filter(status=AppointmentProposal.Status.PENDING).exists():
+        return MasterMoveOptions(
+            masters=(),
+            blocked_reason=gettext("Cancel the pending proposal before moving this booking."),
+            blocked_code="pending_proposal",
+        )
+    access = team_access_for_user(actor, appointment.partner)
+    masters = []
+    for master in masters_for_move(appointment):
+        if not access.can("bookings.manage", booking_resource_id=master.id):
+            continue
+        try:
+            _ensure_master_free(appointment=appointment, booking_resource=master)
+        except ValidationError:
+            continue
+        masters.append(master)
+    return MasterMoveOptions(
+        masters=tuple(masters),
+        blocked_reason=(
+            ""
+            if masters
+            else gettext("No other master does every service of this booking and is free then.")
+        ),
+        blocked_code="" if masters else "no_free_master",
     )
 
 

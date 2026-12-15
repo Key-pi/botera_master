@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
 from datetime import datetime
 from math import ceil
@@ -7,11 +8,16 @@ from uuid import UUID
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.utils import timezone
+from django.utils import timezone, translation
 
 from apps.accounts.models import User
 from apps.appointments.actions import appointment_actions
 from apps.appointments.direct_changes import client_is_unreachable_by_bot
+from apps.appointments.master_moves import (
+    actor_may_offer_master_move,
+    master_move_options,
+    move_appointment_to_master,
+)
 from apps.appointments.models import Appointment
 from apps.appointments.selectors import (
     PARTNER_LIST_REQUESTS,
@@ -57,6 +63,7 @@ from apps.finance.services import (
 from apps.messaging.services import create_master_reply_to_client
 from apps.partners.models import SUPPORTED_PARTNER_LANGUAGES, Partner
 from apps.partners.services import update_partner_settings
+from apps.schedule.models import BookingResource
 from apps.team.access import TeamAccess, ensure_team_permission
 from apps.team.selectors import staff_workspace_counts
 from core.money import Money
@@ -385,6 +392,20 @@ def build_master_appointment_detail_reply(
                     )
                 ]
             )
+    if actor_may_offer_master_move(actor=actor, appointment=appointment, now=current_time):
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=_label("move_master", language),
+                    callback_data=_appointment_callback(
+                        "mv",
+                        appointment=appointment,
+                        period=return_period,
+                        page=return_page,
+                    ),
+                )
+            ]
+        )
     penalty_settings = actions.no_show_penalty if can_penalize else None
     if penalty_settings is not None:
         amount = Money(
@@ -1392,6 +1413,197 @@ def set_master_language_reply(
     )
 
 
+def build_master_move_choice_reply(
+    *,
+    partner: Partner,
+    actor: User,
+    appointment_id: UUID,
+    return_period: str,
+    return_page: int = 1,
+    now: datetime | None = None,
+) -> BotMasterWorkspaceReply:
+    """Masters the booking can go to (``appointments.master_moves.master_move_options``)."""
+
+    access = _staff_access(actor, partner)
+    _validate_period(return_period)
+    appointment = _workspace_appointment(
+        partner=partner, access=access, code="bookings.manage", appointment_id=appointment_id
+    )
+    language = partner.default_language
+    with translation.override(language):
+        options = master_move_options(actor=actor, appointment=appointment, now=now)
+    back = _view_callback(appointment_id=appointment.id, period=return_period, page=return_page)
+    local_start = to_partner_time(appointment.start_at, partner.timezone)
+    text = _render(
+        partner=partner,
+        key="master.workspace_move_choose",
+        language=language,
+        context={
+            "client_name": appointment.client_profile.display_name,
+            "date": local_start.date().isoformat(),
+            "time": local_start.strftime("%H:%M"),
+        },
+    )
+    if options.blocked_reason:
+        text = f"{text}\n\n{options.blocked_reason}"
+    rows = [
+        [
+            InlineKeyboardButton(
+                text=master.name,
+                callback_data=_move_callback(
+                    "mvto", appointment=appointment, master=master, period=return_period,
+                    page=return_page,
+                ),
+            )
+        ]
+        for master in options.masters
+    ]
+    rows.append([InlineKeyboardButton(text=_label("back", language), callback_data=back)])
+    rows.append([_main_button(language)])
+    return BotMasterWorkspaceReply(
+        text=text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows)
+    )
+
+
+def build_master_move_confirmation_reply(
+    *,
+    partner: Partner,
+    actor: User,
+    appointment_id: UUID,
+    booking_resource_id: UUID,
+    return_period: str,
+    return_page: int = 1,
+) -> BotMasterWorkspaceReply:
+    """Ask before the client is told about a new master."""
+
+    access = _staff_access(actor, partner)
+    _validate_period(return_period)
+    appointment = _workspace_appointment(
+        partner=partner, access=access, code="bookings.manage", appointment_id=appointment_id
+    )
+    master = _move_target(partner=partner, booking_resource_id=booking_resource_id)
+    language = partner.default_language
+    local_start = to_partner_time(appointment.start_at, partner.timezone)
+    return BotMasterWorkspaceReply(
+        text=_render(
+            partner=partner,
+            key="master.workspace_move_confirm",
+            language=language,
+            context={
+                "client_name": appointment.client_profile.display_name,
+                "date": local_start.date().isoformat(),
+                "time": local_start.strftime("%H:%M"),
+                "master_name": master.name,
+            },
+        ),
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text=_label("move_master_go", language),
+                        callback_data=_move_callback(
+                            "mvgo", appointment=appointment, master=master,
+                            period=return_period, page=return_page,
+                        ),
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text=_label("back", language),
+                        callback_data=_appointment_callback(
+                            "mv", appointment=appointment, period=return_period, page=return_page
+                        ),
+                    )
+                ],
+                [_main_button(language)],
+            ]
+        ),
+    )
+
+
+def move_master_appointment_reply(
+    *,
+    partner: Partner,
+    actor: User,
+    appointment_id: UUID,
+    booking_resource_id: UUID,
+    return_period: str,
+    return_page: int = 1,
+    now: datetime | None = None,
+) -> BotMasterWorkspaceReply:
+    """Give the booking to the chosen master through the shared service."""
+
+    access = _staff_access(actor, partner)
+    _validate_period(return_period)
+    appointment = _workspace_appointment(
+        partner=partner, access=access, code="bookings.manage", appointment_id=appointment_id
+    )
+    master = _move_target(partner=partner, booking_resource_id=booking_resource_id)
+    language = partner.default_language
+    try:
+        with translation.override(language):
+            moved = move_appointment_to_master(
+                actor=actor, appointment=appointment, booking_resource=master, now=now
+            )
+    except ValidationError as exc:
+        with translation.override(language):
+            reason = " ".join(str(message) for message in exc.messages)
+        choice = build_master_move_choice_reply(
+            partner=partner,
+            actor=actor,
+            appointment_id=appointment.id,
+            return_period=return_period,
+            return_page=return_page,
+            now=now,
+        )
+        return BotMasterWorkspaceReply(
+            text=f"{reason}\n\n{choice.text}", reply_markup=choice.reply_markup
+        )
+    details = build_master_appointment_detail_reply(
+        partner=partner,
+        actor=actor,
+        appointment_id=moved.id,
+        return_period=return_period,
+        return_page=return_page,
+        now=now,
+    )
+    done = _render(
+        partner=partner,
+        key="master.workspace_move_done",
+        language=language,
+        context={"master_name": master.name},
+    )
+    return BotMasterWorkspaceReply(
+        text=f"{done}\n\n{details.text}", reply_markup=details.reply_markup
+    )
+
+
+def _move_target(*, partner: Partner, booking_resource_id: UUID) -> BookingResource:
+    master = BookingResource.objects.filter(partner=partner, id=booking_resource_id).first()
+    if master is None:
+        raise ValidationError({"booking_resource": "Master was not found."})
+    return master
+
+
+def _move_callback(
+    action: str, *, appointment: Appointment, master: BookingResource, period: str, page: int
+) -> str:
+    # Two ids do not fit Telegram's 64 bytes as hex; base64url keeps them at 22 characters each.
+    return _callback(action, _short_uuid(appointment.id), _short_uuid(master.id), period, page)
+
+
+def _short_uuid(value: UUID) -> str:
+    return base64.urlsafe_b64encode(value.bytes).rstrip(b"=").decode("ascii")
+
+
+def _parse_short_uuid(value: str) -> UUID:
+    try:
+        raw = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+        return UUID(bytes=raw)
+    except (ValueError, TypeError) as exc:
+        raise ValidationError({"callback": "Unsupported callback."}) from exc
+
+
 def master_workspace_reply_from_callback_data(
     *,
     partner: Partner,
@@ -1547,6 +1759,27 @@ def master_workspace_reply_from_callback_data(
         if parts[1] == "note":
             return build_master_private_note_prompt_reply(**kwargs)
         return update_master_private_note_reply(private_master_note="", **kwargs)
+    if len(parts) == 5 and parts[1] == "mv":
+        return build_master_move_choice_reply(
+            partner=partner,
+            actor=actor,
+            appointment_id=_parse_uuid(parts[2]),
+            return_period=parts[3],
+            return_page=_parse_page(parts[4]),
+            now=now,
+        )
+    if len(parts) == 6 and parts[1] in {"mvto", "mvgo"}:
+        kwargs = {
+            "partner": partner,
+            "actor": actor,
+            "appointment_id": _parse_short_uuid(parts[2]),
+            "booking_resource_id": _parse_short_uuid(parts[3]),
+            "return_period": parts[4],
+            "return_page": _parse_page(parts[5]),
+        }
+        if parts[1] == "mvto":
+            return build_master_move_confirmation_reply(**kwargs)
+        return move_master_appointment_reply(now=now, **kwargs)
     if len(parts) == 5 and parts[1] == "message":
         return build_master_appointment_message_prompt_reply(
             partner=partner,
@@ -1976,6 +2209,16 @@ def _label(key: str, language: str) -> str:
             "uk": "Запропонувати зміни послуг",
             "ru": "Предложить изменения услуг",
             "en": "Propose service changes",
+        },
+        "move_master": {
+            "uk": "Передати іншому майстру",
+            "ru": "Передать другому мастеру",
+            "en": "Move to another master",
+        },
+        "move_master_go": {
+            "uk": "Передати запис",
+            "ru": "Передать запись",
+            "en": "Move booking",
         },
         "today": {"uk": "Сьогодні", "ru": "Сегодня", "en": "Today"},
         "tomorrow": {"uk": "Завтра", "ru": "Завтра", "en": "Tomorrow"},

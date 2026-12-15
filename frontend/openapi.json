@@ -1162,6 +1162,12 @@
             "title": "Can Edit Private Note",
             "type": "boolean"
           },
+          "can_move_master": {
+            "default": false,
+            "description": "Salon: the booking can go to another master (move-masters)",
+            "title": "Can Move Master",
+            "type": "boolean"
+          },
           "can_propose_changes": {
             "title": "Can Propose Changes",
             "type": "boolean"
@@ -1269,6 +1275,17 @@
             },
             "title": "Lines",
             "type": "array"
+          },
+          "master_id": {
+            "default": "",
+            "description": "The salon master of the booking",
+            "title": "Master Id",
+            "type": "string"
+          },
+          "master_name": {
+            "default": "",
+            "title": "Master Name",
+            "type": "string"
           },
           "master_proposal": {
             "anyOf": [
@@ -1630,6 +1647,66 @@
           "partner"
         ],
         "title": "MeOut",
+        "type": "object"
+      },
+      "MoveMasterIn": {
+        "properties": {
+          "master_id": {
+            "title": "Master Id",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "description": "Activity log only",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "master_id"
+        ],
+        "title": "MoveMasterIn",
+        "type": "object"
+      },
+      "MoveMasterOptionOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "MoveMasterOptionOut",
+        "type": "object"
+      },
+      "MoveMastersOut": {
+        "properties": {
+          "blocked": {
+            "default": "",
+            "description": "Why nobody is offered: not_movable, pending_proposal or no_free_master",
+            "title": "Blocked",
+            "type": "string"
+          },
+          "masters": {
+            "items": {
+              "$ref": "#/components/schemas/MoveMasterOptionOut"
+            },
+            "title": "Masters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "masters"
+        ],
+        "title": "MoveMastersOut",
         "type": "object"
       },
       "NoteIn": {
@@ -5156,6 +5233,210 @@
           }
         ],
         "summary": "Add the client's unpaid debts that were shown (send their fingerprint)",
+        "tags": [
+          "master"
+        ]
+      }
+    },
+    "/api/app/v1/master/appointments/{appointment_id}/move-master": {
+      "post": {
+        "operationId": "apps_app_api_master_move_master",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "appointment_id",
+            "required": true,
+            "schema": {
+              "title": "Appointment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveMasterIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAppointmentDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Salon: give the booking to another master (time, services and price stay)",
+        "tags": [
+          "master"
+        ]
+      }
+    },
+    "/api/app/v1/master/appointments/{appointment_id}/move-masters": {
+      "get": {
+        "operationId": "apps_app_api_master_move_masters",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "appointment_id",
+            "required": true,
+            "schema": {
+              "title": "Appointment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveMastersOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Salon: masters this booking can go to now (they do every service and are free)",
         "tags": [
           "master"
         ]

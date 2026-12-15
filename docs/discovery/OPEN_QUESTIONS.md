@@ -27,10 +27,6 @@ reschedule keeps the master, one location); each may change before its phase sta
   data imports); whether it is one app with an owner tab or a separate entry button. Since
   2026-12-11 these screens follow team roles (`team.permissions`), so an administrator with a
   salon right can use them too.
-- Moving a booking to another master (built 2026-12-15, admin only): whether the move should
-  also take the new master's own price and duration for the services (now it keeps the booking's
-  price and duration, so the client's terms never change without asking), and whether the bot
-  and the Mini App should offer the move (the service `appointments.master_moves` is ready).
 - Before the store apps (phase 6): one Botera app or a branded app per partner (Apple accepts
   template apps only from the content provider, guideline 4.2.6); the login method without
   Telegram; in-app account deletion, which Apple requires and which reopens the deferred
@@ -55,6 +51,10 @@ Still open:
 - Global broadcast safety limits and alerting thresholds beyond the worker health dashboard.
 
 ## Resolved During Later Consistency Passes
+
+- 2026-12-15: Moving a booking to another master keeps the booking's price and duration, as in
+  the admin, and the move is offered in the bot and the Mini App too, through the same service
+  (user: "вариант А - как в админке", "да делать").
 
 - 2026-12-11: Partners can give the Mini App their own main color and a light background tint
   in admin (user: "что б партнеры могли чуть в свои цвета мини апп приводить"); light or dark

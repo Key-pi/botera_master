@@ -448,7 +448,11 @@ right it shows hours only, and `can_edit_hours` says whether the person may chan
 Schedule writes (`windows`, `blocked`, template apply, copy) take the same `master` query.
 The working lists name each booking's master (`master_id`, `master_name`) and take an optional
 `master` query that narrows them to one calendar the role may see (salons phase 4); the app
-shows a strip with "All masters" above a list when there are several.
+shows a strip with "All masters" above a list when there are several. The card names the
+booking's master (`master_id`, `master_name`) and, when `actions.can_move_master`, offers
+moving it: `GET /master/appointments/{id}/move-masters` lists who can take it now (or a
+`blocked` code: `not_movable`, `pending_proposal`, `no_free_master`), `POST …/move-master`
+with `{master_id}` moves it through `appointments.master_moves`.
 The app shows a strip of masters above the calendar when there are several, hides Requests and
 Bookings without the bookings right and Schedule without the hours right, and the bot offers
 members the app button.

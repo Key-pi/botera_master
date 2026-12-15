@@ -328,3 +328,117 @@ def test_every_recorded_audit_event_has_an_activity_title():
                 recorded.add(literal.group(1))
     assert recorded, "no audit events found"
     assert sorted(recorded - set(EVENT_PRESENTATIONS)) == []
+
+
+def _buttons(reply):
+    return [button for row in reply.reply_markup.inline_keyboard for button in row]
+
+
+@pytest.mark.django_db
+def test_the_bot_moves_a_booking_through_the_shared_service(salon):
+    from apps.bot.master_workspace import (
+        build_master_appointment_detail_reply,
+        master_workspace_reply_from_callback_data,
+    )
+
+    partner, owner = salon["partner"], salon["owner"]
+    booking = _book(salon, salon["resource"], 10, 894130)
+    card = build_master_appointment_detail_reply(
+        partner=partner, actor=owner, appointment_id=booking.id, return_period="u"
+    )
+    move = next(b for b in _buttons(card) if b.callback_data.startswith("mw:mv:"))
+
+    def press(data):
+        return master_workspace_reply_from_callback_data(partner=partner, actor=owner, data=data)
+
+    choice = press(move.callback_data)
+    targets = [b for b in _buttons(choice) if b.callback_data.startswith("mw:mvto:")]
+    # Olena does not do the service; only Anna is offered. Two ids still fit Telegram's 64 bytes.
+    assert [b.text for b in targets] == ["Anna"]
+    assert all(len(b.callback_data.encode()) <= 64 for b in _buttons(choice))
+
+    confirm = press(targets[0].callback_data)
+    assert "Anna" in confirm.text
+    go = next(b for b in _buttons(confirm) if b.callback_data.startswith("mw:mvgo:"))
+    done = press(go.callback_data)
+    booking.refresh_from_db()
+    assert booking.booking_resource == salon["anna"]
+    assert "Anna" in done.text.splitlines()[0]
+    assert AuditEvent.objects.filter(event_type="appointment.master_changed").count() == 1
+
+    # A master's role manages only their own calendar: no move on their card.
+    member_card = build_master_appointment_detail_reply(
+        partner=partner,
+        actor=salon["anna_member"].user,
+        appointment_id=booking.id,
+        return_period="u",
+    )
+    assert not any(b.callback_data.startswith("mw:mv:") for b in _buttons(member_card))
+
+
+@pytest.mark.django_db
+def test_the_bot_says_why_nobody_can_take_the_booking(salon):
+    from apps.bot.master_workspace import (
+        build_master_appointment_detail_reply,
+        master_workspace_reply_from_callback_data,
+    )
+
+    partner, owner = salon["partner"], salon["owner"]
+    booking = _book(salon, salon["resource"], 10, 894131)
+    card = build_master_appointment_detail_reply(
+        partner=partner, actor=owner, appointment_id=booking.id, return_period="u"
+    )
+    move = next(b for b in _buttons(card) if b.callback_data.startswith("mw:mv:"))
+    choice = master_workspace_reply_from_callback_data(
+        partner=partner, actor=owner, data=move.callback_data
+    )
+    target = next(b for b in _buttons(choice) if b.callback_data.startswith("mw:mvto:"))
+    confirm = master_workspace_reply_from_callback_data(
+        partner=partner, actor=owner, data=target.callback_data
+    )
+    go = next(b for b in _buttons(confirm) if b.callback_data.startswith("mw:mvgo:"))
+
+    _book(salon, salon["anna"], 10, 894132)  # Anna is taken meanwhile
+    late = master_workspace_reply_from_callback_data(
+        partner=partner, actor=owner, data=go.callback_data
+    )
+    booking.refresh_from_db()
+    assert booking.booking_resource == salon["resource"]
+    assert late.text.startswith("У цього майстра на цей час інший запис.")
+    assert "Немає іншого майстра" in late.text
+    assert not any(b.callback_data.startswith("mw:mvto:") for b in _buttons(late))
+
+
+@pytest.mark.django_db
+def test_the_mini_app_moves_a_booking_through_the_shared_service(client, salon, token_keys):  # noqa: F811
+    from tests.app_api_support import Api, _login
+
+    booking = _book(salon, salon["resource"], 10, 894140)
+    owner = Api(client, _login(client, salon, user_id=894000))
+    path = f"/master/appointments/{booking.id}"
+    card = owner.get(path).json()
+    assert card["actions"]["can_move_master"] is True
+    assert card["master_name"] == salon["resource"].name
+    options = owner.get(f"{path}/move-masters").json()
+    assert options == {"masters": [{"id": str(salon["anna"].id), "name": "Anna"}], "blocked": ""}
+
+    # Olena does not do the service: the service refuses her even if a client sends her id.
+    refused = owner.post(f"{path}/move-master", {"master_id": str(salon["olena"].id)})
+    assert refused.status_code == 400 and refused.json()["code"] == "validation_error"
+
+    moved = owner.post(f"{path}/move-master", {"master_id": str(salon["anna"].id)})
+    assert moved.status_code == 200
+    booking.refresh_from_db()
+    assert booking.booking_resource == salon["anna"]
+    assert moved.json()["master_name"] == "Anna"
+    assert moved.json()["actions"]["can_move_master"] is True  # back to the main calendar is fine
+    assert AuditEvent.objects.filter(event_type="appointment.master_changed").count() == 1
+
+    # A master's role: no move on the card, and the endpoint refuses.
+    anna = Api(client, _login(client, salon, user_id=894001))
+    assert anna.get(path).json()["actions"]["can_move_master"] is False
+    assert anna.get(f"{path}/move-masters").json() == {"masters": [], "blocked": "not_movable"}
+    denied = anna.post(f"{path}/move-master", {"master_id": str(salon["resource"].id)})
+    assert denied.status_code == 403
+    booking.refresh_from_db()
+    assert booking.booking_resource == salon["anna"]

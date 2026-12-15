@@ -642,14 +642,15 @@ Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
   morning digest lists only what they may see. Client messages still go to the owner.
 - Salon day: the admin shows one day with a column per active master (working hours, blocked
   time, bookings) on one time grid; a booking opens its card in the calendar.
-- Moving a booking to another master (admin, booking card): only a future requested or confirmed
-  booking, and only to an active master of the same salon who does every service of the booking,
-  works at that time and is free; a pending proposal is cancelled first. The time, services,
+- Moving a booking to another master (booking card in the admin, the bot and the Mini App): only a
+  future requested or confirmed booking, and only to an active master of the same salon who does
+  every service of the booking, works at that time and is free; every channel lists the same
+  masters, and a pending proposal is cancelled first. The time, services,
   price and duration stay the same. The person needs the right to manage bookings on both
   calendars. The client is told the booking is now with another master (the message names the
   master); the new master, if joined, is told the booking was handed to them; the reminder
-  before the booking goes to the new master. The owner gets no handover notice. Not yet in the
-  bot or the Mini App.
+  before the booking goes to the new master. The owner gets no handover notice. The bot and the
+  Mini App ask before the move; a master's own card in a salon names the booking's master.
 - Finance by master: in a salon, the finance report also shows, per master, completed visits and
   their services, no-shows, and upcoming confirmed bookings with their expected services.
   Penalties and expenses are not split.
@@ -721,7 +722,7 @@ Mini App), separately for clients and for the master; both are off by default (u
 - The confirmed conceptual schema is `SystemTemplate(key, language)` plus `PartnerTemplateOverride(partner, key, language)`.
 - System templates define default text/label, content type, allowed placeholders, and whether the template is required.
 - Partner overrides are optional and language-specific.
-- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (182 keys on 2026-12-15, 97 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
+- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (185 keys on 2026-12-15, 97 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
 - Partner should have broad control over bot content in MVP, including as many user-facing bot messages and button labels as is practical for the initial release.
 - MVP editable content should include booking flow, reminders, cancellation/reschedule, client profile, broadcast buttons, contact master, penalties, and no-show related messages/buttons.
 - MVP editable content key groups start with: start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.

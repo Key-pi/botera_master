@@ -6329,8 +6329,8 @@ msgstr "Передати іншому майстру"
 msgid "New master"
 msgstr "Новий майстер"
 
-msgid "Only masters who do every service of this booking are listed."
-msgstr "У списку лише майстри, які роблять усі послуги цього запису."
+msgid "Only masters who do every service of this booking and are free then are listed."
+msgstr "У списку лише майстри, які роблять усі послуги цього запису й вільні в цей час."
 
 msgid "For the activity log only; the client is not shown it."
 msgstr "Лише для журналу дій; клієнт цього не бачить."
@@ -6348,8 +6348,8 @@ msgstr "Зараз у майстра"
 msgid "The booking keeps its time, services and price. The new master must do every service, work at that time and be free. The client gets a message naming the new master."
 msgstr "Час, послуги й ціна запису не змінюються. Новий майстер має робити всі послуги, працювати в цей час і бути вільним. Клієнт отримає повідомлення з іменем нового майстра."
 
-msgid "No other active master does every service of this booking."
-msgstr "Жоден інший активний майстер не робить усіх послуг цього запису."
+msgid "No other master does every service of this booking and is free then."
+msgstr "Немає іншого майстра, який робить усі послуги цього запису й вільний у цей час."
 
 msgid "Move booking"
 msgstr "Передати запис"

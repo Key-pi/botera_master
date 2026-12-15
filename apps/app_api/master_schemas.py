@@ -117,6 +117,9 @@ class MasterActionsOut(Schema):
     can_propose_changes: bool
     can_change_directly: bool
     can_edit_private_note: bool
+    can_move_master: bool = Field(
+        default=False, description="Salon: the booking can go to another master (move-masters)"
+    )
     penalty_offers: list[PenaltyOfferOut]
     applied_penalty_amount: int = Field(description="Active debts added to this appointment")
     applicable_debts: list[PenaltyOut]
@@ -132,6 +135,8 @@ class MasterAppointmentDetailOut(Schema):
     start_at: str
     end_at: str
     is_near_fit: bool
+    master_id: str = Field(default="", description="The salon master of the booking")
+    master_name: str = ""
     client: MasterClientOut
     lines: list[EditableLineOut]
     service_total_amount: int
@@ -144,6 +149,24 @@ class MasterAppointmentDetailOut(Schema):
     actions: MasterActionsOut
     master_proposal: ProposalOut | None = None
     client_request: ProposalOut | None = None
+
+
+class MoveMasterOptionOut(Schema):
+    id: str
+    name: str
+
+
+class MoveMastersOut(Schema):
+    masters: list[MoveMasterOptionOut]
+    blocked: str = Field(
+        default="",
+        description="Why nobody is offered: not_movable, pending_proposal or no_free_master",
+    )
+
+
+class MoveMasterIn(Schema):
+    master_id: str
+    reason: str = Field(default="", max_length=500, description="Activity log only")
 
 
 class StatusIn(Schema):

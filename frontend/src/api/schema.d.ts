@@ -435,6 +435,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/v1/master/appointments/{appointment_id}/move-master": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Salon: give the booking to another master (time, services and price stay) */
+        post: operations["apps_app_api_master_move_master"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/master/appointments/{appointment_id}/move-masters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Salon: masters this booking can go to now (they do every service and are free) */
+        get: operations["apps_app_api_master_move_masters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/v1/master/appointments/{appointment_id}/note": {
         parameters: {
             query?: never;
@@ -1435,6 +1469,12 @@ export interface components {
             can_change_directly: boolean;
             /** Can Edit Private Note */
             can_edit_private_note: boolean;
+            /**
+             * Can Move Master
+             * @description Salon: the booking can go to another master (move-masters)
+             * @default false
+             */
+            can_move_master: boolean;
             /** Can Propose Changes */
             can_propose_changes: boolean;
             /** Can Propose Time */
@@ -1475,6 +1515,17 @@ export interface components {
             is_near_fit: boolean;
             /** Lines */
             lines: components["schemas"]["EditableLineOut"][];
+            /**
+             * Master Id
+             * @description The salon master of the booking
+             * @default
+             */
+            master_id: string;
+            /**
+             * Master Name
+             * @default
+             */
+            master_name: string;
             master_proposal?: components["schemas"]["ProposalOut"] | null;
             /** Penalties Total Amount */
             penalties_total_amount: number;
@@ -1626,6 +1677,35 @@ export interface components {
              * @default false
              */
             tint_background: boolean;
+        };
+        /** MoveMasterIn */
+        MoveMasterIn: {
+            /** Master Id */
+            master_id: string;
+            /**
+             * Reason
+             * @description Activity log only
+             * @default
+             */
+            reason: string;
+        };
+        /** MoveMasterOptionOut */
+        MoveMasterOptionOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** MoveMastersOut */
+        MoveMastersOut: {
+            /**
+             * Blocked
+             * @description Why nobody is offered: not_movable, pending_proposal or no_free_master
+             * @default
+             */
+            blocked: string;
+            /** Masters */
+            masters: components["schemas"]["MoveMasterOptionOut"][];
         };
         /** NoteIn */
         NoteIn: {
@@ -3933,6 +4013,162 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MasterAppointmentDetailOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_master_move_master: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveMasterIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterAppointmentDetailOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_master_move_masters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveMastersOut"];
                 };
             };
             /** @description Bad Request */

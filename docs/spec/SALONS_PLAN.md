@@ -236,7 +236,12 @@ Phase 4, 2026-12-15 (the owner's overview; `tests/test_salon_owner.py`):
   be cancelled first. The person needs the bookings manage right on both calendars. Audit event
   `appointment.master_changed`. The client gets `appointment.master_changed` (with the master
   line), the new master (when joined) gets `master.appointment_assigned`, the reminder before the
-  booking goes to the new master; the owner gets no handover notice. Admin only for now.
+  booking goes to the new master; the owner gets no handover notice. Same day: the move is in
+  the bot (booking card, a list of masters, then a confirmation) and the Mini App (card button,
+  `GET …/move-masters`, `POST …/move-master`); all three channels list masters through
+  `master_move_options` (services, the person's rights on that calendar, free time), so a choice
+  offered anywhere passes the service unless something changed meanwhile. The Mini App card
+  also names the booking's master in a salon.
 - Finance by master (`finance.selectors.finance_report_by_master`): in a salon, the finance
   report adds a table per master: completed visits and their services, no-shows, upcoming
   confirmed bookings and their expected services. Penalties and expenses stay salon-wide.

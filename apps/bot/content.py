@@ -598,6 +598,48 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         editable=False,
     ),
     _definition(
+        "master.workspace_move_choose",
+        uk=(
+            "Кому передати запис клієнта {client_name} на {date} о {time}? "
+            "Час, послуги й ціна не зміняться."
+        ),
+        ru=(
+            "Кому передать запись клиента {client_name} на {date} в {time}? "
+            "Время, услуги и цена не изменятся."
+        ),
+        en=(
+            "Who should take {client_name}'s booking on {date} at {time}? "
+            "The time, services and price stay the same."
+        ),
+        placeholders=("client_name", "date", "time"),
+        editable=False,
+    ),
+    _definition(
+        "master.workspace_move_confirm",
+        uk=(
+            "Передати запис клієнта {client_name} на {date} о {time} майстру {master_name}? "
+            "Клієнт отримає повідомлення."
+        ),
+        ru=(
+            "Передать запись клиента {client_name} на {date} в {time} мастеру {master_name}? "
+            "Клиент получит сообщение."
+        ),
+        en=(
+            "Give {client_name}'s booking on {date} at {time} to {master_name}? "
+            "The client will get a message."
+        ),
+        placeholders=("client_name", "date", "time", "master_name"),
+        editable=False,
+    ),
+    _definition(
+        "master.workspace_move_done",
+        uk="Запис передано майстру {master_name}.",
+        ru="Запись передана мастеру {master_name}.",
+        en="The booking is now with {master_name}.",
+        placeholders=("master_name",),
+        editable=False,
+    ),
+    _definition(
         "master.workspace_status_confirm",
         uk="Підтвердити дію «{action}» для запису клієнта {client_name}?",
         ru="Подтвердить действие «{action}» для записи клиента {client_name}?",

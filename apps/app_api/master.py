@@ -43,6 +43,8 @@ from apps.app_api.master_schemas import (
     MasterAppointmentPageOut,
     MasterServiceOut,
     MasterSummaryOut,
+    MoveMasterIn,
+    MoveMastersOut,
     NoteIn,
     PenaltyIn,
     ProposeTimesIn,
@@ -60,6 +62,11 @@ from apps.appointments.client_booking import (
     create_requested_alternative_proposal,
 )
 from apps.appointments.direct_changes import change_appointment_directly
+from apps.appointments.master_moves import (
+    actor_may_offer_master_move,
+    master_move_options,
+    move_appointment_to_master,
+)
 from apps.appointments.models import Appointment
 from apps.appointments.proposals import (
     accept_appointment_proposal_option_as_partner,
@@ -94,6 +101,7 @@ from apps.finance.services import (
     settle_active_penalty_applications_for_appointment,
     waive_penalty_no_longer_matching_status,
 )
+from apps.schedule.models import BookingResource
 from apps.schedule.selectors import (
     CALENDAR_VIEW_WEEK,
     CALENDAR_VIEWS,
@@ -289,6 +297,39 @@ def private_note(request, appointment_id: str, payload: NoteIn):
         private_master_note=payload.note,
     )
     return _reloaded_detail(request, appointment)
+
+
+@router.get(
+    "/appointments/{appointment_id}/move-masters",
+    response={200: MoveMastersOut, **ERRORS},
+    summary="Salon: masters this booking can go to now (they do every service and are free)",
+)
+def move_masters(request, appointment_id: str):
+    appointment = _appointment(request, appointment_id)
+    options = master_move_options(actor=master_actor(request), appointment=appointment)
+    return {
+        "masters": [{"id": str(master.id), "name": master.name} for master in options.masters],
+        "blocked": options.blocked_code,
+    }
+
+
+@router.post(
+    "/appointments/{appointment_id}/move-master",
+    response={200: MasterAppointmentDetailOut, **ERRORS},
+    summary="Salon: give the booking to another master (time, services and price stay)",
+)
+def move_master(request, appointment_id: str, payload: MoveMasterIn):
+    actor = master_actor(request)
+    appointment = _appointment(request, appointment_id)
+    master = BookingResource.objects.filter(
+        partner=request.auth.partner, id=uuid_or_404(payload.master_id)
+    ).first()
+    if master is None:
+        raise Http404
+    moved = move_appointment_to_master(
+        actor=actor, appointment=appointment, booking_resource=master, reason=payload.reason
+    )
+    return _reloaded_detail(request, moved)
 
 
 # Proposing new times ----------------------------------------------------------------
@@ -602,7 +643,7 @@ def waive_outdated_penalty(request, penalty_id: str):
 # Output and lookup helpers --------------------------------------------------------
 
 
-def appointment_detail_out(appointment: Appointment, access=None) -> dict:
+def appointment_detail_out(appointment: Appointment, access=None, actor=None) -> dict:
     """The card; with ``access`` (a team member) only the actions the role allows."""
 
     actions = appointment_actions(appointment)
@@ -645,6 +686,8 @@ def appointment_detail_out(appointment: Appointment, access=None) -> dict:
         "start_at": appointment.start_at.isoformat(),
         "end_at": appointment.end_at.isoformat(),
         "is_near_fit": appointment.is_near_fit,
+        "master_id": str(appointment.booking_resource_id),
+        "master_name": appointment.booking_resource.name,
         "client": {
             "name": profile.display_name,
             "phone": profile.phone,
@@ -683,6 +726,8 @@ def appointment_detail_out(appointment: Appointment, access=None) -> dict:
             "can_propose_changes": actions.can_propose_changes and can_manage,
             "can_change_directly": actions.can_change_directly and can_manage,
             "can_edit_private_note": actions.can_edit_private_note and can_manage,
+            "can_move_master": actor is not None
+            and actor_may_offer_master_move(actor=actor, appointment=appointment),
             "penalty_offers": offers if can_penalize else [],
             "applied_penalty_amount": actions.active_penalty_amount if can_penalize else 0,
             "applicable_debts": (
@@ -732,6 +777,7 @@ def _reloaded_detail(request, appointment: Appointment) -> dict:
     return appointment_detail_out(
         _appointment(request, str(appointment.id)),
         access=None if access.is_owner else access,
+        actor=master_actor(request),
     )
 
 

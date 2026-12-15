@@ -224,7 +224,9 @@ class AppointmentMoveToMasterAdminForm(forms.Form):
         label=_("New master"),
         queryset=BookingResource.objects.none(),
         empty_label=None,
-        help_text=_("Only masters who do every service of this booking are listed."),
+        help_text=_(
+            "Only masters who do every service of this booking and are free then are listed."
+        ),
     )
     reason = forms.CharField(
         label=_("Reason"),
