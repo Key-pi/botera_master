@@ -639,9 +639,9 @@ def create_expense(
     description: str,
     currency: str = DEFAULT_CURRENCY,
 ) -> Expense:
-    """Create a manual partner expense for finance reports."""
+    """Create a manual partner expense for finance reports (``finance.reports`` for the salon)."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "finance.reports", require_all=True)
     details = validate_expense_input(
         date=date,
         amount=amount,
@@ -685,7 +685,7 @@ def update_expense(
     )
     with transaction.atomic():
         stored = Expense.objects.select_for_update().select_related("partner").get(id=expense.id)
-        ensure_partner_access(actor, stored.partner)
+        ensure_team_permission(actor, stored.partner, "finance.reports", require_all=True)
         stored.date = details.date
         stored.amount = details.amount
         stored.currency = details.currency
@@ -718,7 +718,7 @@ def delete_expense(
 
     with transaction.atomic():
         stored = Expense.objects.select_for_update().select_related("partner").get(id=expense.id)
-        ensure_partner_access(actor, stored.partner)
+        ensure_team_permission(actor, stored.partner, "finance.reports", require_all=True)
         _record_expense_audit(
             expense=stored,
             actor=actor,

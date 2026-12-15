@@ -181,3 +181,54 @@ class SalonClientOut(Schema):
 
 class WaiveIn(Schema):
     note: str = Field(default="", max_length=1000, description="Replaces the penalty note")
+
+
+class FinanceTotalsOut(Schema):
+    actual_service_revenue_amount: int
+    actual_penalty_revenue_amount: int
+    actual_revenue_amount: int
+    expected_service_revenue_amount: int
+    expected_penalty_revenue_amount: int
+    expected_revenue_amount: int
+    expense_amount: int
+    net_actual_amount: int
+
+
+class FinanceMasterOut(Schema):
+    master_id: str
+    master_name: str
+    completed_count: int
+    actual_service_revenue_amount: int
+    no_show_count: int
+    expected_count: int
+    expected_service_revenue_amount: int
+
+
+class ExpenseOut(Schema):
+    id: str
+    date: str
+    amount: int
+    currency: str
+    description: str
+
+
+class SalonFinanceOut(Schema):
+    period: str
+    date: str
+    start_date: str
+    end_date: str
+    previous_date: str
+    next_date: str
+    currency: str
+    totals: FinanceTotalsOut | None = Field(
+        default=None, description="Salon-wide totals; null when the role sees its own master only"
+    )
+    masters: list[FinanceMasterOut]
+    expenses: list[ExpenseOut]
+    can_edit_expenses: bool
+
+
+class ExpenseIn(Schema):
+    date: str = Field(description="YYYY-MM-DD, partner-local")
+    amount: int = Field(gt=0)
+    description: str = Field(max_length=255)

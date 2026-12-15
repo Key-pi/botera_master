@@ -505,7 +505,7 @@ Rules for every channel, the Mini App included:
 | Bot content overrides | `bot.services.set_partner_template_override`, `reset_partner_template_override`, `validate_partner_template_override` | — | yes | planned |
 | Bot token, launch, pause, connection check, master contacts | `bot.services.set_bot_token`, `activate_partner_bot`, `set_bot_status`, `check_bot_connection`, `create_master_contact_link`, `bind_master_contact_from_start_payload`, `update_master_contact` | binding through the signed `/start` link | yes | planned |
 | Broadcasts | `broadcasts.services` (`create_broadcast_campaign`, `update_broadcast_campaign`, `queue_broadcast_campaign`, `cancel_broadcast_campaign`, templates) | — | yes | planned |
-| Finance report and expenses | `finance.selectors.finance_report_for_partner`, by master `finance_report_by_master`; `finance.services.create_expense`, `update_expense`, `delete_expense` | — | yes | planned |
+| Finance report and expenses | `finance.selectors.finance_report_for_partner`, by master `finance_report_by_master`; `finance.services.create_expense`, `update_expense`, `delete_expense` (right `finance.reports` for every master) | — | yes | Salon tab > Finance (`/salon/finance`, `/salon/expenses`); an `own` grant sees its own master row |
 | Activity history of an appointment or client | `audit.selectors.recent_audit_events_for_targets`, `audit.presentation.local_activity_rows` | — | yes | planned |
 
 A dash means the channel does not offer the operation yet; adding it there means calling

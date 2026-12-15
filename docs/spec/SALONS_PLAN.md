@@ -107,8 +107,8 @@ a Channel Parity row, as for the rest of the product.
 5. Pilot with one salon.
 
 The owner, of a salon or a solo master, also runs the business from the Mini App (user,
-2026-12-11 and 2026-12-15): a Salon tab with masters, services and clients (built 2026-12-15),
-then finance, and booking and bot settings; see `MINI_APP_PLAN.md` > Phases (owner side).
+2026-12-11 and 2026-12-15): a Salon tab with masters, services, clients and finance (built
+2026-12-15), then booking and bot settings; see `MINI_APP_PLAN.md` > Phases (owner side).
 
 ## Built So Far
 

@@ -31,6 +31,9 @@ function salonTab(staff: Staff): Tab | null {
   if (sections.length === 1 && sections[0] === "clients") {
     return { route: { name: "salonClients" }, label: "salon.clients", icon: "profile" };
   }
+  if (sections.length === 1 && sections[0] === "finance") {
+    return { route: { name: "salonFinance" }, label: "salon.finance", icon: "list" };
+  }
   if (!sections.length) return null;
   return { route: { name: "salon" }, label: staff.masters.length > 1 ? "app.tab.salon" : "app.tab.business", icon: "salon" };
 }

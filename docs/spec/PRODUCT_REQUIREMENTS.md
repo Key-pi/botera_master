@@ -662,11 +662,14 @@ Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
   master to the team with the Master role), the service catalog (categories and services), and
   clients (search, a card with visits, spending, debts, the bookings the role may see and the
   team-only note; edit the name, phone, language and note; add a client without Telegram; mark
-  a penalty paid or waive it). A master with the Master role sees only clients who booked with
-  them, in a Clients tab. Next: finance, booking and bot settings. The bot token, the bot's texts, broadcasts
+  a penalty paid or waive it), and finance (income, expected income, expenses and what is left
+  for a day, week or month, by master in a salon; add, change and delete expenses). A master
+  with the Master role sees only clients who booked with them, in a Clients tab; a role with
+  reports for its own calendar sees only its own visits and income. Next: booking and bot
+  settings. The bot token, the bot's texts, broadcasts
   and imports stay in the web admin. Masters need the right "Masters and their services", the
   catalog "Services and prices", clients "Client cards" (adding a client: for every master),
-  penalties "Penalties"; the owner has every right, the team and client merges stay the owner's.
+  penalties "Penalties", finance "Income and reports" (expenses: for every master); the owner has every right, the team and client merges stay the owner's.
 
 ### Telegram Mini App
 

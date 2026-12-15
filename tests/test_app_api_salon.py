@@ -375,3 +375,62 @@ def test_penalties_are_settled_from_the_client_card(client, with_clients):
     # A penalty without a booking needs penalties for every master: the Master preset has none.
     anna = _api(client, context, MASTER_TG)
     assert anna.post(f"/salon/penalties/{debt.id}/paid").status_code == 403
+
+
+@pytest.mark.django_db
+def test_finance_shows_salon_totals_or_the_own_master_only(client, with_clients):
+    from apps.team.services import update_role
+
+    context = with_clients
+    owner = _api(client, context, OWNER_TG)
+    report = owner.get("/salon/finance", period="month", date=context["tomorrow"].isoformat())
+    body = report.json()
+    assert report.status_code == 200
+    assert body["totals"]["expected_service_revenue_amount"] == 80_000  # two bookings of 400
+    assert {row["master_name"] for row in body["masters"]} == {context["resource"].name, "Anna"}
+    assert body["can_edit_expenses"] is True
+    today = owner.get("/salon/finance", period="day").json()  # no date: the salon's today
+    assert today["start_date"] == today["end_date"] == today["date"]
+
+    # The Master preset has no reports; with an own grant, only Anna's own row and no totals.
+    anna = _api(client, context, MASTER_TG)
+    assert anna.get("/salon/finance").status_code == 403
+    member = TeamMember.objects.get(name="Anna", booking_resource=context["anna"])
+    update_role(
+        actor=context["owner"],
+        role=member.role,
+        name=member.role.name,
+        permissions={**member.role.permissions, "finance.reports": "own"},
+    )
+    own = anna.get("/salon/finance", period="month", date=context["tomorrow"].isoformat()).json()
+    assert own["totals"] is None and own["expenses"] == [] and own["can_edit_expenses"] is False
+    assert [row["master_name"] for row in own["masters"]] == ["Anna"]
+
+
+@pytest.mark.django_db
+def test_expenses_are_added_changed_and_deleted_through_the_admin_services(client, salon):
+    owner = _api(client, salon, OWNER_TG)
+    day = salon["tomorrow"].isoformat()
+    added = owner.post(
+        "/salon/expenses",
+        {"date": day, "amount": 120_000, "description": "Rent"},
+        key="expense-0001",
+    )
+    assert added.status_code == 201
+    expense = added.json()
+    report = owner.get("/salon/finance", period="day", date=day).json()
+    assert report["totals"]["expense_amount"] == 120_000
+    changed = owner.put(
+        f"/salon/expenses/{expense['id']}", {"date": day, "amount": 100_000, "description": "Rent"}
+    )
+    assert changed.json()["amount"] == 100_000
+    assert AuditEvent.objects.filter(event_type="expense.updated").count() == 1
+    gone = client.delete(f"/api/app/v1/salon/expenses/{expense['id']}", **owner.headers)
+    assert gone.status_code == 204
+    assert owner.get("/salon/finance", period="day", date=day).json()["expenses"] == []
+
+    manager = _api(client, salon, ADMIN_TG)  # salon rights, but no reports
+    refused = manager.post(
+        "/salon/expenses", {"date": day, "amount": 1, "description": "X"}, key="expense-0002"
+    )
+    assert refused.status_code == 403

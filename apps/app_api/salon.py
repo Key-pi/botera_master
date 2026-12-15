@@ -7,7 +7,7 @@ itself stays the owner's), so the admin, the bot and the Mini App never disagree
 
 from __future__ import annotations
 
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q
 from django.http import Http404
@@ -15,11 +15,13 @@ from django.utils import timezone
 from ninja import Header, Router, Status
 
 from apps.app_api.actors import staff_access
-from apps.app_api.common import uuid_or_404
+from apps.app_api.common import parse_date, uuid_or_404
 from apps.app_api.errors import AppApiError
 from apps.app_api.idempotency import run_idempotent
 from apps.app_api.master import master_actor
 from apps.app_api.salon_schemas import (
+    ExpenseIn,
+    ExpenseOut,
     MasterServicesIn,
     MasterServiceTermOut,
     SalonCatalogOut,
@@ -29,6 +31,7 @@ from apps.app_api.salon_schemas import (
     SalonClientOut,
     SalonClientPageOut,
     SalonClientUpdateIn,
+    SalonFinanceOut,
     SalonInviteOut,
     SalonMasterIn,
     SalonMasterOut,
@@ -39,7 +42,7 @@ from apps.app_api.salon_schemas import (
 )
 from apps.app_api.schemas import ErrorOut
 from apps.appointments.models import Appointment
-from apps.catalog.models import Service, ServiceCategory
+from apps.catalog.models import DEFAULT_CURRENCY, Service, ServiceCategory
 from apps.catalog.selectors import categories_for_partner, services_for_partner
 from apps.catalog.services import (
     create_service,
@@ -54,10 +57,30 @@ from apps.clients.selectors import (
     with_client_operational_annotations,
 )
 from apps.clients.services import create_manual_client_profile, update_client_profile
-from apps.finance.models import Penalty
-from apps.finance.services import mark_penalty_paid, waive_penalty
+from apps.finance.models import Expense, Penalty
+from apps.finance.selectors import (
+    FINANCE_PERIOD_DAY,
+    FINANCE_PERIOD_MONTH,
+    FINANCE_PERIOD_WEEK,
+    expenses_for_partner,
+    finance_period_window,
+    finance_report_by_master,
+    finance_report_for_partner,
+    shift_finance_period_anchor,
+)
+from apps.finance.services import (
+    create_expense,
+    delete_expense,
+    mark_penalty_paid,
+    update_expense,
+    waive_penalty,
+)
 from apps.schedule.models import BookingResource
-from apps.schedule.selectors import master_for_partner, master_service_rows
+from apps.schedule.selectors import (
+    master_for_partner,
+    master_service_rows,
+    partner_has_several_masters,
+)
 from apps.schedule.services import (
     MasterServiceTermsInput,
     create_master,
@@ -66,8 +89,9 @@ from apps.schedule.services import (
 )
 from apps.team.access import ensure_client_permission
 from apps.team.models import TeamMember
-from apps.team.permissions import PRESET_MASTER
+from apps.team.permissions import PRESET_MASTER, SCOPE_ALL
 from apps.team.services import add_team_member, create_team_invite, ensure_preset_roles
+from core.timezones import get_zone
 
 router = Router(tags=["salon"])
 ERRORS = {400: ErrorOut, 401: ErrorOut, 403: ErrorOut, 404: ErrorOut}
@@ -501,6 +525,153 @@ def penalty_waive(request, penalty_id: str, payload: WaiveIn):
     return _client_out(request, _client(request, str(penalty.client_profile_id)))
 
 
+# Finance ----------------------------------------------------------------------------
+
+FINANCE_PERIODS = (FINANCE_PERIOD_DAY, FINANCE_PERIOD_WEEK, FINANCE_PERIOD_MONTH)
+
+
+@router.get(
+    "/finance",
+    response={200: SalonFinanceOut, **ERRORS},
+    summary="Revenue, expected revenue, expenses for a day, week or month (by master in salons)",
+)
+def finance(request, period: str = FINANCE_PERIOD_MONTH, date: str | None = None):
+    access = staff_access(request.auth)
+    scope = access.scope("finance.reports")
+    if scope is None:
+        raise AppApiError(status=403, code="forbidden", message="This role does not allow that.")
+    if period not in FINANCE_PERIODS:
+        raise ValidationError({"period": "Use day, week or month."})
+    partner = request.auth.partner
+    now = timezone.now()
+    today = timezone.localtime(now, get_zone(partner.timezone)).date()
+    anchor = parse_date(date) if date else today
+    window = finance_period_window(period=period, anchor_date=anchor)
+    everyone = scope == SCOPE_ALL
+    masters_rows = finance_report_by_master(
+        partner=partner,
+        start_date=window.start_date,
+        end_date=window.end_date,
+        currency=DEFAULT_CURRENCY,
+        now=now,
+    )
+    if not everyone:
+        # ``own``: the member's own calendar only; salon totals and expenses stay hidden.
+        masters_rows = tuple(
+            row for row in masters_rows if row.master_id == access.own_resource_id
+        )
+    elif not partner_has_several_masters(partner):
+        masters_rows = ()
+    totals = None
+    expenses = []
+    if everyone:
+        report = finance_report_for_partner(
+            partner=partner,
+            start_date=window.start_date,
+            end_date=window.end_date,
+            currency=DEFAULT_CURRENCY,
+            now=now,
+        )
+        totals = {
+            field: getattr(report, field)
+            for field in (
+                "actual_service_revenue_amount",
+                "actual_penalty_revenue_amount",
+                "actual_revenue_amount",
+                "expected_service_revenue_amount",
+                "expected_penalty_revenue_amount",
+                "expected_revenue_amount",
+                "expense_amount",
+                "net_actual_amount",
+            )
+        }
+        expenses = [
+            _expense_out(item)
+            for item in expenses_for_partner(
+                partner=partner, start_date=window.start_date, end_date=window.end_date
+            ).order_by("-date", "-created_at")
+        ]
+    return {
+        "period": period,
+        "date": anchor.isoformat(),
+        "start_date": window.start_date.isoformat(),
+        "end_date": window.end_date.isoformat(),
+        "previous_date": shift_finance_period_anchor(
+            period=period, anchor_date=anchor, steps=-1
+        ).isoformat(),
+        "next_date": shift_finance_period_anchor(
+            period=period, anchor_date=anchor, steps=1
+        ).isoformat(),
+        "currency": DEFAULT_CURRENCY,
+        "totals": totals,
+        "masters": [
+            {
+                "master_id": str(row.master_id),
+                "master_name": row.master_name,
+                "completed_count": row.completed_count,
+                "actual_service_revenue_amount": row.actual_service_revenue_amount,
+                "no_show_count": row.no_show_count,
+                "expected_count": row.expected_count,
+                "expected_service_revenue_amount": row.expected_service_revenue_amount,
+            }
+            for row in masters_rows
+        ],
+        "expenses": expenses,
+        "can_edit_expenses": everyone and not access.read_only,
+    }
+
+
+@router.post(
+    "/expenses",
+    response={201: ExpenseOut, 200: ExpenseOut, **ERRORS},
+    summary="Add an expense (send the Idempotency-Key header)",
+)
+def add_expense(
+    request,
+    payload: ExpenseIn,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    actor = master_actor(request)
+    partner = request.auth.partner
+
+    def handler():
+        expense = create_expense(
+            actor=actor,
+            partner=partner,
+            date=parse_date(payload.date),
+            amount=payload.amount,
+            description=payload.description,
+        )
+        return 201, _expense_out(expense)
+
+    del idempotency_key  # read by run_idempotent from the request headers
+    status, body = run_idempotent(
+        request, scope="salon-expense", payload=payload.dict(), handler=handler
+    )
+    return Status(status, body)
+
+
+@router.put("/expenses/{expense_id}", response={200: ExpenseOut, **ERRORS}, summary="Change")
+def change_expense(request, expense_id: str, payload: ExpenseIn):
+    actor = master_actor(request)
+    updated = update_expense(
+        actor=actor,
+        expense=_expense(request, expense_id),
+        date=parse_date(payload.date),
+        amount=payload.amount,
+        description=payload.description,
+    )
+    return _expense_out(updated)
+
+
+@router.delete(
+    "/expenses/{expense_id}", response={204: None, **ERRORS}, summary="Delete an expense"
+)
+def remove_expense(request, expense_id: str):
+    delete_expense(actor=master_actor(request), expense=_expense(request, expense_id))
+    return Status(204, None)
+
+
 # Helpers ----------------------------------------------------------------------------
 
 
@@ -706,4 +877,23 @@ def _penalty_out(access, penalty: Penalty) -> dict:
         "note": penalty.note,
         "appointment_id": str(appointment.id) if appointment is not None else None,
         "can_settle": allowed and penalty.status in open_statuses and not access.read_only,
+    }
+
+
+def _expense(request, expense_id: str) -> Expense:
+    expense = Expense.objects.filter(
+        partner=request.auth.partner, id=uuid_or_404(expense_id)
+    ).first()
+    if expense is None:
+        raise Http404
+    return expense
+
+
+def _expense_out(expense: Expense) -> dict:
+    return {
+        "id": str(expense.id),
+        "date": expense.date.isoformat(),
+        "amount": expense.amount,
+        "currency": expense.currency,
+        "description": expense.description,
     }

@@ -999,6 +999,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/v1/salon/expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add an expense (send the Idempotency-Key header) */
+        post: operations["apps_app_api_salon_add_expense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/salon/expenses/{expense_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change */
+        put: operations["apps_app_api_salon_change_expense"];
+        post?: never;
+        /** Delete an expense */
+        delete: operations["apps_app_api_salon_remove_expense"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/salon/finance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Revenue, expected revenue, expenses for a day, week or month (by master in salons) */
+        get: operations["apps_app_api_salon_finance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/v1/salon/masters": {
         parameters: {
             query?: never;
@@ -1665,6 +1717,67 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** ExpenseIn */
+        ExpenseIn: {
+            /** Amount */
+            amount: number;
+            /**
+             * Date
+             * @description YYYY-MM-DD, partner-local
+             */
+            date: string;
+            /** Description */
+            description: string;
+        };
+        /** ExpenseOut */
+        ExpenseOut: {
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+            /** Date */
+            date: string;
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+        };
+        /** FinanceMasterOut */
+        FinanceMasterOut: {
+            /** Actual Service Revenue Amount */
+            actual_service_revenue_amount: number;
+            /** Completed Count */
+            completed_count: number;
+            /** Expected Count */
+            expected_count: number;
+            /** Expected Service Revenue Amount */
+            expected_service_revenue_amount: number;
+            /** Master Id */
+            master_id: string;
+            /** Master Name */
+            master_name: string;
+            /** No Show Count */
+            no_show_count: number;
+        };
+        /** FinanceTotalsOut */
+        FinanceTotalsOut: {
+            /** Actual Penalty Revenue Amount */
+            actual_penalty_revenue_amount: number;
+            /** Actual Revenue Amount */
+            actual_revenue_amount: number;
+            /** Actual Service Revenue Amount */
+            actual_service_revenue_amount: number;
+            /** Expected Penalty Revenue Amount */
+            expected_penalty_revenue_amount: number;
+            /** Expected Revenue Amount */
+            expected_revenue_amount: number;
+            /** Expected Service Revenue Amount */
+            expected_service_revenue_amount: number;
+            /** Expense Amount */
+            expense_amount: number;
+            /** Net Actual Amount */
+            net_actual_amount: number;
+        };
         /** MasterActionsOut */
         MasterActionsOut: {
             /** Applicable Debts */
@@ -2279,6 +2392,31 @@ export interface components {
              * @default
              */
             private_note: string;
+        };
+        /** SalonFinanceOut */
+        SalonFinanceOut: {
+            /** Can Edit Expenses */
+            can_edit_expenses: boolean;
+            /** Currency */
+            currency: string;
+            /** Date */
+            date: string;
+            /** End Date */
+            end_date: string;
+            /** Expenses */
+            expenses: components["schemas"]["ExpenseOut"][];
+            /** Masters */
+            masters: components["schemas"]["FinanceMasterOut"][];
+            /** Next Date */
+            next_date: string;
+            /** Period */
+            period: string;
+            /** Previous Date */
+            previous_date: string;
+            /** Start Date */
+            start_date: string;
+            /** @description Salon-wide totals; null when the role sees its own master only */
+            totals?: components["schemas"]["FinanceTotalsOut"] | null;
         };
         /** SalonInviteOut */
         SalonInviteOut: {
@@ -7326,6 +7464,254 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SalonClientOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_salon_add_expense: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseOut"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_salon_change_expense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_salon_remove_expense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_salon_finance: {
+        parameters: {
+            query?: {
+                period?: string;
+                date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonFinanceOut"];
                 };
             };
             /** @description Bad Request */

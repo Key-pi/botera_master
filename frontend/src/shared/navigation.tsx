@@ -27,7 +27,9 @@ export type Route =
   | { name: "salonService"; id: string }
   | { name: "salonCategory"; id: string }
   | { name: "salonClients" }
-  | { name: "salonClient"; id: string };
+  | { name: "salonClient"; id: string }
+  | { name: "salonFinance" }
+  | { name: "salonExpense"; id: string; date: string; amount: number; description: string };
 
 export type Direction = "forward" | "back" | "none";
 
