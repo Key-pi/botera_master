@@ -41,6 +41,7 @@ from apps.app_api.schemas import (
     CancelOut,
     CatalogOut,
     ClientConversationOut,
+    ClientDebtsOut,
     ClientMessageIn,
     DatesOut,
     ErrorOut,
@@ -84,10 +85,12 @@ from apps.appointments.selectors import (
 from apps.appointments.services import cancel_appointment_by_client, client_cancellation_policy
 from apps.catalog.selectors import active_categories_for_booking, active_services_for_booking
 from apps.clients.services import (
+    set_marketing_opt_out,
     update_client_profile_language,
     update_client_profile_name_from_telegram,
     update_client_profile_phone_from_telegram,
 )
+from apps.finance.selectors import outstanding_penalties_for_client
 from apps.messaging.selectors import messages_for_client
 from apps.messaging.services import create_client_message_to_master
 from apps.schedule.selectors import (
@@ -578,6 +581,37 @@ def choose_alternative(
 # Profile --------------------------------------------------------------------------
 
 
+# Debts ------------------------------------------------------------------------------
+
+
+@router.get(
+    "/debts",
+    response={200: ClientDebtsOut, **ERRORS},
+    summary="Unpaid penalties, including ones already added to a booking",
+)
+def my_debts(request):
+    profile = _client(request)
+    debts = list(outstanding_penalties_for_client(profile).order_by("-created_at"))
+    totals: dict[str, int] = {}
+    for debt in debts:
+        totals[debt.currency] = totals.get(debt.currency, 0) + debt.amount
+    return {
+        "items": [
+            {
+                "id": str(debt.id),
+                "reason": debt.reason,
+                "status": debt.status,
+                "amount": debt.amount,
+                "currency": debt.currency,
+                "created_at": debt.created_at.isoformat(),
+                "late_by_minutes": debt.late_by_minutes,
+            }
+            for debt in debts
+        ],
+        "totals": [{"amount": amount, "currency": currency} for currency, amount in totals.items()],
+    }
+
+
 # Messages to the master --------------------------------------------------------------
 
 
@@ -627,7 +661,11 @@ def write_to_salon(
     return Status(status, body)
 
 
-@router.patch("/profile", response={200: MeOut, **ERRORS}, summary="Update name, phone, language")
+@router.patch(
+    "/profile",
+    response={200: MeOut, **ERRORS},
+    summary="Update name, phone, language, broadcasts",
+)
 def update_profile(request, payload: ProfileIn):
     from apps.app_api.api import me_payload
 
@@ -648,6 +686,10 @@ def update_profile(request, payload: ProfileIn):
             profile = update_client_profile_language(
                 client_profile=profile,
                 language=payload.language,
+            )
+        if payload.marketing_opt_out is not None:
+            profile = set_marketing_opt_out(
+                client_profile=profile, opt_out=payload.marketing_opt_out
             )
     return me_payload(request.auth)
 

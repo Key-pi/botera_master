@@ -56,7 +56,7 @@
   `test_operations_scripts.py`, `test_production_ingress.py` (запускают `.sh`, WinError 193).
   `.mo` не коммитятся: тестовая сессия сама компилирует устаревшие каталоги
   (`tests/conftest.py`, `tests/po_compile.py`), gettext для тестов не нужен. Всё остальное
-  должно проходить. На 2026-12-15 собирается 727 тестов; на Linux с Docker CLI проходят все, без
+  должно проходить. На 2026-12-15 собирается 730 тестов; на Linux с Docker CLI проходят все, без
   `docker` в PATH четыре пропускаются (`skipif`, они вызывают `scripts/compose.sh … config`).
 - Мини-апп: `frontend/` (React + TypeScript + Vite, Node 22). Проверки — `npm --prefix frontend
   run check`, `npm --prefix frontend test`, `npm --prefix frontend run build`; после изменения API
@@ -99,6 +99,8 @@
 - Новое событие аудита (`record_audit_event`) — сразу заголовок в `apps/audit/presentation.py`
   > `EVENT_PRESENTATIONS` и перевод uk/ru; иначе журнал покажет сырой английский, а тест
   `test_every_recorded_audit_event_has_an_activity_title` упадёт.
+- История на карточках записи и клиента — общие хелперы `audit.presentation.appointment_activity_rows`
+  и `client_activity_rows` (админка и мини-апп); что попадает в историю, менять только там.
 - Сервисы, до которых доходят сотрудники салона (записи, заявки, предложения, штрафы, сообщения
   клиентам, рабочие часы), проверяют права роли через `apps/team/access.py`
   (`ensure_team_permission`, `ensure_appointment_permission`), а не `ensure_partner_access`;

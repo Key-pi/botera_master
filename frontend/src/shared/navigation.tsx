@@ -20,6 +20,7 @@ export type Route =
   | { name: "blockedView"; id: string; start: string; end: string; reason: string }
   | { name: "scheduleTools"; date: string }
   | { name: "conflicts" }
+  | { name: "failedNotifications" }
   | { name: "salon" }
   | { name: "salonMasters" }
   | { name: "salonMaster"; id: string }

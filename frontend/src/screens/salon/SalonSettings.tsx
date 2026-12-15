@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { api, call, type Schemas } from "../../api/client";
-import { Button, Card, CheckMark, ErrorView, Field, Loading, Notice, Screen, Segmented } from "../../components/ui";
+import { Button, Card, ErrorView, Field, Loading, Notice, Screen, Segmented, Toggle } from "../../components/ui";
 import { errorMessage, useI18n } from "../../i18n";
 import { formatDuration, moneyInputValue, parseMoneyInput } from "../../shared/format";
 import { useSession } from "../../shared/session";
@@ -86,19 +86,6 @@ function SettingsCard({
         {t("salon.save")}
       </Button>
     </Card>
-  );
-}
-
-function Toggle({ checked, onChange, title, hint }: { checked: boolean; onChange: (value: boolean) => void; title: string; hint?: string }) {
-  return (
-    <label className={`option${checked ? " option-on" : ""}`}>
-      <input type="checkbox" checked={checked} onChange={() => onChange(!checked)} />
-      <CheckMark checked={checked} />
-      <span className="option-text">
-        <span className="option-title">{title}</span>
-        {hint ? <span className="option-meta">{hint}</span> : null}
-      </span>
-    </label>
   );
 }
 

@@ -882,3 +882,9 @@ select.input {
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--ring);
 }
+
+/* Client debts, failed deliveries, card history */
+.debt-total { font-weight: 600; color: var(--danger); font-variant-numeric: tabular-nums; }
+.failed-line { display: block; }
+.failed-reason { color: var(--danger); }
+.activity-time { font-size: var(--fs-cap); white-space: nowrap; }

@@ -10,7 +10,6 @@ import {
   ErrorView,
   Loading,
   Monogram,
-  Notice,
   Row,
   Screen,
   Section,
@@ -103,7 +102,8 @@ export function MasterHome() {
       subtitle={counts ? formatLocalDate(counts.today, language) : undefined}
       trailing={<ModeSwitch />}
     >
-      {counts && (counts.request_count || counts.conflict_count || counts.message_count) ? (
+      {counts &&
+      (counts.request_count || counts.conflict_count || counts.message_count || counts.failed_notification_count) ? (
         <Section>
           {counts.request_count ? (
             <Row
@@ -145,10 +145,21 @@ export function MasterHome() {
               onClick={() => push({ name: "conversations" })}
             />
           ) : null}
+          {counts.failed_notification_count ? (
+            <Row
+              leading={
+                <span className="icon-tile tone-danger">
+                  <Icon name="alert" size={20} />
+                </span>
+              }
+              title={t("failed.title")}
+              subtitle={t("failed.homeHint")}
+              detail={<Count value={counts.failed_notification_count} tone="danger" />}
+              chevron
+              onClick={() => push({ name: "failedNotifications" })}
+            />
+          ) : null}
         </Section>
-      ) : null}
-      {counts?.failed_notification_count ? (
-        <Notice kind="error">{t("master.failedNotifications", { count: counts.failed_notification_count })}</Notice>
       ) : null}
       {staff.masters.length > 1 ? (
         <MasterStrip

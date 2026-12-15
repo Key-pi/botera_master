@@ -11,6 +11,7 @@ import { useNavigation } from "../../shared/navigation";
 import { useSession } from "../../shared/session";
 import { staffOf } from "../../shared/staff";
 import { masterStatusKey } from "./MasterHome";
+import { ActivitySection, FailedNotificationsSection } from "./Delivery";
 
 /**
  * Codes that mean "what you saw changed": reload the card so the buttons match the current
@@ -92,6 +93,12 @@ export function MasterAppointmentScreen({ id }: { id: string }) {
       </Ticket>
       {notice ? <Notice kind="success">{notice}</Notice> : null}
       {act.isError ? <Notice kind="error">{errorMessage(language, act.error)}</Notice> : null}
+      {appointment.failed_notifications?.length ? (
+        <FailedNotificationsSection
+          items={appointment.failed_notifications}
+          onResent={() => setNotice(t("failed.queued"))}
+        />
+      ) : null}
 
       {appointment.client_request?.options[0] ? (
         <Card tone="warn">
@@ -376,6 +383,7 @@ export function MasterAppointmentScreen({ id }: { id: string }) {
           />
         ) : null}
       </div>
+      <ActivitySection items={appointment.activity ?? []} />
     </Screen>
   );
 }

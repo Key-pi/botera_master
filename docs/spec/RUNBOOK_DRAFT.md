@@ -261,9 +261,9 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/i18n/` | Django's language switch for the admin interface |
 | `/api/app/v1/auth/telegram` | Mini App login: POST `{bot_id, init_data}`, returns a 12-hour bearer token (`MINI_APP_PLAN.md`) |
 | `/api/app/v1/me` | Mini App: who is signed in (roles, partner, client profile) |
-| `/api/app/v1/client/...` | Mini App client endpoints: catalog, booking, my appointments, cancel, reschedule, proposals, profile (list in `MINI_APP_PLAN.md`) |
+| `/api/app/v1/client/...` | Mini App client endpoints: catalog, booking, my appointments, cancel, reschedule, proposals, profile and broadcasts switch, debts, messages to the salon (list in `MINI_APP_PLAN.md`) |
 | `/app/<bot telegram id>/` | Telegram Mini App (static, served by Caddy in production; `?start=` is only a routing hint) |
-| `/api/app/v1/master/...` | Mini App master endpoints: summary, calendar, working lists (`?master=` narrows a salon's list to one master), appointment card actions (including moving a booking to another master), proposals, penalties and debts; `/api/app/v1/master/schedule/...` for windows, blocked time, templates, copying, and conflicts (list in `MINI_APP_PLAN.md`) |
+| `/api/app/v1/master/...` | Mini App master endpoints: summary, calendar, working lists (`?master=` narrows a salon's list to one master), appointment card actions (including moving a booking to another master), proposals, penalties and debts, staff booking, conversations, failed messages and their resend; `/api/app/v1/master/schedule/...` for windows, blocked time, templates, copying, and conflicts (list in `MINI_APP_PLAN.md`) |
 | `/api/app/v1/salon/...` | Mini App Salon tab (owner side): masters, their services, the catalog, a master's team invitation, clients and their penalties, finance and expenses, booking/notification/reminder/penalty settings; each section needs its team right (`salon.masters`, `salon.services`, `clients.view`, `finance.penalties`, `finance.reports`, `salon.settings`), invitations the owner |
 | `/api/app/v1/docs`, `/api/app/v1/openapi.json` | Interactive API docs and schema; only with `DEBUG` |
 | `/health/` | Process liveness probe used by Compose; not a business health check |

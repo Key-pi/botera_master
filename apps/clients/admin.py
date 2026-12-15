@@ -12,8 +12,7 @@ from apps.appointments.selectors import (
     appointment_history_for_client,
     future_appointments_for_client,
 )
-from apps.audit.presentation import local_activity_rows
-from apps.audit.selectors import recent_audit_events_for_targets
+from apps.audit.presentation import client_activity_rows
 from apps.clients.forms import ClientProfileAdminForm, ManualClientAdminForm
 from apps.clients.models import ClientProfile, TelegramIdentity
 from apps.clients.selectors import (
@@ -345,23 +344,7 @@ class ClientProfileAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 "future_appointments_page": future_page,
                 "appointment_history_page": history_page,
                 "outstanding_penalties_page": penalty_page,
-                "recent_activity": local_activity_rows(
-                    recent_audit_events_for_targets(
-                        client_profile.partner,
-                        targets={
-                            "ClientProfile": [client_profile.id],
-                            "Appointment": list(
-                                client_profile.appointments.order_by("-start_at").values_list(
-                                    "id",
-                                    flat=True,
-                                )[:50]
-                            ),
-                            "Penalty": list(
-                                client_profile.penalties.values_list("id", flat=True)[:50]
-                            ),
-                        },
-                    )
-                ),
+                "recent_activity": client_activity_rows(client_profile),
                 "activity_log_url": reverse("admin:audit_auditevent_changelist"),
                 "merge_suggestions": (
                     [

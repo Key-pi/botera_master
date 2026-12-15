@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from ninja import Field, Schema
 
+from apps.app_api.master_schemas import ActivityOut
+
 
 class SalonMemberOut(Schema):
     name: str
@@ -177,6 +179,9 @@ class SalonClientOut(Schema):
     bookings: list[SalonClientBookingOut]
     penalties: list[SalonClientPenaltyOut]
     can_see_penalties: bool
+    activity: list[ActivityOut] = Field(
+        default_factory=list, description="Recent history of the client card, newest first"
+    )
 
 
 class WaiveIn(Schema):

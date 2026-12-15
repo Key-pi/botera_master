@@ -385,6 +385,27 @@ client messages of the last 3 days (`summary.message_count`); a client card has 
 client writes from the profile ("Написати в …"; `GET`, `POST /client/messages`,
 `create_client_message_to_master`) and sees the answers there and in Telegram.
 
+Remaining parity, 2026-12-15 (`apps/app_api/client.py`, `apps/app_api/master.py`,
+`apps/app_api/salon.py`, `frontend/src/screens/Profile.tsx`,
+`frontend/src/screens/master/Delivery.tsx`):
+
+- Client debts and broadcasts. The profile lists unpaid penalties, also ones already added to a
+  booking, with a total (`GET /client/debts`, `finance.selectors.outstanding_penalties_for_client`,
+  as the bot's "Debts"), and has a "News and offers" switch (`PATCH /client/profile`
+  `{marketing_opt_out}`, `clients.services.set_marketing_opt_out`; `/me` reports it). Service
+  messages about bookings arrive either way.
+- Failed messages. The home screen counts messages to clients that did not arrive and opens the
+  list (`GET /master/failed-notifications`; a member sees bookings on the calendars it views, as
+  the count does); the booking card shows its own (`failed_notifications`). "Send again" calls
+  `notifications.services.resend_failed_notification` (needs `bookings.message` there) and leaves
+  the message to the worker's next pass, as the admin does; a second click gets
+  `409 notification_not_failed`. The reason comes from `delivery_failure_reason_key`, shared with
+  the bot's text.
+- History. The booking card and the Salon client card show the last 10 audit lines in the app
+  language (`activity`, `audit.presentation.appointment_activity_rows`, `client_activity_rows`,
+  the admin cards' own helpers). A member sees only bookings on the calendars it views, and
+  penalty lines only with the penalties right there.
+
 The app shows the tab when the role opens a section (`shared/staff.ts` > `salonSections`):
 Masters (list, reorder, add; a master's name, description, on/off, the services they do with an
 own price or duration folded until needed, and for the owner a Telegram invitation link to send
@@ -429,7 +450,8 @@ under `/api/app/v1/client/`, signed in as a client:
 | `GET .../reschedule/dates`, `.../reschedule/slots?date=`; `POST .../reschedule` `{start_at}` + `Idempotency-Key` | `client_reschedule_horizon`, `reschedule_client_appointment` |
 | `POST proposals/{id}/accept` `{option_id}`, `POST proposals/{id}/decline` | `accept_appointment_proposal_option`, `decline_appointment_proposal` |
 | `GET proposals/{id}/alternative/dates`, `.../slots?date=`; `POST proposals/{id}/alternative` `{start_at}` + `Idempotency-Key` | requested-alternative selectors and `select_client_requested_alternative_time` |
-| `PATCH profile` `{name, phone, language}` | the client profile services; returns `/me` |
+| `PATCH profile` `{name, phone, language, marketing_opt_out}` | the client profile services and `set_marketing_opt_out`; returns `/me` |
+| `GET debts` | `outstanding_penalties_for_client`, with a total per currency (added 2026-12-15) |
 
 A proposal's option shows `total_amount` with the appointment's current debts, as acceptance
 keeps them; an option that keeps the time or the services shows the booking's own. Idempotency
@@ -459,6 +481,7 @@ a lost response the app reloads the booking. `PATCH profile` saves all fields or
 | 409 | `proposal_outdated` | The master's proposal was answered, withdrawn, or replaced; reload the card |
 | 409 | `request_outdated` | The client's request was answered or replaced; reload the card |
 | 409 | `debts_changed` | The client's debts differ from the ones shown; reload the card |
+| 409 | `notification_not_failed` | The message is already queued again or was sent |
 | 409 | `confirm_conflicts` | The window change would leave confirmed appointments outside availability; preview them and send `confirm_conflicts` |
 | 429 | `too_many_requests` | Too many login attempts from one address |
 

@@ -13,14 +13,14 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q, Sum
 from django.http import Http404
-from django.utils import timezone
+from django.utils import timezone, translation
 from ninja import Header, Router, Status
 
-from apps.app_api.actors import staff_access
+from apps.app_api.actors import session_language, staff_access
 from apps.app_api.common import parse_date, uuid_or_404
 from apps.app_api.errors import AppApiError
 from apps.app_api.idempotency import run_idempotent
-from apps.app_api.master import master_actor
+from apps.app_api.master import activity_out, master_actor
 from apps.app_api.salon_schemas import (
     BookingSettingsIO,
     ExpenseIn,
@@ -49,6 +49,7 @@ from apps.app_api.salon_schemas import (
 )
 from apps.app_api.schemas import ErrorOut
 from apps.appointments.models import Appointment
+from apps.audit.presentation import client_activity_rows
 from apps.catalog.models import DEFAULT_CURRENCY, Service, ServiceCategory
 from apps.catalog.selectors import categories_for_partner, services_for_partner
 from apps.catalog.services import (
@@ -976,7 +977,20 @@ def _client_out(request, profile: ClientProfile) -> dict:
             else []
         ),
         "can_see_penalties": see_penalties,
+        "activity": _client_activity(request, access, profile, visible, penalty_scope),
     }
+
+
+def _client_activity(request, access, profile, visible, penalty_scope) -> list[dict]:
+    with translation.override(session_language(request.auth)):
+        return activity_out(
+            client_activity_rows(
+                profile,
+                booking_resource_ids=visible,
+                penalty_resource_ids=penalty_scope,
+                include_penalties=access.scope("finance.penalties") is not None,
+            )
+        )
 
 
 def _visible_client_figures(bookings, penalties):
