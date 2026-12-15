@@ -5,8 +5,8 @@ Status: approved direction, 2026-12-10. Built on 2026-12-11: phase 2 (API founda
 per-partner switches in admin, the bot's `web_app` buttons, the frontend built into the Caddy
 image and served at `/app/`, the bot's chat menu button, per-partner menus and texts, and the
 design pass), and the salon master step; on 2026-12-15 the owner side's first part (masters and
-services). Not done yet: a pilot with one partner, the rest of the owner side (clients, finance,
-settings), and the store apps (phase 6). The user chose the stack on
+services, then clients). Not done yet: a pilot with one partner, the rest of the owner side
+(finance, settings), and the store apps (phase 6). The user chose the stack on
 2026-12-10 (React + TypeScript + Vite with Capacitor later, Django Ninja, signed session tokens,
 a `frontend/` folder in this repository; see `DECISION_LOG.md`). Choices still open are listed in
 `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance.
@@ -311,8 +311,8 @@ the user's review.
 The owner side (user, 2026-12-11: "да было бы круто"; scope 2026-12-15): the owner of a salon
 or a solo master runs the business from the Mini App as well as the web admin. It is a tab of the
 same app ("Салон" in a salon, "Бізнес" for a solo master), shown to anyone whose role opens one
-of its sections, built in this order: masters and their services (built 2026-12-15), clients,
-finance, booking and bot settings. The bot token, the bot's content texts, broadcasts and data
+of its sections, built in this order: masters and their services, clients (both built
+2026-12-15), finance, booking and bot settings. The bot token, the bot's content texts, broadcasts and data
 imports stay in the web admin. Every screen calls the admin's services, which check the team
 rights (`team.permissions`: `salon.masters`, `salon.services`, ...); the team itself (who joins
 with which role) stays the owner's.
@@ -332,6 +332,18 @@ Owner side, part 1, 2026-12-15 (`apps/app_api/salon.py`, `frontend/src/screens/s
 | `GET /services` | `salon.services` | categories and services |
 | `POST /services` (Idempotency-Key), `PUT /services/{id}` | `salon.services` | `catalog.services.create_service`, `update_service` |
 | `POST /categories` (Idempotency-Key), `PUT /categories/{id}` | `salon.services` | `create_service_category`, `update_service_category` |
+
+Owner side, part 2, 2026-12-15 (clients; same files):
+
+| Endpoint | Right | Calls |
+| --- | --- | --- |
+| `GET /clients?q=&page=` | `clients.view` (`own`: clients with a booking on the own calendar) | `client_profiles_for_partner`, `with_client_operational_annotations`; search by name, Telegram name or username, and phone digits |
+| `POST /clients` (Idempotency-Key) | `clients.view` for every master | `clients.services.create_manual_client_profile` |
+| `GET`, `PUT /clients/{id}` | `clients.view` covering the client (else 404) | `client_operational_summary`; bookings the role may see; penalties with `finance.penalties`; `update_client_profile` |
+| `POST /penalties/{id}/paid`, `/waive` | `finance.penalties` on the penalty's booking (or for every master) | `finance.services.mark_penalty_paid`, `waive_penalty` |
+
+A role whose only section is clients (the Master preset) gets a Clients tab instead of the Salon
+tab.
 
 The app shows the tab when the role opens a section (`shared/staff.ts` > `salonSections`):
 Masters (list, reorder, add; a master's name, description, on/off, the services they do with an

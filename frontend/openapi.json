@@ -1780,6 +1780,24 @@
         "title": "MeOut",
         "type": "object"
       },
+      "MoneyOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "integer"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "title": "MoneyOut",
+        "type": "object"
+      },
       "MoveMasterIn": {
         "properties": {
           "master_id": {
@@ -2245,6 +2263,355 @@
           "is_active"
         ],
         "title": "SalonCategoryOut",
+        "type": "object"
+      },
+      "SalonClientBookingOut": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "master_name": {
+            "title": "Master Name",
+            "type": "string"
+          },
+          "service_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Service Names",
+            "type": "array"
+          },
+          "start_at": {
+            "title": "Start At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "start_at",
+          "status",
+          "master_name",
+          "service_names",
+          "total_amount",
+          "currency"
+        ],
+        "title": "SalonClientBookingOut",
+        "type": "object"
+      },
+      "SalonClientIn": {
+        "properties": {
+          "name": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Phone",
+            "type": "string"
+          },
+          "private_note": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Private Note",
+            "type": "string"
+          }
+        },
+        "title": "SalonClientIn",
+        "type": "object"
+      },
+      "SalonClientOut": {
+        "properties": {
+          "bookings": {
+            "items": {
+              "$ref": "#/components/schemas/SalonClientBookingOut"
+            },
+            "title": "Bookings",
+            "type": "array"
+          },
+          "can_see_penalties": {
+            "title": "Can See Penalties",
+            "type": "boolean"
+          },
+          "client_text": {
+            "description": "What the client wrote about themselves in the bot",
+            "title": "Client Text",
+            "type": "string"
+          },
+          "completed_visits": {
+            "title": "Completed Visits",
+            "type": "integer"
+          },
+          "has_telegram": {
+            "title": "Has Telegram",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outstanding": {
+            "items": {
+              "$ref": "#/components/schemas/MoneyOut"
+            },
+            "title": "Outstanding",
+            "type": "array"
+          },
+          "penalties": {
+            "items": {
+              "$ref": "#/components/schemas/SalonClientPenaltyOut"
+            },
+            "title": "Penalties",
+            "type": "array"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          },
+          "private_note": {
+            "title": "Private Note",
+            "type": "string"
+          },
+          "reachable": {
+            "title": "Reachable",
+            "type": "boolean"
+          },
+          "telegram_username": {
+            "title": "Telegram Username",
+            "type": "string"
+          },
+          "total_spent": {
+            "items": {
+              "$ref": "#/components/schemas/MoneyOut"
+            },
+            "title": "Total Spent",
+            "type": "array"
+          },
+          "upcoming_count": {
+            "title": "Upcoming Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "telegram_username",
+          "has_telegram",
+          "reachable",
+          "language",
+          "private_note",
+          "client_text",
+          "completed_visits",
+          "upcoming_count",
+          "total_spent",
+          "outstanding",
+          "bookings",
+          "penalties",
+          "can_see_penalties"
+        ],
+        "title": "SalonClientOut",
+        "type": "object"
+      },
+      "SalonClientPageOut": {
+        "properties": {
+          "can_add": {
+            "description": "The role sees every client card, so it may add a client",
+            "title": "Can Add",
+            "type": "boolean"
+          },
+          "has_next": {
+            "title": "Has Next",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SalonClientRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "has_next",
+          "can_add"
+        ],
+        "title": "SalonClientPageOut",
+        "type": "object"
+      },
+      "SalonClientPenaltyOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "integer"
+          },
+          "appointment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appointment Id"
+          },
+          "can_settle": {
+            "description": "Mark paid or waive (unpaid or added to a booking)",
+            "title": "Can Settle",
+            "type": "boolean"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "status",
+          "amount",
+          "currency",
+          "created_at",
+          "note",
+          "can_settle"
+        ],
+        "title": "SalonClientPenaltyOut",
+        "type": "object"
+      },
+      "SalonClientRowOut": {
+        "properties": {
+          "completed_visits": {
+            "title": "Completed Visits",
+            "type": "integer"
+          },
+          "has_telegram": {
+            "title": "Has Telegram",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_appointment_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Appointment At"
+          },
+          "outstanding_penalties": {
+            "title": "Outstanding Penalties",
+            "type": "integer"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          },
+          "upcoming_count": {
+            "title": "Upcoming Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "has_telegram",
+          "completed_visits",
+          "upcoming_count",
+          "outstanding_penalties"
+        ],
+        "title": "SalonClientRowOut",
+        "type": "object"
+      },
+      "SalonClientUpdateIn": {
+        "properties": {
+          "language": {
+            "maxLength": 8,
+            "title": "Language",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Phone",
+            "type": "string"
+          },
+          "private_note": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Private Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "title": "SalonClientUpdateIn",
         "type": "object"
       },
       "SalonInviteOut": {
@@ -2986,6 +3353,19 @@
           "end_time"
         ],
         "title": "TemplateWindowOut",
+        "type": "object"
+      },
+      "WaiveIn": {
+        "properties": {
+          "note": {
+            "default": "",
+            "description": "Replaces the penalty note",
+            "maxLength": 1000,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "title": "WaiveIn",
         "type": "object"
       },
       "WindowUpdateIn": {
@@ -9072,6 +9452,358 @@
         ]
       }
     },
+    "/api/app/v1/salon/clients": {
+      "get": {
+        "operationId": "apps_app_api_salon_clients",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonClientPageOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Client cards the role may see (own: clients with a booking on the own calendar)",
+        "tags": [
+          "salon"
+        ]
+      },
+      "post": {
+        "operationId": "apps_app_api_salon_add_client",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalonClientIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonClientOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonClientOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Add a client without Telegram (send the Idempotency-Key header)",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/clients/{client_id}": {
+      "get": {
+        "operationId": "apps_app_api_salon_client_card",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonClientOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "One client card: details, visits, bookings, penalties",
+        "tags": [
+          "salon"
+        ]
+      },
+      "put": {
+        "operationId": "apps_app_api_salon_change_client",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalonClientUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonClientOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Change the name, phone, language or private note",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
     "/api/app/v1/salon/masters": {
       "get": {
         "operationId": "apps_app_api_salon_masters",
@@ -9574,6 +10306,170 @@
           }
         ],
         "summary": "Which services the master does, with an own price or duration",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/penalties/{penalty_id}/paid": {
+      "post": {
+        "operationId": "apps_app_api_salon_penalty_paid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "penalty_id",
+            "required": true,
+            "schema": {
+              "title": "Penalty Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonClientOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Mark a penalty paid (or settle it on its booking)",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/penalties/{penalty_id}/waive": {
+      "post": {
+        "operationId": "apps_app_api_salon_penalty_waive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "penalty_id",
+            "required": true,
+            "schema": {
+              "title": "Penalty Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaiveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonClientOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Waive a penalty (the client is told, as in the admin)",
         "tags": [
           "salon"
         ]

@@ -659,10 +659,14 @@ Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
   app ("Салон", or "Бізнес" for a solo master) shown to anyone whose role opens a section. Built:
   masters (add, rename, describe, reorder, switch off with the admin's rules, the services each
   master does with an own price or duration, and for the owner an invitation link that adds the
-  master to the team with the Master role) and the service catalog (categories and services).
-  Next: clients, finance, booking and bot settings. The bot token, the bot's texts, broadcasts
+  master to the team with the Master role), the service catalog (categories and services), and
+  clients (search, a card with visits, spending, debts, the bookings the role may see and the
+  team-only note; edit the name, phone, language and note; add a client without Telegram; mark
+  a penalty paid or waive it). A master with the Master role sees only clients who booked with
+  them, in a Clients tab. Next: finance, booking and bot settings. The bot token, the bot's texts, broadcasts
   and imports stay in the web admin. Masters need the right "Masters and their services", the
-  catalog "Services and prices"; the owner has every right, the team stays the owner's.
+  catalog "Services and prices", clients "Client cards" (adding a client: for every master),
+  penalties "Penalties"; the owner has every right, the team and client merges stay the owner's.
 
 ### Telegram Mini App
 

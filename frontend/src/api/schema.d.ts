@@ -963,6 +963,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/v1/salon/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Client cards the role may see (own: clients with a booking on the own calendar) */
+        get: operations["apps_app_api_salon_clients"];
+        put?: never;
+        /** Add a client without Telegram (send the Idempotency-Key header) */
+        post: operations["apps_app_api_salon_add_client"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/salon/clients/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One client card: details, visits, bookings, penalties */
+        get: operations["apps_app_api_salon_client_card"];
+        /** Change the name, phone, language or private note */
+        put: operations["apps_app_api_salon_change_client"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/v1/salon/masters": {
         parameters: {
             query?: never;
@@ -1027,6 +1063,40 @@ export interface paths {
         /** Which services the master does, with an own price or duration */
         put: operations["apps_app_api_salon_change_master_services"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/salon/penalties/{penalty_id}/paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a penalty paid (or settle it on its booking) */
+        post: operations["apps_app_api_salon_penalty_paid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/salon/penalties/{penalty_id}/waive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Waive a penalty (the client is told, as in the admin) */
+        post: operations["apps_app_api_salon_penalty_waive"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1862,6 +1932,13 @@ export interface components {
              */
             tint_background: boolean;
         };
+        /** MoneyOut */
+        MoneyOut: {
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+        };
         /** MoveMasterIn */
         MoveMasterIn: {
             /** Master Id */
@@ -2052,6 +2129,156 @@ export interface components {
             name: string;
             /** Sort Order */
             sort_order: number;
+        };
+        /** SalonClientBookingOut */
+        SalonClientBookingOut: {
+            /** Currency */
+            currency: string;
+            /** Id */
+            id: string;
+            /** Master Name */
+            master_name: string;
+            /** Service Names */
+            service_names: string[];
+            /** Start At */
+            start_at: string;
+            /** Status */
+            status: string;
+            /** Total Amount */
+            total_amount: number;
+        };
+        /** SalonClientIn */
+        SalonClientIn: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
+            /**
+             * Private Note
+             * @default
+             */
+            private_note: string;
+        };
+        /** SalonClientOut */
+        SalonClientOut: {
+            /** Bookings */
+            bookings: components["schemas"]["SalonClientBookingOut"][];
+            /** Can See Penalties */
+            can_see_penalties: boolean;
+            /**
+             * Client Text
+             * @description What the client wrote about themselves in the bot
+             */
+            client_text: string;
+            /** Completed Visits */
+            completed_visits: number;
+            /** Has Telegram */
+            has_telegram: boolean;
+            /** Id */
+            id: string;
+            /** Language */
+            language: string;
+            /** Name */
+            name: string;
+            /** Outstanding */
+            outstanding: components["schemas"]["MoneyOut"][];
+            /** Penalties */
+            penalties: components["schemas"]["SalonClientPenaltyOut"][];
+            /** Phone */
+            phone: string;
+            /** Private Note */
+            private_note: string;
+            /** Reachable */
+            reachable: boolean;
+            /** Telegram Username */
+            telegram_username: string;
+            /** Total Spent */
+            total_spent: components["schemas"]["MoneyOut"][];
+            /** Upcoming Count */
+            upcoming_count: number;
+        };
+        /** SalonClientPageOut */
+        SalonClientPageOut: {
+            /**
+             * Can Add
+             * @description The role sees every client card, so it may add a client
+             */
+            can_add: boolean;
+            /** Has Next */
+            has_next: boolean;
+            /** Items */
+            items: components["schemas"]["SalonClientRowOut"][];
+            /** Page */
+            page: number;
+        };
+        /** SalonClientPenaltyOut */
+        SalonClientPenaltyOut: {
+            /** Amount */
+            amount: number;
+            /** Appointment Id */
+            appointment_id?: string | null;
+            /**
+             * Can Settle
+             * @description Mark paid or waive (unpaid or added to a booking)
+             */
+            can_settle: boolean;
+            /** Created At */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Id */
+            id: string;
+            /** Note */
+            note: string;
+            /** Reason */
+            reason: string;
+            /** Status */
+            status: string;
+        };
+        /** SalonClientRowOut */
+        SalonClientRowOut: {
+            /** Completed Visits */
+            completed_visits: number;
+            /** Has Telegram */
+            has_telegram: boolean;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Next Appointment At */
+            next_appointment_at?: string | null;
+            /** Outstanding Penalties */
+            outstanding_penalties: number;
+            /** Phone */
+            phone: string;
+            /** Upcoming Count */
+            upcoming_count: number;
+        };
+        /** SalonClientUpdateIn */
+        SalonClientUpdateIn: {
+            /** Language */
+            language: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
+            /**
+             * Private Note
+             * @default
+             */
+            private_note: string;
         };
         /** SalonInviteOut */
         SalonInviteOut: {
@@ -2391,6 +2618,15 @@ export interface components {
              * @description 0 is Monday
              */
             weekday: number;
+        };
+        /** WaiveIn */
+        WaiveIn: {
+            /**
+             * Note
+             * @description Replaces the penalty note
+             * @default
+             */
+            note: string;
         };
         /** WindowUpdateIn */
         WindowUpdateIn: {
@@ -6880,6 +7116,256 @@ export interface operations {
             };
         };
     };
+    apps_app_api_salon_clients: {
+        parameters: {
+            query?: {
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonClientPageOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_salon_add_client: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalonClientIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonClientOut"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonClientOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_salon_client_card: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonClientOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_salon_change_client: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalonClientUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonClientOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     apps_app_api_salon_masters: {
         parameters: {
             query?: never;
@@ -7207,6 +7693,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MasterServiceTermOut"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_salon_penalty_paid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                penalty_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonClientOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_salon_penalty_waive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                penalty_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WaiveIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonClientOut"];
                 };
             };
             /** @description Bad Request */

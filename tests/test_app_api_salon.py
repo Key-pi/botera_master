@@ -234,3 +234,144 @@ def test_other_partners_masters_and_services_are_not_found(client, salon):
         ).status_code
         == 404
     )
+
+
+def _client_with_booking(context, chat, calendar, hour=10):
+    from datetime import datetime, time
+
+    from apps.appointments.client_booking import confirm_client_booking
+    from apps.clients.services import resolve_client_profile_for_telegram_identity
+
+    identity = upsert_telegram_identity(telegram_user_id=chat, first_name=f"Client{chat}")
+    client = resolve_client_profile_for_telegram_identity(
+        partner=context["partner"], telegram_identity=identity
+    )
+    booking = confirm_client_booking(
+        partner=context["partner"],
+        client_profile=client,
+        selected_service_ids=[context["service"].id],
+        start_at=datetime.combine(context["tomorrow"], time(hour, 0), tzinfo=context["zone"]),
+        booking_resource=calendar,
+    ).appointment
+    return client, booking
+
+
+@pytest.fixture
+def with_clients(salon):
+    from datetime import datetime, time
+
+    from apps.schedule.services import create_availability_window
+
+    create_availability_window(
+        actor=salon["owner"],
+        partner=salon["partner"],
+        booking_resource=salon["anna"],
+        start_at=datetime.combine(salon["tomorrow"], time(9, 0), tzinfo=salon["zone"]),
+        end_at=datetime.combine(salon["tomorrow"], time(18, 0), tzinfo=salon["zone"]),
+    )
+    main_client, main_booking = _client_with_booking(salon, 896001, salon["resource"], 10)
+    anna_client, anna_booking = _client_with_booking(salon, 896002, salon["anna"], 11)
+    salon.update(
+        main_client=main_client,
+        main_booking=main_booking,
+        anna_client=anna_client,
+        anna_booking=anna_booking,
+    )
+    return salon
+
+
+@pytest.mark.django_db
+def test_clients_follow_the_client_card_right_and_its_scope(client, with_clients):
+    context = with_clients
+    owner = _api(client, context, OWNER_TG)
+    page = owner.get("/salon/clients").json()
+    assert {row["name"] for row in page["items"]} == {"Client896001", "Client896002"}
+    assert page["can_add"] is True
+    assert owner.get("/salon/clients", q="nobody").json()["items"] == []
+    found = owner.get("/salon/clients", q="client896002").json()["items"]
+    assert [row["name"] for row in found] == ["Client896002"]
+
+    # The Master preset sees the clients of its own calendar only.
+    anna = _api(client, context, MASTER_TG)
+    rows = anna.get("/salon/clients").json()
+    assert [row["name"] for row in rows["items"]] == ["Client896002"]
+    assert rows["can_add"] is False
+    assert anna.get(f"/salon/clients/{context['main_client'].id}").status_code == 404
+    card = anna.get(f"/salon/clients/{context['anna_client'].id}").json()
+    assert [item["master_name"] for item in card["bookings"]] == ["Anna"]
+    assert card["can_see_penalties"] is False
+
+    # A role without client cards gets no section.
+    assert _api(client, context, RECEPTION_TG).get("/salon/clients").status_code == 403
+
+
+@pytest.mark.django_db
+def test_a_client_card_is_edited_and_added_through_the_admin_services(client, with_clients):
+    context = with_clients
+    owner = _api(client, context, OWNER_TG)
+    path = f"/salon/clients/{context['anna_client'].id}"
+    card = owner.get(path).json()
+    assert (card["completed_visits"], card["upcoming_count"]) == (0, 1)
+    changed = owner.put(
+        path,
+        {
+            "name": "Iryna",
+            "phone": "+38 067 000 11 22",
+            "language": "ru",
+            "private_note": "Allergy",
+        },
+    ).json()
+    assert (changed["name"], changed["phone"], changed["private_note"]) == (
+        "Iryna",
+        "+380670001122",
+        "Allergy",
+    )
+
+    # The master edits only their own client's card.
+    anna = _api(client, context, MASTER_TG)
+    assert anna.put(path, {**changed, "private_note": "VIP"}).status_code == 200
+    other = f"/salon/clients/{context['main_client'].id}"
+    assert anna.put(other, {"name": "X", "phone": "", "language": "uk"}).status_code == 404
+
+    added = owner.post(
+        "/salon/clients", {"name": "Walk-in", "phone": "0501234567"}, key="client-add-1"
+    )
+    assert added.status_code == 201 and added.json()["has_telegram"] is False
+    refused = anna.post("/salon/clients", {"name": "Mine"}, key="client-add-2")
+    assert refused.status_code == 403
+
+
+@pytest.mark.django_db
+def test_penalties_are_settled_from_the_client_card(client, with_clients):
+    from apps.finance.models import Penalty
+    from apps.finance.services import create_penalty
+
+    context = with_clients
+    debt = create_penalty(
+        actor=context["owner"],
+        partner=context["partner"],
+        client_profile=context["anna_client"],
+        reason=Penalty.Reason.LATE_CANCEL,
+        amount=20_000,
+    )
+    second = create_penalty(
+        actor=context["owner"],
+        partner=context["partner"],
+        client_profile=context["anna_client"],
+        reason=Penalty.Reason.LATE_CANCEL,
+        amount=10_000,
+    )
+    owner = _api(client, context, OWNER_TG)
+    card = owner.get(f"/salon/clients/{context['anna_client'].id}").json()
+    assert card["outstanding"] == [{"amount": 30_000, "currency": "UAH"}]
+    assert all(item["can_settle"] for item in card["penalties"])
+
+    paid = owner.post(f"/salon/penalties/{debt.id}/paid").json()
+    assert {p["id"]: p["status"] for p in paid["penalties"]}[str(debt.id)] == "paid"
+    waived = owner.post(f"/salon/penalties/{second.id}/waive", {"note": "Goodwill"}).json()
+    assert {p["id"]: p["status"] for p in waived["penalties"]}[str(second.id)] == "waived"
+    assert waived["outstanding"] == []
+
+    # A penalty without a booking needs penalties for every master: the Master preset has none.
+    anna = _api(client, context, MASTER_TG)
+    assert anna.post(f"/salon/penalties/{debt.id}/paid").status_code == 403

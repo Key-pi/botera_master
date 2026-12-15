@@ -7,7 +7,9 @@ itself stays the owner's), so the admin, the bot and the Mini App never disagree
 
 from __future__ import annotations
 
-from django.db.models import Count, Q
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.db.models import Count, F, Q
 from django.http import Http404
 from django.utils import timezone
 from ninja import Header, Router, Status
@@ -23,12 +25,17 @@ from apps.app_api.salon_schemas import (
     SalonCatalogOut,
     SalonCategoryIn,
     SalonCategoryOut,
+    SalonClientIn,
+    SalonClientOut,
+    SalonClientPageOut,
+    SalonClientUpdateIn,
     SalonInviteOut,
     SalonMasterIn,
     SalonMasterOut,
     SalonMasterUpdateIn,
     SalonServiceIn,
     SalonServiceOut,
+    WaiveIn,
 )
 from apps.app_api.schemas import ErrorOut
 from apps.appointments.models import Appointment
@@ -40,6 +47,15 @@ from apps.catalog.services import (
     update_service,
     update_service_category,
 )
+from apps.clients.models import ClientProfile
+from apps.clients.selectors import (
+    client_operational_summary,
+    client_profiles_for_partner,
+    with_client_operational_annotations,
+)
+from apps.clients.services import create_manual_client_profile, update_client_profile
+from apps.finance.models import Penalty
+from apps.finance.services import mark_penalty_paid, waive_penalty
 from apps.schedule.models import BookingResource
 from apps.schedule.selectors import master_for_partner, master_service_rows
 from apps.schedule.services import (
@@ -48,6 +64,7 @@ from apps.schedule.services import (
     set_master_service_terms,
     update_master,
 )
+from apps.team.access import ensure_client_permission
 from apps.team.models import TeamMember
 from apps.team.permissions import PRESET_MASTER
 from apps.team.services import add_team_member, create_team_invite, ensure_preset_roles
@@ -345,6 +362,145 @@ def change_category(request, category_id: str, payload: SalonCategoryIn):
     return _category_out(updated)
 
 
+# Clients ----------------------------------------------------------------------------
+
+CLIENT_PAGE_SIZE = 20
+
+
+@router.get(
+    "/clients",
+    response={200: SalonClientPageOut, **ERRORS},
+    summary="Client cards the role may see (own: clients with a booking on the own calendar)",
+)
+def clients(request, q: str = "", page: int = 1):
+    access = staff_access(request.auth)
+    if access.scope("clients.view") is None:
+        raise AppApiError(status=403, code="forbidden", message="This role does not allow that.")
+    partner = request.auth.partner
+    queryset = client_profiles_for_partner(partner)
+    own = access.resource_ids("clients.view")
+    if own is not None:
+        queryset = queryset.filter(appointments__booking_resource_id__in=own).distinct()
+    query = q.strip()
+    if query:
+        digits = "".join(ch for ch in query if ch.isdigit())
+        match = Q(name__icontains=query) | Q(telegram_identity__first_name__icontains=query)
+        match |= Q(telegram_identity__username__icontains=query.lstrip("@"))
+        if len(digits) >= 3:
+            match |= Q(phone__contains=digits)
+        queryset = queryset.filter(match)
+    queryset = with_client_operational_annotations(queryset).order_by(
+        F("ops_next_appointment_at").asc(nulls_last=True), "-updated_at"
+    )
+    paginator = Paginator(queryset, CLIENT_PAGE_SIZE)
+    current = paginator.get_page(page)
+    return {
+        "items": [
+            {
+                "id": str(profile.id),
+                "name": profile.display_name,
+                "phone": profile.phone,
+                "has_telegram": profile.has_telegram_identity,
+                "completed_visits": profile.ops_completed_visit_count,
+                "upcoming_count": profile.ops_future_appointment_count,
+                "next_appointment_at": (
+                    profile.ops_next_appointment_at.isoformat()
+                    if profile.ops_next_appointment_at
+                    else None
+                ),
+                "outstanding_penalties": profile.ops_outstanding_penalty_count,
+            }
+            for profile in current.object_list
+        ],
+        "page": current.number,
+        "has_next": current.has_next(),
+        "can_add": access.can_all("clients.view"),
+    }
+
+
+@router.post(
+    "/clients",
+    response={201: SalonClientOut, 200: SalonClientOut, **ERRORS},
+    summary="Add a client without Telegram (send the Idempotency-Key header)",
+)
+def add_client(
+    request,
+    payload: SalonClientIn,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    actor = master_actor(request)
+    partner = request.auth.partner
+
+    def handler():
+        profile = create_manual_client_profile(
+            actor=actor,
+            partner=partner,
+            name=payload.name,
+            phone=payload.phone,
+            private_master_note=payload.private_note,
+        )
+        return 201, _client_out(request, profile)
+
+    del idempotency_key  # read by run_idempotent from the request headers
+    status, body = run_idempotent(
+        request, scope="salon-client", payload=payload.dict(), handler=handler
+    )
+    return Status(status, body)
+
+
+@router.get(
+    "/clients/{client_id}",
+    response={200: SalonClientOut, **ERRORS},
+    summary="One client card: details, visits, bookings, penalties",
+)
+def client_card(request, client_id: str):
+    return _client_out(request, _client(request, client_id))
+
+
+@router.put(
+    "/clients/{client_id}",
+    response={200: SalonClientOut, **ERRORS},
+    summary="Change the name, phone, language or private note",
+)
+def change_client(request, client_id: str, payload: SalonClientUpdateIn):
+    actor = master_actor(request)
+    profile = _client(request, client_id)
+    update_client_profile(
+        actor=actor,
+        client_profile=profile,
+        name=payload.name,
+        phone=payload.phone,
+        language=payload.language,
+        private_master_note=payload.private_note,
+        extra_client_text=profile.extra_client_text,
+    )
+    return _client_out(request, _client(request, client_id))
+
+
+@router.post(
+    "/penalties/{penalty_id}/paid",
+    response={200: SalonClientOut, **ERRORS},
+    summary="Mark a penalty paid (or settle it on its booking)",
+)
+def penalty_paid(request, penalty_id: str):
+    actor = master_actor(request)
+    penalty = _penalty(request, penalty_id)
+    mark_penalty_paid(actor=actor, penalty=penalty)
+    return _client_out(request, _client(request, str(penalty.client_profile_id)))
+
+
+@router.post(
+    "/penalties/{penalty_id}/waive",
+    response={200: SalonClientOut, **ERRORS},
+    summary="Waive a penalty (the client is told, as in the admin)",
+)
+def penalty_waive(request, penalty_id: str, payload: WaiveIn):
+    actor = master_actor(request)
+    penalty = _penalty(request, penalty_id)
+    waive_penalty(actor=actor, penalty=penalty, note=payload.note.strip())
+    return _client_out(request, _client(request, str(penalty.client_profile_id)))
+
+
 # Helpers ----------------------------------------------------------------------------
 
 
@@ -440,4 +596,114 @@ def _service_out(service: Service) -> dict:
         "duration_minutes": service.duration_minutes,
         "sort_order": service.sort_order,
         "is_active": service.is_active,
+    }
+
+
+def _client(request, client_id: str) -> ClientProfile:
+    """A client card the role may see; any other reads as not found."""
+
+    profile = (
+        client_profiles_for_partner(request.auth.partner)
+        .filter(id=uuid_or_404(client_id))
+        .first()
+    )
+    if profile is None:
+        raise Http404
+    try:
+        ensure_client_permission(master_actor(request), profile, "clients.view", change=False)
+    except PermissionDenied as exc:
+        raise Http404 from exc
+    return profile
+
+
+def _penalty(request, penalty_id: str) -> Penalty:
+    penalty = (
+        Penalty.objects.select_related("source_appointment", "client_profile")
+        .filter(partner=request.auth.partner, id=uuid_or_404(penalty_id))
+        .first()
+    )
+    if penalty is None:
+        raise Http404
+    _client(request, str(penalty.client_profile_id))  # the card must be visible
+    return penalty
+
+
+def _client_out(request, profile: ClientProfile) -> dict:
+    access = staff_access(request.auth)
+    summary = client_operational_summary(client_profile=profile)
+    visible = access.resource_ids("bookings.view")
+    bookings = (
+        Appointment.objects.filter(partner=profile.partner, client_profile=profile)
+        .select_related("booking_resource")
+        .prefetch_related("service_items")
+        .order_by("-start_at")
+    )
+    if visible is not None:
+        bookings = bookings.filter(booking_resource_id__in=visible)
+    see_penalties = access.scope("finance.penalties") is not None
+    penalties = (
+        Penalty.objects.filter(client_profile=profile)
+        .select_related("source_appointment")
+        .order_by("-created_at")[:30]
+        if see_penalties
+        else []
+    )
+    identity = profile.telegram_identity
+    return {
+        "id": str(profile.id),
+        "name": profile.display_name,
+        "phone": profile.phone,
+        "telegram_username": identity.username if identity is not None else "",
+        "has_telegram": identity is not None,
+        "reachable": identity is not None and not profile.bot_unreachable,
+        "language": profile.language,
+        "private_note": profile.private_master_note,
+        "client_text": profile.extra_client_text,
+        "completed_visits": summary.completed_visit_count,
+        "upcoming_count": summary.future_appointment_count,
+        "total_spent": [
+            {"amount": item.amount, "currency": item.currency} for item in summary.total_spent
+        ],
+        "outstanding": [
+            {"amount": item.amount, "currency": item.currency}
+            for item in summary.outstanding_penalty_totals
+        ],
+        "bookings": [
+            {
+                "id": str(item.id),
+                "start_at": item.start_at.isoformat(),
+                "status": item.status,
+                "master_name": item.booking_resource.name,
+                "service_names": [
+                    line.service_name_snapshot
+                    for line in sorted(item.service_items.all(), key=lambda line: line.sort_order)
+                ],
+                "total_amount": item.total_amount,
+                "currency": item.currency,
+            }
+            for item in bookings[:30]
+        ],
+        "penalties": [_penalty_out(access, item) for item in penalties],
+        "can_see_penalties": see_penalties,
+    }
+
+
+def _penalty_out(access, penalty: Penalty) -> dict:
+    appointment = penalty.source_appointment
+    allowed = (
+        access.can("finance.penalties", booking_resource_id=appointment.booking_resource_id)
+        if appointment is not None
+        else access.can_all("finance.penalties")
+    )
+    open_statuses = (Penalty.Status.UNPAID, Penalty.Status.APPLIED_TO_APPOINTMENT)
+    return {
+        "id": str(penalty.id),
+        "reason": penalty.reason,
+        "status": penalty.status,
+        "amount": penalty.amount,
+        "currency": penalty.currency,
+        "created_at": penalty.created_at.isoformat(),
+        "note": penalty.note,
+        "appointment_id": str(appointment.id) if appointment is not None else None,
+        "can_settle": allowed and penalty.status in open_statuses and not access.read_only,
     }

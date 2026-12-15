@@ -21,12 +21,13 @@ export function staffOf(me: Me): Staff {
   };
 }
 
-export type SalonSection = "masters" | "services";
+export type SalonSection = "masters" | "services" | "clients";
 
 /** The Salon tab's sections this person's role opens (none: no tab). */
 export function salonSections(staff: Staff): SalonSection[] {
   const sections: SalonSection[] = [];
   if (staff.can("salon.masters")) sections.push("masters");
   if (staff.can("salon.services")) sections.push("services");
+  if (staff.can("clients.view")) sections.push("clients");
   return sections;
 }

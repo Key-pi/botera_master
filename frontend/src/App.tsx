@@ -22,6 +22,7 @@ import { CalendarStateProvider, MasterHome } from "./screens/master/MasterHome";
 import { MasterList } from "./screens/master/MasterList";
 import { ProposeTimes } from "./screens/master/ProposeTimes";
 import { BlockedView, ScheduleForm, ScheduleTools, WindowEdit } from "./screens/master/ScheduleScreens";
+import { SalonClient, SalonClients } from "./screens/salon/SalonClients";
 import { SalonHome } from "./screens/salon/SalonHome";
 import { SalonMaster } from "./screens/salon/SalonMaster";
 import { SalonMasters } from "./screens/salon/SalonMasters";
@@ -164,5 +165,9 @@ function CurrentScreen() {
       return <SalonService key={route.id} id={route.id} />;
     case "salonCategory":
       return <SalonCategory key={route.id} id={route.id} />;
+    case "salonClients":
+      return <SalonClients />;
+    case "salonClient":
+      return <SalonClient key={route.id} id={route.id} />;
   }
 }

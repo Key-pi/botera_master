@@ -103,3 +103,81 @@ class SalonServiceIn(Schema):
 class SalonCatalogOut(Schema):
     categories: list[SalonCategoryOut]
     services: list[SalonServiceOut]
+
+
+class SalonClientRowOut(Schema):
+    id: str
+    name: str
+    phone: str
+    has_telegram: bool
+    completed_visits: int
+    upcoming_count: int
+    next_appointment_at: str | None = None
+    outstanding_penalties: int
+
+
+class SalonClientPageOut(Schema):
+    items: list[SalonClientRowOut]
+    page: int
+    has_next: bool
+    can_add: bool = Field(description="The role sees every client card, so it may add a client")
+
+
+class SalonClientIn(Schema):
+    name: str = Field(default="", max_length=255)
+    phone: str = Field(default="", max_length=32)
+    private_note: str = Field(default="", max_length=4000)
+
+
+class SalonClientUpdateIn(SalonClientIn):
+    language: str = Field(max_length=8)
+
+
+class MoneyOut(Schema):
+    amount: int
+    currency: str
+
+
+class SalonClientBookingOut(Schema):
+    id: str
+    start_at: str
+    status: str
+    master_name: str
+    service_names: list[str]
+    total_amount: int
+    currency: str
+
+
+class SalonClientPenaltyOut(Schema):
+    id: str
+    reason: str
+    status: str
+    amount: int
+    currency: str
+    created_at: str
+    note: str
+    appointment_id: str | None = None
+    can_settle: bool = Field(description="Mark paid or waive (unpaid or added to a booking)")
+
+
+class SalonClientOut(Schema):
+    id: str
+    name: str
+    phone: str
+    telegram_username: str
+    has_telegram: bool
+    reachable: bool
+    language: str
+    private_note: str
+    client_text: str = Field(description="What the client wrote about themselves in the bot")
+    completed_visits: int
+    upcoming_count: int
+    total_spent: list[MoneyOut]
+    outstanding: list[MoneyOut]
+    bookings: list[SalonClientBookingOut]
+    penalties: list[SalonClientPenaltyOut]
+    can_see_penalties: bool
+
+
+class WaiveIn(Schema):
+    note: str = Field(default="", max_length=1000, description="Replaces the penalty note")
