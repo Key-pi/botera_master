@@ -106,10 +106,9 @@ a Channel Parity row, as for the rest of the product.
    reports by master, the Mini App owner view with a master filter (built).
 5. Pilot with one salon.
 
-The owner, of a salon or a solo master, will also run the business from the Mini App (user,
-2026-12-11): masters, services, settings, clients, and finance, not only in the web admin. It is
-planned in `MINI_APP_PLAN.md` > Phases (owner side) after the bot's master step; its scope is an
-open question in `OPEN_QUESTIONS.md`.
+The owner, of a salon or a solo master, also runs the business from the Mini App (user,
+2026-12-11 and 2026-12-15): a Salon tab with masters and services (built 2026-12-15), then
+clients, finance, and booking and bot settings; see `MINI_APP_PLAN.md` > Phases (owner side).
 
 ## Built So Far
 

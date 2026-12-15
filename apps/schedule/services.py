@@ -148,7 +148,7 @@ def create_master(
 ) -> BookingResource:
     """Add a master (an own calendar) to the salon; performs every service until limited."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "salon.masters", require_all=True)
     if sort_order is None:
         last = (
             BookingResource.objects.filter(partner=partner).order_by("-sort_order").first()
@@ -200,7 +200,7 @@ def update_master(
     """
 
     partner = master.partner
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "salon.masters", require_all=True)
     cleaned_name, cleaned_description = _clean_master_details(
         name=name, description=description, sort_order=sort_order
     )
@@ -260,7 +260,7 @@ def set_master_service_terms(
     """
 
     partner = master.partner
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "salon.masters", require_all=True)
     service_ids = [item.service_id for item in terms]
     if len(set(service_ids)) != len(service_ids):
         raise ValidationError({"services": "Each service may be listed once."})

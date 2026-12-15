@@ -6,13 +6,13 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from apps.accounts.services import ensure_partner_access
 from apps.catalog.models import (
     DEFAULT_CURRENCY,
     MAX_SERVICE_DURATION_MINUTES,
     Service,
     ServiceCategory,
 )
+from apps.team.access import ensure_team_permission
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -53,7 +53,7 @@ def create_service_category(
 ) -> ServiceCategory:
     """Create a partner-owned category for grouping services."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "salon.services", require_all=True)
     details = validate_service_category_input(
         name=name,
         description=description,
@@ -87,7 +87,7 @@ def update_service_category(
             .select_related("partner")
             .get(id=category.id)
         )
-        ensure_partner_access(actor, stored.partner)
+        ensure_team_permission(actor, stored.partner, "salon.services", require_all=True)
         details = validate_service_category_input(
             name=name,
             description=description,
@@ -125,7 +125,7 @@ def create_service(
 ) -> Service:
     """Create a partner-owned service from partner-provided catalog data."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "salon.services", require_all=True)
     details = validate_service_input(
         partner=partner,
         category=category,
@@ -168,7 +168,7 @@ def update_service(
 
     with transaction.atomic():
         stored = Service.objects.select_for_update().select_related("partner").get(id=service.id)
-        ensure_partner_access(actor, stored.partner)
+        ensure_team_permission(actor, stored.partner, "salon.services", require_all=True)
         details = validate_service_input(
             partner=stored.partner,
             category=category,

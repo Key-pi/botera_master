@@ -24,6 +24,7 @@ interface TelegramWebApp {
   isVersionAtLeast?(version: string): boolean;
   setHeaderColor?(color: string): void;
   setBackgroundColor?(color: string): void;
+  openTelegramLink?(url: string): void;
 }
 
 declare global {
@@ -97,6 +98,11 @@ export function telegramPlatform(webApp: TelegramWebApp): Platform {
         matchTelegramChrome(webApp, pageColor);
         apply(webApp.colorScheme === "dark" ? "dark" : "light");
       });
+    },
+    shareLink: (url, text) => {
+      const share = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+      if (webApp.openTelegramLink) webApp.openTelegramLink(share);
+      else window.open(share, "_blank", "noopener");
     },
     setPageColor: (color) => {
       pageColor = color;

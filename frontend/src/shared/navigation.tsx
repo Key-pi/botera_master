@@ -19,7 +19,13 @@ export type Route =
   | { name: "windowEdit"; id: string; start: string; end: string }
   | { name: "blockedView"; id: string; start: string; end: string; reason: string }
   | { name: "scheduleTools"; date: string }
-  | { name: "conflicts" };
+  | { name: "conflicts" }
+  | { name: "salon" }
+  | { name: "salonMasters" }
+  | { name: "salonMaster"; id: string }
+  | { name: "salonServices" }
+  | { name: "salonService"; id: string }
+  | { name: "salonCategory"; id: string };
 
 export type Direction = "forward" | "back" | "none";
 

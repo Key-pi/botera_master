@@ -7,7 +7,7 @@ import { useI18n, type MessageKey } from "../i18n";
 import { todayIn } from "./format";
 import { useNavigation, type Route } from "./navigation";
 import { useSession } from "./session";
-import { staffOf } from "./staff";
+import { salonSections, staffOf } from "./staff";
 
 interface Tab {
   route: Route;
@@ -55,6 +55,13 @@ export function TabBar() {
                 route: { name: "scheduleTools", date: summary.data?.today ?? todayIn(timeZone) },
                 label: "app.tab.schedule",
                 icon: "schedule",
+              }
+            : null,
+          salonSections(staff).length
+            ? {
+                route: { name: "salon" },
+                label: staff.masters.length > 1 ? "app.tab.salon" : "app.tab.business",
+                icon: "salon",
               }
             : null,
         ].filter(Boolean) as Tab[])

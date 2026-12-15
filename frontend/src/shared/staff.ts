@@ -20,3 +20,13 @@ export function staffOf(me: Me): Staff {
     ownMasterId: staff?.own_master_id ?? null,
   };
 }
+
+export type SalonSection = "masters" | "services";
+
+/** The Salon tab's sections this person's role opens (none: no tab). */
+export function salonSections(staff: Staff): SalonSection[] {
+  const sections: SalonSection[] = [];
+  if (staff.can("salon.masters")) sections.push("masters");
+  if (staff.can("salon.services")) sections.push("services");
+  return sections;
+}

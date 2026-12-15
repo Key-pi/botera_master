@@ -655,8 +655,14 @@ Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
   their services, no-shows, and upcoming confirmed bookings with their expected services.
   Penalties and expenses are not split.
 - In the Mini App, a salon's lists name each booking's master and can be narrowed to one master.
-- Planned: the owner (salon or solo master) runs the business from the Mini App too, see
-  `MINI_APP_PLAN.md` > Phases; its screens follow the same rights.
+- The owner (salon or solo master) runs the business from the Mini App too: a tab of the same
+  app ("Салон", or "Бізнес" for a solo master) shown to anyone whose role opens a section. Built:
+  masters (add, rename, describe, reorder, switch off with the admin's rules, the services each
+  master does with an own price or duration, and for the owner an invitation link that adds the
+  master to the team with the Master role) and the service catalog (categories and services).
+  Next: clients, finance, booking and bot settings. The bot token, the bot's texts, broadcasts
+  and imports stay in the web admin. Masters need the right "Masters and their services", the
+  catalog "Services and prices"; the owner has every right, the team stays the owner's.
 
 ### Telegram Mini App
 

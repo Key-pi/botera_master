@@ -56,7 +56,7 @@
   `test_operations_scripts.py`, `test_production_ingress.py` (запускают `.sh`, WinError 193).
   `.mo` не коммитятся: тестовая сессия сама компилирует устаревшие каталоги
   (`tests/conftest.py`, `tests/po_compile.py`), gettext для тестов не нужен. Всё остальное
-  должно проходить. На 2026-12-15 собирается 708 тестов; на Linux с Docker CLI проходят все, без
+  должно проходить. На 2026-12-15 собирается 714 тестов; на Linux с Docker CLI проходят все, без
   `docker` в PATH четыре пропускаются (`skipif`, они вызывают `scripts/compose.sh … config`).
 - Мини-апп: `frontend/` (React + TypeScript + Vite, Node 22). Проверки — `npm --prefix frontend
   run check`, `npm --prefix frontend test`, `npm --prefix frontend run build`; после изменения API
@@ -102,8 +102,9 @@
 - Сервисы, до которых доходят сотрудники салона (записи, заявки, предложения, штрафы, сообщения
   клиентам, рабочие часы), проверяют права роли через `apps/team/access.py`
   (`ensure_team_permission`, `ensure_appointment_permission`), а не `ensure_partner_access`;
-  владелец проходит любую проверку. Только владельческие операции (настройки, каталог, команда)
-  оставляют `ensure_partner_access`.
+  владелец проходит любую проверку. Мастера и их услуги проверяют `salon.masters`, каталог —
+  `salon.services` (вкладка «Салон» мини-аппа, `apps/app_api/salon.py`). Только владельческие
+  операции (настройки, команда) оставляют `ensure_partner_access`.
 - Настоящий токен бота нельзя писать в команды, файлы, логи и документы; хук
   `.claude/hooks/block-raw-bot-token.sh` блокирует такие вызовы. В тестах используется фейковый
   `VALID_TOKEN` с хвостом `ABCDEFGHIJKLMNOPQRSTUVWXYZ...`.

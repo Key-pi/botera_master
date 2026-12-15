@@ -22,6 +22,10 @@ import { CalendarStateProvider, MasterHome } from "./screens/master/MasterHome";
 import { MasterList } from "./screens/master/MasterList";
 import { ProposeTimes } from "./screens/master/ProposeTimes";
 import { BlockedView, ScheduleForm, ScheduleTools, WindowEdit } from "./screens/master/ScheduleScreens";
+import { SalonHome } from "./screens/salon/SalonHome";
+import { SalonMaster } from "./screens/salon/SalonMaster";
+import { SalonMasters } from "./screens/salon/SalonMasters";
+import { SalonCategory, SalonService, SalonServices } from "./screens/salon/SalonServices";
 
 export function App({ platform }: { platform: Platform }) {
   const initData = platform.initData();
@@ -148,5 +152,17 @@ function CurrentScreen() {
       return <ScheduleTools date={route.date} />;
     case "conflicts":
       return <Conflicts />;
+    case "salon":
+      return <SalonHome />;
+    case "salonMasters":
+      return <SalonMasters />;
+    case "salonMaster":
+      return <SalonMaster key={route.id} id={route.id} />;
+    case "salonServices":
+      return <SalonServices />;
+    case "salonService":
+      return <SalonService key={route.id} id={route.id} />;
+    case "salonCategory":
+      return <SalonCategory key={route.id} id={route.id} />;
   }
 }

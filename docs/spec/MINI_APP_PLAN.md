@@ -4,8 +4,9 @@ Status: approved direction, 2026-12-10. Built on 2026-12-11: phase 2 (API founda
 (client API and screens), phase 4 (master API and screens), and phase 5 except the pilot (the
 per-partner switches in admin, the bot's `web_app` buttons, the frontend built into the Caddy
 image and served at `/app/`, the bot's chat menu button, per-partner menus and texts, and the
-design pass), and the salon master step. Not done yet: a pilot with one partner, the owner side
-(planned 2026-12-11), and the store apps (phase 6). The user chose the stack on
+design pass), and the salon master step; on 2026-12-15 the owner side's first part (masters and
+services). Not done yet: a pilot with one partner, the rest of the owner side (clients, finance,
+settings), and the store apps (phase 6). The user chose the stack on
 2026-12-10 (React + TypeScript + Vite with Capacitor later, Django Ninja, signed session tokens,
 a `frontend/` folder in this repository; see `DECISION_LOG.md`). Choices still open are listed in
 `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance.
@@ -307,14 +308,36 @@ the user's review.
    partner (open).
 6. Store apps. Capacitor shell, native login, push notifications, store listings.
 
-Planned (user, 2026-12-11: "да было бы круто"): the owner side. The owner of a salon or a solo
-master runs the business from the Mini App as well as the web admin: masters, services and
-prices, booking and bot settings, clients, and finance. It follows the bot's master step (salons
-phase 2, done) and reuses the admin's services with the same permission checks
-(`apps.accounts.permissions`), so both channels stay equal. Which sections come first and what
-stays web-only are open (`OPEN_QUESTIONS.md`).
+The owner side (user, 2026-12-11: "да было бы круто"; scope 2026-12-15): the owner of a salon
+or a solo master runs the business from the Mini App as well as the web admin. It is a tab of the
+same app ("Салон" in a salon, "Бізнес" for a solo master), shown to anyone whose role opens one
+of its sections, built in this order: masters and their services (built 2026-12-15), clients,
+finance, booking and bot settings. The bot token, the bot's content texts, broadcasts and data
+imports stay in the web admin. Every screen calls the admin's services, which check the team
+rights (`team.permissions`: `salon.masters`, `salon.services`, ...); the team itself (who joins
+with which role) stays the owner's.
 
 ## Built So Far
+
+Owner side, part 1, 2026-12-15 (`apps/app_api/salon.py`, `frontend/src/screens/salon/`,
+`tests/test_app_api_salon.py`). All under `/api/app/v1/salon/`, signed in as staff:
+
+| Endpoint | Right | Calls |
+| --- | --- | --- |
+| `GET /masters` | `salon.masters` | every calendar with its order, on/off, bookings ahead and team member |
+| `POST /masters` (Idempotency-Key) | `salon.masters` | `schedule.services.create_master` |
+| `PUT /masters/{id}` | `salon.masters` | `update_master` (rename, describe, order, on/off) |
+| `GET`, `PUT /masters/{id}/services` | `salon.masters` | `master_service_rows`, `set_master_service_terms` |
+| `POST /masters/{id}/invite` | owner | `team.services.add_team_member` (preset Master role, once) and `create_team_invite` |
+| `GET /services` | `salon.services` | categories and services |
+| `POST /services` (Idempotency-Key), `PUT /services/{id}` | `salon.services` | `catalog.services.create_service`, `update_service` |
+| `POST /categories` (Idempotency-Key), `PUT /categories/{id}` | `salon.services` | `create_service_category`, `update_service_category` |
+
+The app shows the tab when the role opens a section (`shared/staff.ts` > `salonSections`):
+Masters (list, reorder, add; a master's name, description, on/off, the services they do with an
+own price or duration folded until needed, and for the owner a Telegram invitation link to send
+or copy) and Services (catalog by category, add and edit services and categories). A role
+without the right gets `403 forbidden`. Platform: `shareLink` opens Telegram's share sheet.
 
 Phase 2, 2026-12-11 (`apps/app_api`, `tests/test_app_api.py`):
 

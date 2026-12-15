@@ -828,3 +828,19 @@ select.input {
   .success-mark path { animation: none; stroke-dashoffset: 0; }
   .button, .ticket-link, .card-link, .date-chip, .time-chip, .tl-appointment, .tab .icon { transition: none; }
 }
+
+/* Salon tab -------------------------------------------------------------- */
+
+.salon-term + .salon-term { border-top: 1px solid var(--ring); }
+.salon-term-fields { padding: 0 16px 12px; }
+.salon-term-fields > .button-plain { padding-left: 0; padding-right: 0; }
+.salon-term > .small { display: block; padding: 0 16px 10px; }
+.salon-link {
+  display: block;
+  padding: 10px 12px;
+  border-radius: var(--r-sm, 10px);
+  background: var(--accent-soft);
+  font-size: var(--fs-sub);
+  overflow-wrap: anywhere;
+  user-select: all;
+}

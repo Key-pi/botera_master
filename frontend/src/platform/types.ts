@@ -20,4 +20,6 @@ export interface Platform {
   watchColorScheme(apply: (scheme: "light" | "dark") => void): void;
   /** The page color (a partner tint) for the host's header and background; null: the theme's. */
   setPageColor(color: string | null): void;
+  /** Lets the person send a link to someone (Telegram's share sheet, or the browser's). */
+  shareLink(url: string, text: string): void;
 }
