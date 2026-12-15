@@ -847,3 +847,4 @@ select.input {
 .salon-penalty-detail { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .salon-period { justify-content: space-between; align-items: center; }
 .salon-big { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.salon-chips { display: flex; flex-wrap: wrap; gap: 8px; }

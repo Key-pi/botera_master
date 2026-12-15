@@ -25,6 +25,7 @@ import { BlockedView, ScheduleForm, ScheduleTools, WindowEdit } from "./screens/
 import { SalonClient, SalonClients } from "./screens/salon/SalonClients";
 import { SalonExpense, SalonFinance } from "./screens/salon/SalonFinance";
 import { SalonHome } from "./screens/salon/SalonHome";
+import { SalonSettings } from "./screens/salon/SalonSettings";
 import { SalonMaster } from "./screens/salon/SalonMaster";
 import { SalonMasters } from "./screens/salon/SalonMasters";
 import { SalonCategory, SalonService, SalonServices } from "./screens/salon/SalonServices";
@@ -172,6 +173,8 @@ function CurrentScreen() {
       return <SalonClient key={route.id} id={route.id} />;
     case "salonFinance":
       return <SalonFinance />;
+    case "salonSettings":
+      return <SalonSettings />;
     case "salonExpense":
       return <SalonExpense key={route.id} id={route.id} date={route.date} amount={route.amount} description={route.description} />;
   }

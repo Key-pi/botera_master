@@ -1190,6 +1190,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/v1/salon/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Booking, notification, reminder and penalty settings */
+        get: operations["apps_app_api_salon_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/salon/settings/booking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Confirmation, slots, horizon, cancellation, phone, booking order */
+        put: operations["apps_app_api_salon_change_booking_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/salon/settings/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Quiet hours, the morning digest, reminders about waiting requests */
+        put: operations["apps_app_api_salon_change_notification_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/salon/settings/penalties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Penalties on or off and their amounts */
+        put: operations["apps_app_api_salon_change_penalty_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/salon/settings/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** When clients and masters are reminded before a booking */
+        put: operations["apps_app_api_salon_change_reminders"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1354,6 +1439,31 @@ export interface components {
             is_near_fit: boolean;
             /** Requires Master Confirmation */
             requires_master_confirmation: boolean;
+        };
+        /** BookingSettingsIO */
+        BookingSettingsIO: {
+            /**
+             * Booking Flow
+             * @description service_first or master_first (salons)
+             */
+            booking_flow: string;
+            /** Booking Horizon Days */
+            booking_horizon_days: number;
+            /** Cancellation Deadline Hours */
+            cancellation_deadline_hours: number;
+            /**
+             * Confirmation Mode
+             * @description auto or manual
+             */
+            confirmation_mode: string;
+            /** Near Fit Tolerance Minutes */
+            near_fit_tolerance_minutes: number;
+            /** Offer Any Master */
+            offer_any_master: boolean;
+            /** Require Phone For Booking */
+            require_phone_for_booking: boolean;
+            /** Slot Step Minutes */
+            slot_step_minutes: number;
         };
         /** BookingSummaryOut */
         BookingSummaryOut: {
@@ -2089,6 +2199,24 @@ export interface components {
              */
             note: string;
         };
+        /** NotificationSettingsIO */
+        NotificationSettingsIO: {
+            /** Morning Digest Enabled */
+            morning_digest_enabled: boolean;
+            /** Morning Digest Time */
+            morning_digest_time: string;
+            /** Quiet Hours Enabled */
+            quiet_hours_enabled: boolean;
+            /** Quiet Hours End */
+            quiet_hours_end: string;
+            /**
+             * Quiet Hours Start
+             * @description HH:MM, partner-local
+             */
+            quiet_hours_start: string;
+            /** Stale Requested Minutes */
+            stale_requested_minutes: number;
+        };
         /** PartnerOut */
         PartnerOut: {
             /** Currency */
@@ -2148,6 +2276,19 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** PenaltySettingsIO */
+        PenaltySettingsIO: {
+            /** Late Arrival Penalty Amount */
+            late_arrival_penalty_amount: number;
+            /** Late Arrival Threshold Minutes */
+            late_arrival_threshold_minutes: number;
+            /** Late Cancel Penalty Amount */
+            late_cancel_penalty_amount: number;
+            /** No Show Penalty Amount */
+            no_show_penalty_amount: number;
+            /** Penalties Enabled */
+            penalties_enabled: boolean;
+        };
         /** ProfileIn */
         ProfileIn: {
             /** Language */
@@ -2203,6 +2344,13 @@ export interface components {
         ProposeTimesIn: {
             /** Start Ats */
             start_ats: string[];
+        };
+        /** ReminderSettingsIO */
+        ReminderSettingsIO: {
+            /** Client Offsets Minutes */
+            client_offsets_minutes: number[];
+            /** Master Offset Minutes */
+            master_offset_minutes?: number | null;
         };
         /** RescheduleOut */
         RescheduleOut: {
@@ -2536,6 +2684,18 @@ export interface components {
             /** Sort Order */
             sort_order: number;
         };
+        /** SalonSettingsOut */
+        SalonSettingsOut: {
+            booking: components["schemas"]["BookingSettingsIO"];
+            /** Currency */
+            currency: string;
+            /** Is Salon */
+            is_salon: boolean;
+            limits: components["schemas"]["SettingsLimitsOut"];
+            notifications: components["schemas"]["NotificationSettingsIO"];
+            penalties: components["schemas"]["PenaltySettingsIO"];
+            reminders: components["schemas"]["ReminderSettingsIO"];
+        };
         /** ScheduleIntervalIn */
         ScheduleIntervalIn: {
             /**
@@ -2578,6 +2738,19 @@ export interface components {
             master_id?: string | null;
             /** Service Ids */
             service_ids: string[];
+        };
+        /** SettingsLimitsOut */
+        SettingsLimitsOut: {
+            /** Max Booking Horizon Days */
+            max_booking_horizon_days: number;
+            /** Max Cancellation Deadline Hours */
+            max_cancellation_deadline_hours: number;
+            /** Max Client Reminders */
+            max_client_reminders: number;
+            /** Max Near Fit Tolerance Minutes */
+            max_near_fit_tolerance_minutes: number;
+            /** Slot Steps */
+            slot_steps: number[];
         };
         /** SlotOptionOut */
         SlotOptionOut: {
@@ -8388,6 +8561,302 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SalonServiceOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_salon_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonSettingsOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_salon_change_booking_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingSettingsIO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonSettingsOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_salon_change_notification_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationSettingsIO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonSettingsOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_salon_change_penalty_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PenaltySettingsIO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonSettingsOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_salon_change_reminders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReminderSettingsIO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonSettingsOut"];
                 };
             };
             /** @description Bad Request */

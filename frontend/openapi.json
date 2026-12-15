@@ -389,6 +389,56 @@
         "title": "BookingResultOut",
         "type": "object"
       },
+      "BookingSettingsIO": {
+        "properties": {
+          "booking_flow": {
+            "description": "service_first or master_first (salons)",
+            "title": "Booking Flow",
+            "type": "string"
+          },
+          "booking_horizon_days": {
+            "title": "Booking Horizon Days",
+            "type": "integer"
+          },
+          "cancellation_deadline_hours": {
+            "title": "Cancellation Deadline Hours",
+            "type": "integer"
+          },
+          "confirmation_mode": {
+            "description": "auto or manual",
+            "title": "Confirmation Mode",
+            "type": "string"
+          },
+          "near_fit_tolerance_minutes": {
+            "title": "Near Fit Tolerance Minutes",
+            "type": "integer"
+          },
+          "offer_any_master": {
+            "title": "Offer Any Master",
+            "type": "boolean"
+          },
+          "require_phone_for_booking": {
+            "title": "Require Phone For Booking",
+            "type": "boolean"
+          },
+          "slot_step_minutes": {
+            "title": "Slot Step Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "confirmation_mode",
+          "slot_step_minutes",
+          "booking_horizon_days",
+          "near_fit_tolerance_minutes",
+          "cancellation_deadline_hours",
+          "require_phone_for_booking",
+          "booking_flow",
+          "offer_any_master"
+        ],
+        "title": "BookingSettingsIO",
+        "type": "object"
+      },
       "BookingSummaryOut": {
         "properties": {
           "currency": {
@@ -2020,6 +2070,45 @@
         "title": "NoteIn",
         "type": "object"
       },
+      "NotificationSettingsIO": {
+        "properties": {
+          "morning_digest_enabled": {
+            "title": "Morning Digest Enabled",
+            "type": "boolean"
+          },
+          "morning_digest_time": {
+            "title": "Morning Digest Time",
+            "type": "string"
+          },
+          "quiet_hours_enabled": {
+            "title": "Quiet Hours Enabled",
+            "type": "boolean"
+          },
+          "quiet_hours_end": {
+            "title": "Quiet Hours End",
+            "type": "string"
+          },
+          "quiet_hours_start": {
+            "description": "HH:MM, partner-local",
+            "title": "Quiet Hours Start",
+            "type": "string"
+          },
+          "stale_requested_minutes": {
+            "title": "Stale Requested Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "quiet_hours_enabled",
+          "quiet_hours_start",
+          "quiet_hours_end",
+          "morning_digest_enabled",
+          "morning_digest_time",
+          "stale_requested_minutes"
+        ],
+        "title": "NotificationSettingsIO",
+        "type": "object"
+      },
       "PartnerOut": {
         "properties": {
           "currency": {
@@ -2153,6 +2242,43 @@
           "currency"
         ],
         "title": "PenaltyOut",
+        "type": "object"
+      },
+      "PenaltySettingsIO": {
+        "properties": {
+          "late_arrival_penalty_amount": {
+            "minimum": 0,
+            "title": "Late Arrival Penalty Amount",
+            "type": "integer"
+          },
+          "late_arrival_threshold_minutes": {
+            "minimum": 1,
+            "title": "Late Arrival Threshold Minutes",
+            "type": "integer"
+          },
+          "late_cancel_penalty_amount": {
+            "minimum": 0,
+            "title": "Late Cancel Penalty Amount",
+            "type": "integer"
+          },
+          "no_show_penalty_amount": {
+            "minimum": 0,
+            "title": "No Show Penalty Amount",
+            "type": "integer"
+          },
+          "penalties_enabled": {
+            "title": "Penalties Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "penalties_enabled",
+          "late_cancel_penalty_amount",
+          "no_show_penalty_amount",
+          "late_arrival_threshold_minutes",
+          "late_arrival_penalty_amount"
+        ],
+        "title": "PenaltySettingsIO",
         "type": "object"
       },
       "ProfileIn": {
@@ -2319,6 +2445,34 @@
           "start_ats"
         ],
         "title": "ProposeTimesIn",
+        "type": "object"
+      },
+      "ReminderSettingsIO": {
+        "properties": {
+          "client_offsets_minutes": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 5,
+            "title": "Client Offsets Minutes",
+            "type": "array"
+          },
+          "master_offset_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Offset Minutes"
+          }
+        },
+        "required": [
+          "client_offsets_minutes"
+        ],
+        "title": "ReminderSettingsIO",
         "type": "object"
       },
       "RescheduleOut": {
@@ -3098,6 +3252,44 @@
         "title": "SalonServiceOut",
         "type": "object"
       },
+      "SalonSettingsOut": {
+        "properties": {
+          "booking": {
+            "$ref": "#/components/schemas/BookingSettingsIO"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "is_salon": {
+            "title": "Is Salon",
+            "type": "boolean"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/SettingsLimitsOut"
+          },
+          "notifications": {
+            "$ref": "#/components/schemas/NotificationSettingsIO"
+          },
+          "penalties": {
+            "$ref": "#/components/schemas/PenaltySettingsIO"
+          },
+          "reminders": {
+            "$ref": "#/components/schemas/ReminderSettingsIO"
+          }
+        },
+        "required": [
+          "booking",
+          "notifications",
+          "reminders",
+          "penalties",
+          "currency",
+          "is_salon",
+          "limits"
+        ],
+        "title": "SalonSettingsOut",
+        "type": "object"
+      },
       "ScheduleIntervalIn": {
         "properties": {
           "date": {
@@ -3190,6 +3382,42 @@
           "service_ids"
         ],
         "title": "ServiceSelectionIn",
+        "type": "object"
+      },
+      "SettingsLimitsOut": {
+        "properties": {
+          "max_booking_horizon_days": {
+            "title": "Max Booking Horizon Days",
+            "type": "integer"
+          },
+          "max_cancellation_deadline_hours": {
+            "title": "Max Cancellation Deadline Hours",
+            "type": "integer"
+          },
+          "max_client_reminders": {
+            "title": "Max Client Reminders",
+            "type": "integer"
+          },
+          "max_near_fit_tolerance_minutes": {
+            "title": "Max Near Fit Tolerance Minutes",
+            "type": "integer"
+          },
+          "slot_steps": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Slot Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "slot_steps",
+          "max_booking_horizon_days",
+          "max_near_fit_tolerance_minutes",
+          "max_cancellation_deadline_hours",
+          "max_client_reminders"
+        ],
+        "title": "SettingsLimitsOut",
         "type": "object"
       },
       "SlotOptionOut": {
@@ -11304,6 +11532,381 @@
           }
         ],
         "summary": "Change a service (past bookings keep their own copy)",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/settings": {
+      "get": {
+        "operationId": "apps_app_api_salon_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonSettingsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Booking, notification, reminder and penalty settings",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/settings/booking": {
+      "put": {
+        "operationId": "apps_app_api_salon_change_booking_settings",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingSettingsIO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonSettingsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Confirmation, slots, horizon, cancellation, phone, booking order",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/settings/notifications": {
+      "put": {
+        "operationId": "apps_app_api_salon_change_notification_settings",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSettingsIO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonSettingsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Quiet hours, the morning digest, reminders about waiting requests",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/settings/penalties": {
+      "put": {
+        "operationId": "apps_app_api_salon_change_penalty_settings",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PenaltySettingsIO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonSettingsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Penalties on or off and their amounts",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/settings/reminders": {
+      "put": {
+        "operationId": "apps_app_api_salon_change_reminders",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderSettingsIO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonSettingsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "When clients and masters are reminded before a booking",
         "tags": [
           "salon"
         ]

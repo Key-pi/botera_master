@@ -13,7 +13,6 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.accounts.services import ensure_partner_access
 from apps.appointments.models import Appointment
 from apps.audit.services import record_audit_event
 from apps.catalog.models import Service
@@ -336,7 +335,7 @@ def update_schedule_settings(
 ) -> PartnerScheduleSettings:
     """Update partner-owned schedule settings through explicit validation."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "salon.settings", require_all=True)
     if confirmation_mode is not None:
         validate_confirmation_mode(confirmation_mode)
     if slot_step_minutes is not None:

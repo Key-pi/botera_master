@@ -21,7 +21,7 @@ export function staffOf(me: Me): Staff {
   };
 }
 
-export type SalonSection = "masters" | "services" | "clients" | "finance";
+export type SalonSection = "masters" | "services" | "clients" | "finance" | "settings";
 
 /** The Salon tab's sections this person's role opens (none: no tab). */
 export function salonSections(staff: Staff): SalonSection[] {
@@ -30,5 +30,6 @@ export function salonSections(staff: Staff): SalonSection[] {
   if (staff.can("salon.services")) sections.push("services");
   if (staff.can("clients.view")) sections.push("clients");
   if (staff.can("finance.reports")) sections.push("finance");
+  if (staff.can("salon.settings")) sections.push("settings");
   return sections;
 }

@@ -232,3 +232,54 @@ class ExpenseIn(Schema):
     date: str = Field(description="YYYY-MM-DD, partner-local")
     amount: int = Field(gt=0)
     description: str = Field(max_length=255)
+
+
+class BookingSettingsIO(Schema):
+    confirmation_mode: str = Field(description="auto or manual")
+    slot_step_minutes: int
+    booking_horizon_days: int
+    near_fit_tolerance_minutes: int
+    cancellation_deadline_hours: int
+    require_phone_for_booking: bool
+    booking_flow: str = Field(description="service_first or master_first (salons)")
+    offer_any_master: bool
+
+
+class NotificationSettingsIO(Schema):
+    quiet_hours_enabled: bool
+    quiet_hours_start: str = Field(description="HH:MM, partner-local")
+    quiet_hours_end: str
+    morning_digest_enabled: bool
+    morning_digest_time: str
+    stale_requested_minutes: int
+
+
+class ReminderSettingsIO(Schema):
+    client_offsets_minutes: list[int] = Field(max_length=5)
+    master_offset_minutes: int | None = None
+
+
+class PenaltySettingsIO(Schema):
+    penalties_enabled: bool
+    late_cancel_penalty_amount: int = Field(ge=0)
+    no_show_penalty_amount: int = Field(ge=0)
+    late_arrival_threshold_minutes: int = Field(ge=1)
+    late_arrival_penalty_amount: int = Field(ge=0)
+
+
+class SettingsLimitsOut(Schema):
+    slot_steps: list[int]
+    max_booking_horizon_days: int
+    max_near_fit_tolerance_minutes: int
+    max_cancellation_deadline_hours: int
+    max_client_reminders: int
+
+
+class SalonSettingsOut(Schema):
+    booking: BookingSettingsIO
+    notifications: NotificationSettingsIO
+    reminders: ReminderSettingsIO
+    penalties: PenaltySettingsIO
+    currency: str
+    is_salon: bool
+    limits: SettingsLimitsOut

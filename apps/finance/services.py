@@ -86,7 +86,7 @@ def update_penalty_settings(
 ) -> PartnerPenaltySettings:
     """Update partner penalty behavior through explicit validation."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "salon.settings", require_all=True)
     with transaction.atomic():
         settings, _created = PartnerPenaltySettings.objects.select_for_update().get_or_create(
             partner=partner

@@ -50,6 +50,14 @@ export function SalonHome() {
             onClick={() => push({ name: "salonFinance" })}
           />
         ) : null}
+        {sections.includes("settings") ? (
+          <Row
+            title={t("salon.settings")}
+            subtitle={t("salon.settingsHint")}
+            chevron
+            onClick={() => push({ name: "salonSettings" })}
+          />
+        ) : null}
       </Section>
     </Screen>
   );

@@ -665,11 +665,15 @@ Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
   a penalty paid or waive it), and finance (income, expected income, expenses and what is left
   for a day, week or month, by master in a salon; add, change and delete expenses). A master
   with the Master role sees only clients who booked with them, in a Clients tab; a role with
-  reports for its own calendar sees only its own visits and income. Next: booking and bot
-  settings. The bot token, the bot's texts, broadcasts
+  reports for its own calendar sees only its own visits and income. Settings: confirmation mode,
+  booking order and "any free master" (salons), time step, how far ahead, free cancellation,
+  near-fit tolerance, required phone; quiet hours, the morning summary, reminders about waiting
+  requests; reminders to clients and masters; penalties and their amounts. Each card asks
+  before saving. The bot token, the bot's texts, broadcasts
   and imports stay in the web admin. Masters need the right "Masters and their services", the
   catalog "Services and prices", clients "Client cards" (adding a client: for every master),
-  penalties "Penalties", finance "Income and reports" (expenses: for every master); the owner has every right, the team and client merges stay the owner's.
+  penalties "Penalties", finance "Income and reports" (expenses: for every master), settings
+  "Bot, booking and notification settings"; the owner has every right, the team and client merges stay the owner's.
 
 ### Telegram Mini App
 

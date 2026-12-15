@@ -12,7 +12,6 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.services import ensure_partner_access
 from apps.appointments.models import Appointment, AppointmentProposal
 from apps.audit.emitters import (
     emit_notification_manual_retry,
@@ -215,7 +214,7 @@ def update_partner_notification_settings(
 ) -> PartnerNotificationSettings:
     """Update partner notification timing through one tenant-safe transaction."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "salon.settings", require_all=True)
     _validate_notification_settings_input(
         quiet_hours_enabled=quiet_hours_enabled,
         quiet_hours_start_local=quiet_hours_start_local,
@@ -270,7 +269,7 @@ def replace_partner_reminder_rules(
 ) -> tuple[ReminderRule, ...]:
     """Replace active reminder rules while retaining old rows for delivery history."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "salon.settings", require_all=True)
     normalized_client_offsets = _validate_client_reminder_offsets(client_offsets_minutes)
     if master_offset_minutes is not None:
         _validate_reminder_offset(

@@ -434,3 +434,95 @@ def test_expenses_are_added_changed_and_deleted_through_the_admin_services(clien
         "/salon/expenses", {"date": day, "amount": 1, "description": "X"}, key="expense-0002"
     )
     assert refused.status_code == 403
+
+
+@pytest.mark.django_db
+def test_settings_are_read_and_changed_through_the_admin_services(client, salon):
+    from apps.notifications.models import ReminderRule
+    from apps.schedule.models import PartnerScheduleSettings
+
+    owner = _api(client, salon, OWNER_TG)
+    current = owner.get("/salon/settings").json()
+    assert current["booking"]["confirmation_mode"] == "auto"
+    assert current["is_salon"] is True and 15 in current["limits"]["slot_steps"]
+
+    booking = {**current["booking"], "confirmation_mode": "manual", "booking_horizon_days": 45}
+    changed = owner.put("/salon/settings/booking", booking).json()
+    assert changed["booking"]["confirmation_mode"] == "manual"
+    stored = PartnerScheduleSettings.objects.get(partner=salon["partner"])
+    assert (stored.confirmation_mode, stored.booking_horizon_days) == ("manual", 45)
+    wrong = owner.put("/salon/settings/booking", {**booking, "slot_step_minutes": 7})
+    assert wrong.status_code == 400 and "slot_step_minutes" in wrong.json()["fields"]
+
+    notes = {
+        **current["notifications"],
+        "quiet_hours_start": "22:30",
+        "stale_requested_minutes": 60,
+    }
+    saved = owner.put("/salon/settings/notifications", notes).json()
+    assert saved["notifications"]["quiet_hours_start"] == "22:30"
+    bad_clock = owner.put("/salon/settings/notifications", {**notes, "quiet_hours_end": "7"})
+    assert bad_clock.status_code == 400
+
+    reminders = owner.put(
+        "/salon/settings/reminders",
+        {"client_offsets_minutes": [1440, 120], "master_offset_minutes": 30},
+    ).json()["reminders"]
+    assert reminders == {"client_offsets_minutes": [1440, 120], "master_offset_minutes": 30}
+    assert ReminderRule.objects.filter(partner=salon["partner"], is_active=True).count() == 3
+
+    penalties = owner.put(
+        "/salon/settings/penalties",
+        {
+            "penalties_enabled": True,
+            "late_cancel_penalty_amount": 10_000,
+            "no_show_penalty_amount": 20_000,
+            "late_arrival_threshold_minutes": 15,
+            "late_arrival_penalty_amount": 5_000,
+        },
+    ).json()["penalties"]
+    assert penalties["penalties_enabled"] is True and penalties["no_show_penalty_amount"] == 20_000
+
+    # Salon settings need their own right; the salon-rights role above has none of it.
+    manager = _api(client, salon, ADMIN_TG)
+    assert manager.get("/salon/settings").status_code == 403
+    assert manager.put("/salon/settings/booking", booking).status_code == 403
+
+
+@pytest.mark.django_db
+def test_an_own_scope_card_shows_only_figures_from_the_own_calendar(client, with_clients):
+    from apps.appointments.models import Appointment
+    from apps.finance.models import Penalty
+    from apps.finance.services import create_penalty
+    from apps.team.services import update_role
+
+    context = with_clients
+    client_profile = context["anna_client"]
+    # The same client also visited the main calendar, paid 400 there, and owes a penalty there.
+    _, elsewhere = _client_with_booking(context, 896002, context["resource"], 12)
+    Appointment.objects.filter(pk=elsewhere.pk).update(status=Appointment.Status.COMPLETED)
+    elsewhere.refresh_from_db()
+    create_penalty(
+        actor=context["owner"],
+        partner=context["partner"],
+        client_profile=client_profile,
+        reason=Penalty.Reason.NO_SHOW,
+        amount=15_000,
+        source_appointment=elsewhere,
+    )
+    member = TeamMember.objects.get(name="Anna", booking_resource=context["anna"])
+    update_role(
+        actor=context["owner"],
+        role=member.role,
+        name=member.role.name,
+        permissions={**member.role.permissions, "finance.penalties": "own"},
+    )
+
+    owner_card = _api(client, context, OWNER_TG).get(f"/salon/clients/{client_profile.id}").json()
+    assert owner_card["completed_visits"] == 1 and len(owner_card["penalties"]) == 1
+
+    anna_card = _api(client, context, MASTER_TG).get(f"/salon/clients/{client_profile.id}").json()
+    assert (anna_card["completed_visits"], anna_card["upcoming_count"]) == (0, 1)
+    assert anna_card["total_spent"] == [] and anna_card["outstanding"] == []
+    assert anna_card["penalties"] == [] and anna_card["can_see_penalties"] is True
+    assert {item["master_name"] for item in anna_card["bookings"]} == {"Anna"}

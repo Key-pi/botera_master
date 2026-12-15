@@ -7,9 +7,11 @@ itself stays the owner's), so the admin, the bot and the Mini App never disagree
 
 from __future__ import annotations
 
+from datetime import time as dt_time
+
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Count, F, Q
+from django.db.models import Count, F, Q, Sum
 from django.http import Http404
 from django.utils import timezone
 from ninja import Header, Router, Status
@@ -20,10 +22,14 @@ from apps.app_api.errors import AppApiError
 from apps.app_api.idempotency import run_idempotent
 from apps.app_api.master import master_actor
 from apps.app_api.salon_schemas import (
+    BookingSettingsIO,
     ExpenseIn,
     ExpenseOut,
     MasterServicesIn,
     MasterServiceTermOut,
+    NotificationSettingsIO,
+    PenaltySettingsIO,
+    ReminderSettingsIO,
     SalonCatalogOut,
     SalonCategoryIn,
     SalonCategoryOut,
@@ -38,6 +44,7 @@ from apps.app_api.salon_schemas import (
     SalonMasterUpdateIn,
     SalonServiceIn,
     SalonServiceOut,
+    SalonSettingsOut,
     WaiveIn,
 )
 from apps.app_api.schemas import ErrorOut
@@ -57,7 +64,7 @@ from apps.clients.selectors import (
     with_client_operational_annotations,
 )
 from apps.clients.services import create_manual_client_profile, update_client_profile
-from apps.finance.models import Expense, Penalty
+from apps.finance.models import Expense, PartnerPenaltySettings, Penalty
 from apps.finance.selectors import (
     FINANCE_PERIOD_DAY,
     FINANCE_PERIOD_MONTH,
@@ -66,6 +73,7 @@ from apps.finance.selectors import (
     finance_period_window,
     finance_report_by_master,
     finance_report_for_partner,
+    penalty_settings_for_partner,
     shift_finance_period_anchor,
 )
 from apps.finance.services import (
@@ -73,10 +81,31 @@ from apps.finance.services import (
     delete_expense,
     mark_penalty_paid,
     update_expense,
+    update_penalty_settings,
     waive_penalty,
 )
-from apps.schedule.models import BookingResource
+from apps.notifications.models import (
+    MAX_CLIENT_REMINDER_RULES,
+    PartnerNotificationSettings,
+    ReminderRule,
+)
+from apps.notifications.selectors import (
+    active_reminder_rules_for_partner,
+    notification_settings_for_partner,
+)
+from apps.notifications.services import (
+    replace_partner_reminder_rules,
+    update_partner_notification_settings,
+)
+from apps.schedule.models import (
+    ALLOWED_SLOT_STEPS,
+    MAX_BOOKING_HORIZON_DAYS,
+    MAX_CANCELLATION_DEADLINE_HOURS,
+    MAX_NEAR_FIT_TOLERANCE_MINUTES,
+    BookingResource,
+)
 from apps.schedule.selectors import (
+    effective_schedule_settings,
     master_for_partner,
     master_service_rows,
     partner_has_several_masters,
@@ -86,6 +115,7 @@ from apps.schedule.services import (
     create_master,
     set_master_service_terms,
     update_master,
+    update_schedule_settings,
 )
 from apps.team.access import ensure_client_permission
 from apps.team.models import TeamMember
@@ -672,6 +702,82 @@ def remove_expense(request, expense_id: str):
     return Status(204, None)
 
 
+# Booking and bot settings -------------------------------------------------------------
+# The bot token, the bot's content texts, broadcasts and imports stay in the web admin.
+
+
+@router.get(
+    "/settings",
+    response={200: SalonSettingsOut, **ERRORS},
+    summary="Booking, notification, reminder and penalty settings",
+)
+def settings(request):
+    _require(request, "salon.settings")
+    return _settings_out(request.auth.partner)
+
+
+@router.put(
+    "/settings/booking",
+    response={200: SalonSettingsOut, **ERRORS},
+    summary="Confirmation, slots, horizon, cancellation, phone, booking order",
+)
+def change_booking_settings(request, payload: BookingSettingsIO):
+    _require(request, "salon.settings")
+    partner = request.auth.partner
+    update_schedule_settings(actor=master_actor(request), partner=partner, **payload.dict())
+    return _settings_out(partner)
+
+
+@router.put(
+    "/settings/notifications",
+    response={200: SalonSettingsOut, **ERRORS},
+    summary="Quiet hours, the morning digest, reminders about waiting requests",
+)
+def change_notification_settings(request, payload: NotificationSettingsIO):
+    _require(request, "salon.settings")
+    partner = request.auth.partner
+    update_partner_notification_settings(
+        actor=master_actor(request),
+        partner=partner,
+        quiet_hours_enabled=payload.quiet_hours_enabled,
+        quiet_hours_start_local=_clock(payload.quiet_hours_start, "quiet_hours_start"),
+        quiet_hours_end_local=_clock(payload.quiet_hours_end, "quiet_hours_end"),
+        morning_digest_enabled=payload.morning_digest_enabled,
+        morning_digest_time_local=_clock(payload.morning_digest_time, "morning_digest_time"),
+        stale_requested_base_interval_minutes=payload.stale_requested_minutes,
+    )
+    return _settings_out(partner)
+
+
+@router.put(
+    "/settings/reminders",
+    response={200: SalonSettingsOut, **ERRORS},
+    summary="When clients and masters are reminded before a booking",
+)
+def change_reminders(request, payload: ReminderSettingsIO):
+    _require(request, "salon.settings")
+    partner = request.auth.partner
+    replace_partner_reminder_rules(
+        actor=master_actor(request),
+        partner=partner,
+        client_offsets_minutes=payload.client_offsets_minutes,
+        master_offset_minutes=payload.master_offset_minutes,
+    )
+    return _settings_out(partner)
+
+
+@router.put(
+    "/settings/penalties",
+    response={200: SalonSettingsOut, **ERRORS},
+    summary="Penalties on or off and their amounts",
+)
+def change_penalty_settings(request, payload: PenaltySettingsIO):
+    _require(request, "salon.settings")
+    partner = request.auth.partner
+    update_penalty_settings(actor=master_actor(request), partner=partner, **payload.dict())
+    return _settings_out(partner)
+
+
 # Helpers ----------------------------------------------------------------------------
 
 
@@ -801,7 +907,6 @@ def _penalty(request, penalty_id: str) -> Penalty:
 
 def _client_out(request, profile: ClientProfile) -> dict:
     access = staff_access(request.auth)
-    summary = client_operational_summary(client_profile=profile)
     visible = access.resource_ids("bookings.view")
     bookings = (
         Appointment.objects.filter(partner=profile.partner, client_profile=profile)
@@ -811,14 +916,24 @@ def _client_out(request, profile: ClientProfile) -> dict:
     )
     if visible is not None:
         bookings = bookings.filter(booking_resource_id__in=visible)
+    penalty_scope = access.resource_ids("finance.penalties")
     see_penalties = access.scope("finance.penalties") is not None
-    penalties = (
-        Penalty.objects.filter(client_profile=profile)
-        .select_related("source_appointment")
-        .order_by("-created_at")[:30]
-        if see_penalties
-        else []
+    penalties = Penalty.objects.filter(client_profile=profile).select_related(
+        "source_appointment"
     )
+    if penalty_scope is not None:
+        # ``own``: penalties from the member's own bookings only.
+        penalties = penalties.filter(source_appointment__booking_resource_id__in=penalty_scope)
+    if visible is None:
+        summary = client_operational_summary(client_profile=profile)
+        counts = (summary.completed_visit_count, summary.future_appointment_count)
+        spent, outstanding = summary.total_spent, summary.outstanding_penalty_totals
+    else:
+        # A member who sees some calendars only gets figures from those calendars, not the
+        # client's spending with the whole salon.
+        counts, spent, outstanding = _visible_client_figures(
+            bookings, penalties if see_penalties else Penalty.objects.none()
+        )
     identity = profile.telegram_identity
     return {
         "id": str(profile.id),
@@ -830,14 +945,11 @@ def _client_out(request, profile: ClientProfile) -> dict:
         "language": profile.language,
         "private_note": profile.private_master_note,
         "client_text": profile.extra_client_text,
-        "completed_visits": summary.completed_visit_count,
-        "upcoming_count": summary.future_appointment_count,
-        "total_spent": [
-            {"amount": item.amount, "currency": item.currency} for item in summary.total_spent
-        ],
+        "completed_visits": counts[0],
+        "upcoming_count": counts[1],
+        "total_spent": [{"amount": item.amount, "currency": item.currency} for item in spent],
         "outstanding": [
-            {"amount": item.amount, "currency": item.currency}
-            for item in summary.outstanding_penalty_totals
+            {"amount": item.amount, "currency": item.currency} for item in outstanding
         ],
         "bookings": [
             {
@@ -854,9 +966,35 @@ def _client_out(request, profile: ClientProfile) -> dict:
             }
             for item in bookings[:30]
         ],
-        "penalties": [_penalty_out(access, item) for item in penalties],
+        "penalties": (
+            [_penalty_out(access, item) for item in penalties.order_by("-created_at")[:30]]
+            if see_penalties
+            else []
+        ),
         "can_see_penalties": see_penalties,
     }
+
+
+def _visible_client_figures(bookings, penalties):
+    """Visits, bookings ahead, services spent and open penalties from these querysets only."""
+
+    from core.money import Money
+
+    now = timezone.now()
+    completed = bookings.filter(status=Appointment.Status.COMPLETED)
+    upcoming = bookings.filter(
+        status__in=(Appointment.Status.REQUESTED, Appointment.Status.CONFIRMED), start_at__gte=now
+    )
+    spent = completed.values("currency").annotate(total=Sum("service_total_amount"))
+    open_penalties = penalties.filter(
+        status__in=(Penalty.Status.UNPAID, Penalty.Status.APPLIED_TO_APPOINTMENT)
+    )
+    owed = open_penalties.values("currency").annotate(total=Sum("amount"))
+    return (
+        (completed.count(), upcoming.count()),
+        [Money(amount=row["total"] or 0, currency=row["currency"]) for row in spent.order_by()],
+        [Money(amount=row["total"] or 0, currency=row["currency"]) for row in owed.order_by()],
+    )
 
 
 def _penalty_out(access, penalty: Penalty) -> dict:
@@ -896,4 +1034,65 @@ def _expense_out(expense: Expense) -> dict:
         "amount": expense.amount,
         "currency": expense.currency,
         "description": expense.description,
+    }
+
+
+def _clock(value: str, field: str) -> dt_time:
+    try:
+        return dt_time.fromisoformat(value)
+    except ValueError as exc:
+        raise ValidationError({field: "Use HH:MM."}) from exc
+
+
+def _settings_out(partner) -> dict:
+    schedule = effective_schedule_settings(partner)
+    notifications = notification_settings_for_partner(
+        partner=partner
+    ) or PartnerNotificationSettings(partner=partner)
+    penalties = penalty_settings_for_partner(partner=partner) or PartnerPenaltySettings(
+        partner=partner
+    )
+    rules = list(active_reminder_rules_for_partner(partner=partner))
+    master_rule = next((r for r in rules if r.target == ReminderRule.Target.MASTER), None)
+    return {
+        "booking": {
+            "confirmation_mode": schedule.confirmation_mode,
+            "slot_step_minutes": schedule.slot_step_minutes,
+            "booking_horizon_days": schedule.booking_horizon_days,
+            "near_fit_tolerance_minutes": schedule.near_fit_tolerance_minutes,
+            "cancellation_deadline_hours": schedule.cancellation_deadline_hours,
+            "require_phone_for_booking": schedule.require_phone_for_booking,
+            "booking_flow": schedule.booking_flow,
+            "offer_any_master": schedule.offer_any_master,
+        },
+        "notifications": {
+            "quiet_hours_enabled": notifications.quiet_hours_enabled,
+            "quiet_hours_start": notifications.quiet_hours_start_local.strftime("%H:%M"),
+            "quiet_hours_end": notifications.quiet_hours_end_local.strftime("%H:%M"),
+            "morning_digest_enabled": notifications.morning_digest_enabled,
+            "morning_digest_time": notifications.morning_digest_time_local.strftime("%H:%M"),
+            "stale_requested_minutes": notifications.stale_requested_base_interval_minutes,
+        },
+        "reminders": {
+            "client_offsets_minutes": [
+                r.offset_minutes for r in rules if r.target == ReminderRule.Target.CLIENT
+            ],
+            "master_offset_minutes": master_rule.offset_minutes if master_rule else None,
+        },
+        "penalties": {
+            "penalties_enabled": penalties.penalties_enabled,
+            "late_cancel_penalty_amount": penalties.late_cancel_penalty_amount,
+            "no_show_penalty_amount": penalties.no_show_penalty_amount,
+            "late_arrival_threshold_minutes": penalties.late_arrival_threshold_minutes,
+            "late_arrival_penalty_amount": penalties.late_arrival_penalty_amount,
+        },
+        "currency": penalties.currency,
+        "is_salon": partner_has_several_masters(partner),
+        "limits": {
+            "slot_steps": list(ALLOWED_SLOT_STEPS),
+            "max_booking_horizon_days": MAX_BOOKING_HORIZON_DAYS,
+            "max_near_fit_tolerance_minutes": MAX_NEAR_FIT_TOLERANCE_MINUTES,
+            "max_cancellation_deadline_hours": MAX_CANCELLATION_DEADLINE_HOURS,
+            "max_client_reminders": MAX_CLIENT_REMINDER_RULES,
+        },
     }
