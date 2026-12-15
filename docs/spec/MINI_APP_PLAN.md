@@ -366,6 +366,15 @@ Owner side, part 4, 2026-12-15 (settings; same files):
 
 Each settings card asks before saving, as the requirements ask for critical settings.
 
+Staff booking, 2026-12-15 (`apps/app_api/master.py`, `frontend/src/screens/master/NewBooking.tsx`):
+a member who manages bookings on a calendar creates a confirmed booking from the calendar's
+"Запис" button or a client card. `GET /master/booking-options?master=` lists the calendars the
+role manages and the master's services at their own terms; `GET /master/booking-slots` offers
+free start times (a hint: any time may be typed, as in the admin); `POST /master/appointments`
+(Idempotency-Key; `master_id`, partner-local `date` and `time`, `service_ids`, an existing
+`client_id` the role may see or a new client's name or phone, a team-only note) calls
+`appointments.services.create_manual_appointment_with_client`.
+
 The app shows the tab when the role opens a section (`shared/staff.ts` > `salonSections`):
 Masters (list, reorder, add; a master's name, description, on/off, the services they do with an
 own price or duration folded until needed, and for the owner a Telegram invitation link to send

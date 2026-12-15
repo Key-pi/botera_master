@@ -360,7 +360,8 @@ export interface paths {
         /** Working list: requests, today, tomorrow, or upcoming */
         get: operations["apps_app_api_master_appointment_list"];
         put?: never;
-        post?: never;
+        /** Staff booking: create a confirmed booking (and a client), as the admin does */
+        post: operations["apps_app_api_master_create_booking"];
         delete?: never;
         options?: never;
         head?: never;
@@ -580,6 +581,40 @@ export interface paths {
         };
         /** Free slots to offer on a date */
         get: operations["apps_app_api_master_time_slots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/master/booking-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Staff booking: the calendars the role manages and the master's services and terms */
+        get: operations["apps_app_api_master_booking_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/master/booking-slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Staff booking: free start times for the master and services on a date (a hint) */
+        get: operations["apps_app_api_master_booking_slots"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2190,6 +2225,83 @@ export interface components {
             blocked: string;
             /** Masters */
             masters: components["schemas"]["MoveMasterOptionOut"][];
+        };
+        /** NewBookingIn */
+        NewBookingIn: {
+            /**
+             * Client Comment
+             * @default
+             */
+            client_comment: string;
+            /** Client Id */
+            client_id?: string | null;
+            /**
+             * Date
+             * @description Partner-local date, YYYY-MM-DD
+             */
+            date: string;
+            /** Master Id */
+            master_id: string;
+            /**
+             * New Client Name
+             * @default
+             */
+            new_client_name: string;
+            /**
+             * New Client Phone
+             * @default
+             */
+            new_client_phone: string;
+            /**
+             * Private Note
+             * @default
+             */
+            private_note: string;
+            /** Service Ids */
+            service_ids: string[];
+            /**
+             * Time
+             * @description Partner-local time, HH:MM
+             */
+            time: string;
+        };
+        /** NewBookingOptionsOut */
+        NewBookingOptionsOut: {
+            /**
+             * Can Pick Client
+             * @description The role sees client cards to choose from
+             */
+            can_pick_client: boolean;
+            /** Master Id */
+            master_id: string;
+            /**
+             * Masters
+             * @description Calendars the role manages
+             */
+            masters: components["schemas"]["MoveMasterOptionOut"][];
+            /** Services */
+            services: components["schemas"]["NewBookingServiceOut"][];
+        };
+        /** NewBookingServiceOut */
+        NewBookingServiceOut: {
+            /** Category Name */
+            category_name: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Duration Minutes
+             * @description This master's duration
+             */
+            duration_minutes: number;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Price Amount
+             * @description This master's price
+             */
+            price_amount: number;
         };
         /** NoteIn */
         NoteIn: {
@@ -4626,6 +4738,95 @@ export interface operations {
             };
         };
     };
+    apps_app_api_master_create_booking: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewBookingIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterAppointmentDetailOut"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterAppointmentDetailOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     apps_app_api_master_appointment_detail: {
         parameters: {
             query?: never;
@@ -5601,6 +5802,160 @@ export interface operations {
             path: {
                 appointment_id: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotsOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_master_booking_options: {
+        parameters: {
+            query?: {
+                master?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewBookingOptionsOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_master_booking_slots: {
+        parameters: {
+            query: {
+                master: string;
+                date: string;
+                service_ids: string;
+            };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

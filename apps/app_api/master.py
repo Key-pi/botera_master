@@ -13,7 +13,9 @@ debts that were shown. A stale one gets ``409`` and the app reloads the card.
 
 from __future__ import annotations
 
-from django.core.exceptions import ValidationError
+from datetime import datetime
+
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.http import Http404
 from django.utils import timezone
@@ -45,6 +47,8 @@ from apps.app_api.master_schemas import (
     MasterSummaryOut,
     MoveMasterIn,
     MoveMastersOut,
+    NewBookingIn,
+    NewBookingOptionsOut,
     NoteIn,
     PenaltyIn,
     ProposeTimesIn,
@@ -53,6 +57,7 @@ from apps.app_api.master_schemas import (
 from apps.app_api.schemas import DatesOut, ErrorOut, SlotsOut
 from apps.appointments.actions import appointment_actions
 from apps.appointments.client_booking import (
+    available_booking_slots,
     available_master_reschedule_dates,
     available_master_reschedule_slots,
     available_requested_alternative_dates,
@@ -87,10 +92,12 @@ from apps.appointments.services import (
     FINAL_APPOINTMENT_STATUSES,
     AppointmentServiceItemInput,
     correct_final_appointment_status,
+    create_manual_appointment_with_client,
     transition_appointment_status,
     update_appointment_private_master_note,
 )
 from apps.catalog.selectors import active_services_for_booking, services_for_partner
+from apps.clients.selectors import client_profiles_for_partner
 from apps.finance.models import Penalty
 from apps.finance.selectors import penalties_fingerprint, penalty_for_partner_by_id
 from apps.finance.services import (
@@ -105,8 +112,11 @@ from apps.schedule.models import BookingResource
 from apps.schedule.selectors import (
     CALENDAR_VIEW_WEEK,
     CALENDAR_VIEWS,
+    active_booking_resources_for_partner,
+    master_service_terms,
     partner_calendar_snapshot,
 )
+from apps.team.access import ensure_client_permission
 from apps.team.selectors import staff_workspace_counts
 from core.timezones import get_zone
 
@@ -330,6 +340,155 @@ def move_master(request, appointment_id: str, payload: MoveMasterIn):
         actor=actor, appointment=appointment, booking_resource=master, reason=payload.reason
     )
     return _reloaded_detail(request, moved)
+
+
+# New booking by staff -------------------------------------------------------------
+
+
+def _manageable_masters(request):
+    access = staff_access(request.auth)
+    return [
+        master
+        for master in active_booking_resources_for_partner(request.auth.partner)
+        if access.can("bookings.manage", booking_resource_id=master.id)
+    ]
+
+
+def _booking_master(request, master_id: str | None):
+    masters = _manageable_masters(request)
+    if not masters:
+        raise AppApiError(status=403, code="forbidden", message="This role does not allow that.")
+    if not master_id:
+        return masters[0]
+    wanted = uuid_or_404(master_id)
+    master = next((item for item in masters if item.id == wanted), None)
+    if master is None:
+        raise Http404
+    return master
+
+
+@router.get(
+    "/booking-options",
+    response={200: NewBookingOptionsOut, **ERRORS},
+    summary="Staff booking: the calendars the role manages and the master's services and terms",
+)
+def booking_options(request, master: str | None = None):
+    partner = request.auth.partner
+    chosen = _booking_master(request, master)
+    services = list(
+        services_for_partner(partner)
+        .filter(is_active=True, category__is_active=True)
+        .order_by("category__sort_order", "category__name", "sort_order", "name")
+    )
+    offered = []
+    for service in services:
+        terms = master_service_terms(partner=partner, master=chosen, services=(service,))
+        if terms is None:
+            continue
+        offered.append(
+            {
+                "id": str(service.id),
+                "name": service.name,
+                "category_name": service.category.name,
+                "price_amount": terms[0].price_amount,
+                "duration_minutes": terms[0].duration_minutes,
+                "currency": service.currency,
+            }
+        )
+    access = staff_access(request.auth)
+    return {
+        "masters": [
+            {"id": str(item.id), "name": item.name} for item in _manageable_masters(request)
+        ],
+        "master_id": str(chosen.id),
+        "services": offered,
+        "can_pick_client": access.scope("clients.view") is not None,
+    }
+
+
+@router.get(
+    "/booking-slots",
+    response={200: SlotsOut, **ERRORS},
+    summary="Staff booking: free start times for the master and services on a date (a hint)",
+)
+def booking_slots(request, master: str, date: str, service_ids: str):
+    chosen = _booking_master(request, master)
+    local_date = parse_date(date)
+    ids = parse_uuids([item for item in service_ids.split(",") if item], field="service_ids")
+    options = available_booking_slots(
+        partner=request.auth.partner,
+        selected_service_ids=ids,
+        local_date=local_date,
+        booking_resource=chosen,
+        per_page=None,
+    )
+    return slots_out(local_date, options.items)
+
+
+@router.post(
+    "/appointments",
+    response={201: MasterAppointmentDetailOut, 200: MasterAppointmentDetailOut, **ERRORS},
+    summary="Staff booking: create a confirmed booking (and a client), as the admin does",
+)
+def create_booking(
+    request,
+    payload: NewBookingIn,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    actor = master_actor(request)
+    partner = request.auth.partner
+    chosen = _booking_master(request, payload.master_id)
+    client_profile = None
+    if payload.client_id:
+        client_profile = (
+            client_profiles_for_partner(partner).filter(id=uuid_or_404(payload.client_id)).first()
+        )
+        if client_profile is None:
+            raise Http404
+        try:
+            ensure_client_permission(actor, client_profile, "clients.view", change=False)
+        except PermissionDenied as exc:
+            raise Http404 from exc
+    services = {
+        service.id: service
+        for service in services_for_partner(partner).filter(
+            id__in=parse_uuids(payload.service_ids, field="service_ids")
+        )
+    }
+    ids = parse_uuids(payload.service_ids, field="service_ids")
+    if len(services) != len(set(ids)):
+        raise ValidationError({"service_ids": "Choose services of this salon."})
+    try:
+        clock = datetime.strptime(payload.time, "%H:%M").time()
+    except ValueError as exc:
+        raise ValidationError({"time": "Use HH:MM."}) from exc
+    start_at = datetime.combine(
+        parse_date(payload.date), clock, tzinfo=get_zone(partner.timezone)
+    )
+
+    def handler():
+        appointment = create_manual_appointment_with_client(
+            actor=actor,
+            partner=partner,
+            booking_resource=chosen,
+            start_at=start_at,
+            service_items=[
+                AppointmentServiceItemInput(service=services[item], sort_order=index)
+                for index, item in enumerate(ids)
+            ],
+            client_profile=client_profile,
+            new_client_name="" if client_profile else payload.new_client_name,
+            new_client_phone="" if client_profile else payload.new_client_phone,
+            client_comment=payload.client_comment,
+            private_master_note=payload.private_note,
+        )
+        return 201, _reloaded_detail(request, appointment)
+
+    del idempotency_key  # read by run_idempotent from the request headers
+    status, body = run_idempotent(
+        request, scope="staff-booking", payload=payload.dict(), handler=handler
+    )
+    return Status(status, body)
 
 
 # Proposing new times ----------------------------------------------------------------

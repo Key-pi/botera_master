@@ -412,5 +412,22 @@
   "salon.penaltiesOnHint": "Майстер призначає штраф за пізнє скасування, неявку чи запізнення за цими сумами.",
   "salon.lateFrom": "Запізнення від, хв",
   "salon.toleranceHint": "На скільки хвилин запис може виходити за кінець робочого часу (до {max}).",
-  "salon.askSaveSettings": "Зберегти? Бот одразу працюватиме за новими налаштуваннями."
+  "salon.askSaveSettings": "Зберегти? Бот одразу працюватиме за новими налаштуваннями.",
+  "newBooking.newTitle": "Новий запис",
+  "newBooking.short": "Запис",
+  "newBooking.services": "Послуги",
+  "newBooking.noServices": "Цей майстер ще не робить жодної послуги.",
+  "newBooking.date": "Дата",
+  "newBooking.time": "Час",
+  "newBooking.freeTimes": "Вільний час на {date}:",
+  "newBooking.noFreeTimes": "Вільного часу за розкладом немає, але можна вказати час вручну.",
+  "newBooking.pickServicesFirst": "Оберіть послуги, щоб побачити вільний час.",
+  "newBooking.client": "Клієнт",
+  "newBooking.existingClient": "Є в базі",
+  "newBooking.newClient": "Новий",
+  "newBooking.changeClient": "Змінити",
+  "newBooking.newClientHint": "Ім'я або телефон. Клієнт без Telegram не отримає повідомлень від бота.",
+  "newBooking.create": "Записати",
+  "newBooking.createFor": "Записати · {price} · {time}",
+  "newBooking.bookClient": "Записати клієнта"
 }

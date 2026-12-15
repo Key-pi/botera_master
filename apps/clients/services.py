@@ -131,6 +131,38 @@ def create_manual_client_profile(
     """
 
     ensure_team_permission(actor, partner, "clients.view", require_all=True)
+    return _create_manual_client(
+        partner=partner,
+        name=name,
+        phone=phone,
+        language=language,
+        private_master_note=private_master_note,
+        extra_client_text=extra_client_text,
+    )
+
+
+def create_client_for_new_booking(
+    *, actor: User, partner: Partner, name: str = "", phone: str = ""
+) -> ClientProfile:
+    """A manual client created together with their first booking (the caller is in its atomic).
+
+    Only ``appointments.services.create_manual_appointment_with_client`` calls this, after it
+    checked that the actor manages bookings on the calendar.
+    """
+
+    ensure_team_permission(actor, partner, "bookings.manage")
+    return _create_manual_client(partner=partner, name=name, phone=phone)
+
+
+def _create_manual_client(
+    *,
+    partner: Partner,
+    name: str = "",
+    phone: str = "",
+    language: str | None = None,
+    private_master_note: str = "",
+    extra_client_text: str = "",
+) -> ClientProfile:
     details = validate_client_profile_details(
         partner=partner,
         has_telegram_identity=False,

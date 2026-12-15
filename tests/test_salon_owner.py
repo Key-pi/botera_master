@@ -442,3 +442,50 @@ def test_the_mini_app_moves_a_booking_through_the_shared_service(client, salon, 
     assert denied.status_code == 403
     booking.refresh_from_db()
     assert booking.booking_resource == salon["anna"]
+
+
+@pytest.mark.django_db
+def test_a_manual_booking_takes_the_masters_terms_and_refuses_services_they_skip(salon):
+    from datetime import datetime, time
+
+    from django.core.exceptions import ValidationError
+
+    from apps.appointments.services import (
+        AppointmentServiceItemInput,
+        create_manual_appointment_with_client,
+    )
+    from apps.schedule.models import MasterService
+
+    MasterService.objects.create(
+        partner=salon["partner"],
+        booking_resource=salon["anna"],
+        service=salon["service"],
+        price_amount=61_000,
+        duration_minutes=75,
+    )
+    start = datetime.combine(salon["tomorrow"], time(13, 0), tzinfo=salon["zone"])
+    booking = create_manual_appointment_with_client(
+        actor=salon["owner"],
+        partner=salon["partner"],
+        booking_resource=salon["anna"],
+        start_at=start,
+        service_items=[AppointmentServiceItemInput(service=salon["service"])],
+        new_client_name="Caller",
+    )
+    assert (booking.service_total_amount, booking.end_at - booking.start_at) == (
+        61_000,
+        timedelta(minutes=75),
+    )
+    line = booking.service_items.get()
+    assert line.is_overridden is False  # the master's own terms are their standard
+
+    # Olena does not do the service at all (fixture), so a manual booking cannot give it to her.
+    with pytest.raises(ValidationError):
+        create_manual_appointment_with_client(
+            actor=salon["owner"],
+            partner=salon["partner"],
+            booking_resource=salon["olena"],
+            start_at=start,
+            service_items=[AppointmentServiceItemInput(service=salon["service"])],
+            new_client_name="Caller 2",
+        )

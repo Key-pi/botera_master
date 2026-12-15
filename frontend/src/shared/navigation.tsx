@@ -30,6 +30,7 @@ export type Route =
   | { name: "salonClient"; id: string }
   | { name: "salonFinance" }
   | { name: "salonSettings" }
+  | { name: "newBooking"; masterId?: string; date?: string; client?: { id: string; name: string } }
   | { name: "salonExpense"; id: string; date: string; amount: number; description: string };
 
 export type Direction = "forward" | "back" | "none";

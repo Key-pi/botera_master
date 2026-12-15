@@ -297,3 +297,34 @@ class ConflictSelectionIn(Schema):
 class ConflictActionOut(Schema):
     count: int
     skipped_without_telegram_count: int = 0
+
+
+# New booking by staff ---------------------------------------------------------------
+
+
+class NewBookingServiceOut(Schema):
+    id: str
+    name: str
+    category_name: str
+    price_amount: int = Field(description="This master's price")
+    duration_minutes: int = Field(description="This master's duration")
+    currency: str
+
+
+class NewBookingOptionsOut(Schema):
+    masters: list[MoveMasterOptionOut] = Field(description="Calendars the role manages")
+    master_id: str
+    services: list[NewBookingServiceOut]
+    can_pick_client: bool = Field(description="The role sees client cards to choose from")
+
+
+class NewBookingIn(Schema):
+    master_id: str
+    date: str = Field(description="Partner-local date, YYYY-MM-DD")
+    time: str = Field(description="Partner-local time, HH:MM")
+    service_ids: list[str] = Field(min_length=1, max_length=20)
+    client_id: str | None = None
+    new_client_name: str = Field(default="", max_length=255)
+    new_client_phone: str = Field(default="", max_length=32)
+    client_comment: str = Field(default="", max_length=1000)
+    private_note: str = Field(default="", max_length=4000)

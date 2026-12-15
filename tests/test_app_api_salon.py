@@ -526,3 +526,116 @@ def test_an_own_scope_card_shows_only_figures_from_the_own_calendar(client, with
     assert anna_card["total_spent"] == [] and anna_card["outstanding"] == []
     assert anna_card["penalties"] == [] and anna_card["can_see_penalties"] is True
     assert {item["master_name"] for item in anna_card["bookings"]} == {"Anna"}
+
+
+@pytest.mark.django_db
+def test_staff_create_a_booking_with_the_masters_terms_through_the_admin_service(
+    client, with_clients
+):
+    from apps.appointments.models import Appointment
+
+    context = with_clients
+    anna_id = str(context["anna"].id)
+    MasterService.objects.create(
+        partner=context["partner"],
+        booking_resource=context["anna"],
+        service=context["service"],
+        price_amount=55_000,
+    )
+    owner = _api(client, context, OWNER_TG)
+    options = owner.get("/master/booking-options", master=anna_id).json()
+    assert {item["name"] for item in options["masters"]} == {context["resource"].name, "Anna"}
+    haircut = next(item for item in options["services"] if item["id"] == str(context["service"].id))
+    assert haircut["price_amount"] == 55_000 and options["can_pick_client"] is True
+
+    day = context["tomorrow"].isoformat()
+    slots = owner.get(
+        "/master/booking-slots", master=anna_id, date=day, service_ids=str(context["service"].id)
+    ).json()["slots"]
+    assert slots and all("start_at" in slot for slot in slots)
+
+    created = owner.post(
+        "/master/appointments",
+        {
+            "master_id": anna_id,
+            "date": day,
+            "time": "15:00",
+            "service_ids": [str(context["service"].id)],
+            "new_client_name": "Phone caller",
+            "new_client_phone": "0671112233",
+        },
+        key="staff-booking-0001",
+    )
+    assert created.status_code == 201
+    body = created.json()
+    assert (body["status"], body["master_name"]) == ("confirmed", "Anna")
+    booking = Appointment.objects.get(id=body["id"])
+    assert booking.service_total_amount == 55_000  # Anna's own price, as client bookings use
+    assert booking.client_profile.name == "Phone caller"
+    again = owner.post(
+        "/master/appointments",
+        {
+            "master_id": anna_id,
+            "date": day,
+            "time": "15:00",
+            "service_ids": [str(context["service"].id)],
+            "new_client_name": "Phone caller",
+            "new_client_phone": "0671112233",
+        },
+        key="staff-booking-0001",
+    )
+    assert again.json()["id"] == body["id"]
+
+    # Overlapping a confirmed booking is refused by the same service.
+    clash = owner.post(
+        "/master/appointments",
+        {
+            "master_id": anna_id,
+            "date": day,
+            "time": "15:00",
+            "service_ids": [str(context["service"].id)],
+            "client_id": str(context["main_client"].id),
+        },
+        key="staff-booking-0002",
+    )
+    assert clash.status_code == 400
+
+
+@pytest.mark.django_db
+def test_a_master_books_on_their_own_calendar_and_adds_a_client_that_way(client, with_clients):
+    context = with_clients
+    anna = _api(client, context, MASTER_TG)
+    options = anna.get("/master/booking-options").json()
+    assert [item["name"] for item in options["masters"]] == ["Anna"]
+    created = anna.post(
+        "/master/appointments",
+        {
+            "master_id": str(context["anna"].id),
+            "date": context["tomorrow"].isoformat(),
+            "time": "16:00",
+            "service_ids": [str(context["service"].id)],
+            "new_client_name": "Walk-in",
+        },
+        key="staff-booking-0003",
+    )
+    assert created.status_code == 201
+    # The new client now booked with Anna, so her own client cards include them.
+    names = [row["name"] for row in anna.get("/salon/clients").json()["items"]]
+    assert "Walk-in" in names
+
+    other = anna.get("/master/booking-options", master=str(context["resource"].id))
+    assert other.status_code == 404
+    assert _api(client, context, RECEPTION_TG).get("/master/booking-options").status_code == 403
+    # Another master's client stays out of reach.
+    hidden = anna.post(
+        "/master/appointments",
+        {
+            "master_id": str(context["anna"].id),
+            "date": context["tomorrow"].isoformat(),
+            "time": "17:00",
+            "service_ids": [str(context["service"].id)],
+            "client_id": str(context["main_client"].id),
+        },
+        key="staff-booking-0004",
+    )
+    assert hidden.status_code == 404

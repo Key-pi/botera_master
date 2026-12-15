@@ -2058,6 +2058,152 @@
         "title": "MoveMastersOut",
         "type": "object"
       },
+      "NewBookingIn": {
+        "properties": {
+          "client_comment": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Client Comment",
+            "type": "string"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "date": {
+            "description": "Partner-local date, YYYY-MM-DD",
+            "title": "Date",
+            "type": "string"
+          },
+          "master_id": {
+            "title": "Master Id",
+            "type": "string"
+          },
+          "new_client_name": {
+            "default": "",
+            "maxLength": 255,
+            "title": "New Client Name",
+            "type": "string"
+          },
+          "new_client_phone": {
+            "default": "",
+            "maxLength": 32,
+            "title": "New Client Phone",
+            "type": "string"
+          },
+          "private_note": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Private Note",
+            "type": "string"
+          },
+          "service_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Service Ids",
+            "type": "array"
+          },
+          "time": {
+            "description": "Partner-local time, HH:MM",
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "master_id",
+          "date",
+          "time",
+          "service_ids"
+        ],
+        "title": "NewBookingIn",
+        "type": "object"
+      },
+      "NewBookingOptionsOut": {
+        "properties": {
+          "can_pick_client": {
+            "description": "The role sees client cards to choose from",
+            "title": "Can Pick Client",
+            "type": "boolean"
+          },
+          "master_id": {
+            "title": "Master Id",
+            "type": "string"
+          },
+          "masters": {
+            "description": "Calendars the role manages",
+            "items": {
+              "$ref": "#/components/schemas/MoveMasterOptionOut"
+            },
+            "title": "Masters",
+            "type": "array"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/NewBookingServiceOut"
+            },
+            "title": "Services",
+            "type": "array"
+          }
+        },
+        "required": [
+          "masters",
+          "master_id",
+          "services",
+          "can_pick_client"
+        ],
+        "title": "NewBookingOptionsOut",
+        "type": "object"
+      },
+      "NewBookingServiceOut": {
+        "properties": {
+          "category_name": {
+            "title": "Category Name",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "duration_minutes": {
+            "description": "This master's duration",
+            "title": "Duration Minutes",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price_amount": {
+            "description": "This master's price",
+            "title": "Price Amount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category_name",
+          "price_amount",
+          "duration_minutes",
+          "currency"
+        ],
+        "title": "NewBookingServiceOut",
+        "type": "object"
+      },
       "NoteIn": {
         "properties": {
           "note": {
@@ -6092,6 +6238,128 @@
         "tags": [
           "master"
         ]
+      },
+      "post": {
+        "operationId": "apps_app_api_master_create_booking",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewBookingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAppointmentDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAppointmentDetailOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Staff booking: create a confirmed booking (and a client), as the admin does",
+        "tags": [
+          "master"
+        ]
       }
     },
     "/api/app/v1/master/appointments/{appointment_id}": {
@@ -7491,6 +7759,225 @@
           }
         ],
         "summary": "Free slots to offer on a date",
+        "tags": [
+          "master"
+        ]
+      }
+    },
+    "/api/app/v1/master/booking-options": {
+      "get": {
+        "operationId": "apps_app_api_master_booking_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "master",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Master"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewBookingOptionsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Staff booking: the calendars the role manages and the master's services and terms",
+        "tags": [
+          "master"
+        ]
+      }
+    },
+    "/api/app/v1/master/booking-slots": {
+      "get": {
+        "operationId": "apps_app_api_master_booking_slots",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "master",
+            "required": true,
+            "schema": {
+              "title": "Master",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "title": "Date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "service_ids",
+            "required": true,
+            "schema": {
+              "title": "Service Ids",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlotsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Staff booking: free start times for the master and services on a date (a hint)",
         "tags": [
           "master"
         ]

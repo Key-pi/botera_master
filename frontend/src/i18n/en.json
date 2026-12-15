@@ -412,5 +412,22 @@
   "salon.penaltiesOnHint": "The master charges a penalty for late cancellation, no-show or lateness at these amounts.",
   "salon.lateFrom": "Late from, min",
   "salon.toleranceHint": "How many minutes a booking may run past the end of working hours (up to {max}).",
-  "salon.askSaveSettings": "Save? The bot works by the new settings right away."
+  "salon.askSaveSettings": "Save? The bot works by the new settings right away.",
+  "newBooking.newTitle": "New booking",
+  "newBooking.short": "Book",
+  "newBooking.services": "Services",
+  "newBooking.noServices": "This master does no services yet.",
+  "newBooking.date": "Date",
+  "newBooking.time": "Time",
+  "newBooking.freeTimes": "Free times on {date}:",
+  "newBooking.noFreeTimes": "No free time in the schedule; you can still type a time.",
+  "newBooking.pickServicesFirst": "Choose services to see free times.",
+  "newBooking.client": "Client",
+  "newBooking.existingClient": "Existing",
+  "newBooking.newClient": "New",
+  "newBooking.changeClient": "Change",
+  "newBooking.newClientHint": "A name or a phone. A client without Telegram gets no bot messages.",
+  "newBooking.create": "Book",
+  "newBooking.createFor": "Book · {price} · {time}",
+  "newBooking.bookClient": "Book this client"
 }

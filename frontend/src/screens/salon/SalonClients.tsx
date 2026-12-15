@@ -7,6 +7,7 @@ import { errorMessage, useI18n, type MessageKey } from "../../i18n";
 import { formatDateTime, formatMoney } from "../../shared/format";
 import { useNavigation } from "../../shared/navigation";
 import { useSession } from "../../shared/session";
+import { staffOf } from "../../shared/staff";
 import { masterStatusKey } from "../master/MasterHome";
 
 type ClientCard = Schemas["SalonClientOut"];
@@ -96,7 +97,7 @@ export function SalonClient({ id }: { id: string }) {
 
 function ClientView({ client }: { client: ClientCard }) {
   const { language, t } = useI18n();
-  const { timeZone, platform } = useSession();
+  const { me, timeZone, platform } = useSession();
   const { push } = useNavigation();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -150,6 +151,11 @@ function ClientView({ client }: { client: ClientCard }) {
         <Row title={t("salon.spent")} detail={money(client.total_spent)} />
         {client.outstanding.length ? <Row title={t("salon.owes")} detail={money(client.outstanding)} tone="warn" /> : null}
       </Section>
+      {staffOf(me).can("bookings.manage") ? (
+        <Button variant="secondary" icon="plus" onClick={() => push({ name: "newBooking", client: { id: client.id, name: client.name } })}>
+          {t("newBooking.bookClient")}
+        </Button>
+      ) : null}
       {client.private_note ? (
         <Card>
           <span className="muted small">{t("salon.privateNote")}</span>

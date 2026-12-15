@@ -669,7 +669,13 @@ Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
   booking order and "any free master" (salons), time step, how far ahead, free cancellation,
   near-fit tolerance, required phone; quiet hours, the morning summary, reminders about waiting
   requests; reminders to clients and masters; penalties and their amounts. Each card asks
-  before saving. The bot token, the bot's texts, broadcasts
+  before saving.
+- Staff create a booking in the Mini App too (a phone call, a walk-in): a master, services at
+  that master's price and duration, a date and a time (free times are suggested, any time may
+  be typed), an existing client or a new one by name or phone, and a team-only note. As in the
+  admin, it is confirmed at once, may not overlap a confirmed booking, and a Telegram client is
+  told. A manual booking in the admin or the Mini App now takes a salon master's own price and
+  duration and refuses a service that master does not do. The bot token, the bot's texts, broadcasts
   and imports stay in the web admin. Masters need the right "Masters and their services", the
   catalog "Services and prices", clients "Client cards" (adding a client: for every master),
   penalties "Penalties", finance "Income and reports" (expenses: for every master), settings

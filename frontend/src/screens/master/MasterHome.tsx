@@ -160,6 +160,21 @@ export function MasterHome() {
         >
           {t("master.today")}
         </Button>
+        {staff.can("bookings.manage") ? (
+          <Button
+            size="small"
+            icon="plus"
+            onClick={() =>
+              push({
+                name: "newBooking",
+                masterId: master ?? calendar.data?.master_id ?? undefined,
+                date: calendar.data && calendar.data.view === "day" ? calendar.data.period_start : undefined,
+              })
+            }
+          >
+            {t("newBooking.short")}
+          </Button>
+        ) : null}
       </div>
       {calendar.isPending ? <Loading /> : null}
       {calendar.isError ? <ErrorView error={calendar.error} onRetry={() => calendar.refetch()} /> : null}
