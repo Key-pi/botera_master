@@ -146,6 +146,7 @@ def me_payload(session: AppSession, *, roles: list[str] | None = None) -> dict:
             "missing_booking_fields": list(
                 missing_booking_profile_fields(partner=partner, client_profile=profile)
             ),
+            "marketing_opt_out": profile.marketing_opt_out,
         }
     return {
         "roles": roles,

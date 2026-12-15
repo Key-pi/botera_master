@@ -132,6 +132,33 @@ class MasterActionsOut(Schema):
     )
 
 
+class ActivityOut(Schema):
+    at: str
+    title: str = Field(description="What happened, in the Mini App language")
+    actor: str = Field(description="Who did it: a name, Client, or System")
+    reason: str = ""
+
+
+class FailedNotificationOut(Schema):
+    id: str
+    type: str
+    title: str = Field(description="The kind of message, in the Mini App language")
+    reason: str = Field(
+        description="blocked, deactivated, chat_not_found, rate_limited, temporary, "
+        "bot_error or telegram_error"
+    )
+    failed_at: str
+    client_id: str | None = None
+    client_name: str = ""
+    appointment_id: str | None = None
+    appointment_start_at: str | None = None
+    can_resend: bool
+
+
+class FailedNotificationsOut(Schema):
+    items: list[FailedNotificationOut]
+
+
 class MasterAppointmentDetailOut(Schema):
     id: str
     status: str
@@ -152,6 +179,12 @@ class MasterAppointmentDetailOut(Schema):
     actions: MasterActionsOut
     master_proposal: ProposalOut | None = None
     client_request: ProposalOut | None = None
+    failed_notifications: list[FailedNotificationOut] = Field(
+        default_factory=list, description="Messages to the client that did not arrive"
+    )
+    activity: list[ActivityOut] = Field(
+        default_factory=list, description="Recent history of the booking, newest first"
+    )
 
 
 class MoveMasterOptionOut(Schema):

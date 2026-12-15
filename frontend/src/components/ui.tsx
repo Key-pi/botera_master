@@ -341,3 +341,29 @@ export function CheckMark({ checked }: { checked: boolean }) {
     </span>
   );
 }
+
+/** A setting that is on or off, with a line saying what it does. */
+export function Toggle({
+  checked,
+  onChange,
+  title,
+  hint,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  title: string;
+  hint?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <label className={`option${checked ? " option-on" : ""}`}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={() => onChange(!checked)} />
+      <CheckMark checked={checked} />
+      <span className="option-text">
+        <span className="option-title">{title}</span>
+        {hint ? <span className="option-meta">{hint}</span> : null}
+      </span>
+    </label>
+  );
+}

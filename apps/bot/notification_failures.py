@@ -251,21 +251,29 @@ def parse_failed_notification_id(token: str) -> UUID:
         raise ValidationError({"callback": "Invalid notification id."}) from exc
 
 
+DELIVERY_FAILURE_REASON_BY_CODE = {
+    "bot_blocked": "blocked",
+    "user_deactivated": "deactivated",
+    "chat_not_found": "chat_not_found",
+    "telegram_429": "rate_limited",
+    "telegram_network_error": "temporary",
+    "telegram_timeout": "temporary",
+    "bot_unauthorized": "bot_error",
+    "telegram_bad_request": "telegram_error",
+    "telegram_api_error": "telegram_error",
+}
+
+
+def delivery_failure_reason_key(failure_code: str) -> str:
+    """The plain reason of a failed delivery (bot text and Mini App label share it)."""
+
+    return DELIVERY_FAILURE_REASON_BY_CODE.get(failure_code, "temporary")
+
+
 def business_delivery_failure_reason(*, failure_code: str, language: str) -> str:
     """Translate adapter failure codes without exposing Telegram error payloads."""
 
-    reason_key_by_code = {
-        "bot_blocked": "blocked",
-        "user_deactivated": "deactivated",
-        "chat_not_found": "chat_not_found",
-        "telegram_429": "rate_limited",
-        "telegram_network_error": "temporary",
-        "telegram_timeout": "temporary",
-        "bot_unauthorized": "bot_error",
-        "telegram_bad_request": "telegram_error",
-        "telegram_api_error": "telegram_error",
-    }
-    reason_key = reason_key_by_code.get(failure_code, "temporary")
+    reason_key = delivery_failure_reason_key(failure_code)
     labels = {
         "blocked": {
             "uk": "клієнт заблокував бота",

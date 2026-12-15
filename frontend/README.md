@@ -13,7 +13,8 @@ endpoints, and error codes: `../docs/spec/MINI_APP_PLAN.md`.
   `openapi.json`, which is exported from Django. The backend test
   `tests/test_app_api_schema_file.py` fails when `openapi.json` is out of date.
 - `src/screens/` are the client screens, `src/screens/master/` the master's (calendar, appointment
-  card, schedule, conflicts); rules (what is free, what may be cancelled, moved, or offered on a
+  card, schedule, conflicts, staff booking, failed messages and card history in `Delivery.tsx`),
+  `src/screens/salon/` the Salon tab; rules (what is free, what may be cancelled, moved, or offered on a
   card) come from the API, never from the frontend. Someone with both roles switches sides on the
   home screen (the switch in its header); `src/shared/navigation.tsx` picks the first side from the link (`a_…`/`book` for
   the client, `m_…`/`cal` for the master). The bot's buttons put that hint in `?start=`, a direct

@@ -9,6 +9,7 @@ import { useNavigation } from "../../shared/navigation";
 import { useSession } from "../../shared/session";
 import { staffOf } from "../../shared/staff";
 import { masterStatusKey } from "../master/MasterHome";
+import { ActivitySection } from "../master/Delivery";
 
 type ClientCard = Schemas["SalonClientOut"];
 type Penalty = Schemas["SalonClientPenaltyOut"];
@@ -231,6 +232,7 @@ function ClientView({ client }: { client: ClientCard }) {
           ))}
         </Section>
       ) : null}
+      <ActivitySection items={client.activity ?? []} />
     </Screen>
   );
 }

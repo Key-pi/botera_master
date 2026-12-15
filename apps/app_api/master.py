@@ -19,11 +19,11 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Max
 from django.http import Http404
-from django.utils import timezone
+from django.utils import timezone, translation
 from ninja import Header, Router, Status
 
 from apps.accounts.models import User
-from apps.app_api.actors import master_user, staff_access
+from apps.app_api.actors import master_user, session_language, staff_access
 from apps.app_api.common import (
     dates_out,
     parse_date,
@@ -45,6 +45,7 @@ from apps.app_api.master_schemas import (
     ConversationPageOut,
     CorrectStatusIn,
     DebtsIn,
+    FailedNotificationsOut,
     MasterAppointmentDetailOut,
     MasterAppointmentPageOut,
     MasterServiceOut,
@@ -100,6 +101,8 @@ from apps.appointments.services import (
     transition_appointment_status,
     update_appointment_private_master_note,
 )
+from apps.audit.presentation import LocalActivityRow, appointment_activity_rows
+from apps.bot.notification_failures import delivery_failure_reason_key
 from apps.catalog.selectors import active_services_for_booking, services_for_partner
 from apps.clients.selectors import client_profiles_for_partner
 from apps.finance.models import Penalty
@@ -115,6 +118,12 @@ from apps.finance.services import (
 from apps.messaging.models import ConversationMessage
 from apps.messaging.selectors import messages_for_client, messages_for_partner
 from apps.messaging.services import create_master_reply_to_client
+from apps.notifications.models import ScheduledNotification
+from apps.notifications.selectors import (
+    failed_notifications_visible_to_partner,
+    notification_for_partner_by_id,
+)
+from apps.notifications.services import resend_failed_notification
 from apps.schedule.models import BookingResource
 from apps.schedule.selectors import (
     CALENDAR_VIEW_WEEK,
@@ -1102,11 +1111,125 @@ def _appointment(request, appointment_id: str) -> Appointment:
 
 def _reloaded_detail(request, appointment: Appointment) -> dict:
     access = staff_access(request.auth)
-    return appointment_detail_out(
-        _appointment(request, str(appointment.id)),
+    appointment = _appointment(request, str(appointment.id))
+    detail = appointment_detail_out(
+        appointment,
         access=None if access.is_owner else access,
         actor=master_actor(request),
     )
+    resource_id = appointment.booking_resource_id
+    with translation.override(session_language(request.auth)):
+        detail["failed_notifications"] = [
+            _failed_notification_out(access, item)
+            for item in failed_notifications_visible_to_partner(request.auth.partner).filter(
+                appointment=appointment
+            )
+        ]
+        detail["activity"] = activity_out(
+            appointment_activity_rows(
+                appointment,
+                include_penalties=access.can(
+                    "finance.penalties", booking_resource_id=resource_id
+                ),
+            )
+        )
+    return detail
+
+
+def activity_out(rows: tuple[LocalActivityRow, ...]) -> list[dict]:
+    """Card history for the Mini App; call inside ``translation.override``."""
+
+    return [
+        {
+            "at": row.created_at.isoformat(),
+            "title": str(row.title),
+            "actor": str(row.actor),
+            "reason": row.reason,
+        }
+        for row in rows
+    ]
+
+
+# Failed notifications --------------------------------------------------------------
+
+
+@router.get(
+    "/failed-notifications",
+    response={200: FailedNotificationsOut, **ERRORS},
+    summary="Messages to clients that did not arrive, on the calendars the role sees",
+)
+def failed_notifications(request):
+    access = staff_access(request.auth)
+    items = failed_notifications_visible_to_partner(request.auth.partner)
+    ids = access.resource_ids("bookings.view")
+    if ids is not None:
+        # The home count works the same way: only bookings on the member's calendars.
+        items = items.filter(appointment__booking_resource_id__in=ids)
+    with translation.override(session_language(request.auth)):
+        return {"items": [_failed_notification_out(access, item) for item in items[:50]]}
+
+
+@router.post(
+    "/failed-notifications/{notification_id}/resend",
+    response={200: FailedNotificationsOut, **ERRORS},
+    summary="Send a failed message again (the worker sends it on its next pass)",
+)
+def resend_notification(request, notification_id: str):
+    actor = master_actor(request)
+    notification = _failed_notification(request, notification_id)
+    try:
+        resend_failed_notification(actor=actor, notification=notification)
+    except ValidationError as exc:
+        raise AppApiError(
+            status=409,
+            code="notification_not_failed",
+            message="This message is not waiting to be sent again.",
+        ) from exc
+    return failed_notifications(request)
+
+
+def _failed_notification(request, notification_id: str) -> ScheduledNotification:
+    access = staff_access(request.auth)  # a client is refused before any lookup
+    notification = notification_for_partner_by_id(
+        partner=request.auth.partner, notification_id=uuid_or_404(notification_id)
+    )
+    if notification is None or notification.team_member_id is not None:
+        raise Http404
+    appointment = notification.appointment
+    visible = (
+        access.can("bookings.view", booking_resource_id=appointment.booking_resource_id)
+        if appointment is not None
+        else access.can_all("bookings.view")
+    )
+    if not visible:
+        raise Http404
+    return notification
+
+
+def _failed_notification_out(access, notification: ScheduledNotification) -> dict:
+    appointment = notification.appointment
+    profile = notification.client_profile or (
+        appointment.client_profile if appointment is not None else None
+    )
+    can_resend = (
+        access.can("bookings.message", booking_resource_id=appointment.booking_resource_id)
+        if appointment is not None
+        else access.can_all("bookings.message")
+    )
+    return {
+        "id": str(notification.id),
+        "type": notification.type,
+        "title": str(notification.get_type_display()),
+        "reason": delivery_failure_reason_key(notification.last_failure_code),
+        "failed_at": notification.updated_at.isoformat(),
+        "client_id": str(profile.id) if profile is not None else None,
+        "client_name": profile.display_name if profile is not None else "",
+        "appointment_id": str(appointment.id) if appointment is not None else None,
+        "appointment_start_at": (
+            appointment.start_at.isoformat() if appointment is not None else None
+        ),
+        "can_resend": can_resend,
+    }
 
 
 def _proposal(request, proposal_id: str):

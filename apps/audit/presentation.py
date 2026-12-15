@@ -560,3 +560,72 @@ def local_activity_rows(events) -> tuple[LocalActivityRow, ...]:
         )
         for event in events
     )
+
+
+def appointment_activity_rows(
+    appointment, *, include_penalties: bool = True, limit: int = 10
+) -> tuple[LocalActivityRow, ...]:
+    """Short history of a booking, its proposals and its penalties (admin and Mini App).
+
+    ``include_penalties``: False for a team member without the penalties right there.
+    """
+
+    from apps.audit.selectors import recent_audit_events_for_targets
+
+    return local_activity_rows(
+        recent_audit_events_for_targets(
+            appointment.partner,
+            targets={
+                "Appointment": [appointment.id],
+                "AppointmentProposal": list(
+                    appointment.proposals.values_list("id", flat=True)[:20]
+                ),
+                "Penalty": (
+                    list(appointment.source_penalties.values_list("id", flat=True))
+                    if include_penalties
+                    else []
+                ),
+            },
+            limit=limit,
+        )
+    )
+
+
+def client_activity_rows(
+    client_profile,
+    *,
+    booking_resource_ids=None,
+    penalty_resource_ids=None,
+    include_penalties: bool = True,
+    limit: int = 10,
+) -> tuple[LocalActivityRow, ...]:
+    """Short history of a client card, their bookings and penalties (admin and Mini App).
+
+    ``booking_resource_ids`` / ``penalty_resource_ids``: only bookings on these calendars and
+    penalties from bookings on those (a team member who sees some calendars); None: everything.
+    ``include_penalties``: False for a member without the penalties right.
+    """
+
+    from apps.audit.selectors import recent_audit_events_for_targets
+
+    appointments = client_profile.appointments.order_by("-start_at")
+    penalties = client_profile.penalties.all()
+    if not include_penalties:
+        penalties = penalties.none()
+    if booking_resource_ids is not None:
+        appointments = appointments.filter(booking_resource_id__in=booking_resource_ids)
+    if penalty_resource_ids is not None:
+        penalties = penalties.filter(
+            source_appointment__booking_resource_id__in=penalty_resource_ids
+        )
+    return local_activity_rows(
+        recent_audit_events_for_targets(
+            client_profile.partner,
+            targets={
+                "ClientProfile": [client_profile.id],
+                "Appointment": list(appointments.values_list("id", flat=True)[:50]),
+                "Penalty": list(penalties.values_list("id", flat=True)[:50]),
+            },
+            limit=limit,
+        )
+    )

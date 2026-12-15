@@ -248,6 +248,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/v1/client/debts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Unpaid penalties, including ones already added to a booking */
+        get: operations["apps_app_api_client_my_debts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/v1/client/messages": {
         parameters: {
             query?: never;
@@ -279,7 +296,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update name, phone, language */
+        /** Update name, phone, language, broadcasts */
         patch: operations["apps_app_api_client_update_profile"];
         trace?: never;
     };
@@ -687,6 +704,40 @@ export interface paths {
         put?: never;
         /** Write to the client through the bot (send the Idempotency-Key header) */
         post: operations["apps_app_api_master_write_to_client"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/master/failed-notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Messages to clients that did not arrive, on the calendars the role sees */
+        get: operations["apps_app_api_master_failed_notifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/v1/master/failed-notifications/{notification_id}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a failed message again (the worker sends it on its next pass) */
+        post: operations["apps_app_api_master_resend_notification"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1372,6 +1423,26 @@ export interface components {
             /** Option Id */
             option_id: number;
         };
+        /** ActivityOut */
+        ActivityOut: {
+            /**
+             * Actor
+             * @description Who did it: a name, Client, or System
+             */
+            actor: string;
+            /** At */
+            at: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Title
+             * @description What happened, in the Mini App language
+             */
+            title: string;
+        };
         /** AppointmentDetailOut */
         AppointmentDetailOut: {
             actions: components["schemas"]["ClientActionsOut"];
@@ -1783,6 +1854,43 @@ export interface components {
             /** Messages */
             messages: components["schemas"]["ClientMessageOut"][];
         };
+        /** ClientDebtOut */
+        ClientDebtOut: {
+            /** Amount */
+            amount: number;
+            /** Created At */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Id */
+            id: string;
+            /** Late By Minutes */
+            late_by_minutes?: number | null;
+            /**
+             * Reason
+             * @description late_cancel, no_show or late_arrival
+             */
+            reason: string;
+            /**
+             * Status
+             * @description unpaid or applied_to_appointment
+             */
+            status: string;
+        };
+        /** ClientDebtTotalOut */
+        ClientDebtTotalOut: {
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+        };
+        /** ClientDebtsOut */
+        ClientDebtsOut: {
+            /** Items */
+            items: components["schemas"]["ClientDebtOut"][];
+            /** Totals */
+            totals: components["schemas"]["ClientDebtTotalOut"][];
+        };
         /** ClientMessageIn */
         ClientMessageIn: {
             /** Text */
@@ -1810,6 +1918,12 @@ export interface components {
             has_phone: boolean;
             /** Language */
             language: string;
+            /**
+             * Marketing Opt Out
+             * @description No broadcasts; service messages still arrive
+             * @default false
+             */
+            marketing_opt_out: boolean;
             /** Missing Booking Fields */
             missing_booking_fields: string[];
         };
@@ -2027,6 +2141,43 @@ export interface components {
             /** Id */
             id: string;
         };
+        /** FailedNotificationOut */
+        FailedNotificationOut: {
+            /** Appointment Id */
+            appointment_id?: string | null;
+            /** Appointment Start At */
+            appointment_start_at?: string | null;
+            /** Can Resend */
+            can_resend: boolean;
+            /** Client Id */
+            client_id?: string | null;
+            /**
+             * Client Name
+             * @default
+             */
+            client_name: string;
+            /** Failed At */
+            failed_at: string;
+            /** Id */
+            id: string;
+            /**
+             * Reason
+             * @description blocked, deactivated, chat_not_found, rate_limited, temporary, bot_error or telegram_error
+             */
+            reason: string;
+            /**
+             * Title
+             * @description The kind of message, in the Mini App language
+             */
+            title: string;
+            /** Type */
+            type: string;
+        };
+        /** FailedNotificationsOut */
+        FailedNotificationsOut: {
+            /** Items */
+            items: components["schemas"]["FailedNotificationOut"][];
+        };
         /** FinanceMasterOut */
         FinanceMasterOut: {
             /** Actual Service Revenue Amount */
@@ -2106,6 +2257,11 @@ export interface components {
         /** MasterAppointmentDetailOut */
         MasterAppointmentDetailOut: {
             actions: components["schemas"]["MasterActionsOut"];
+            /**
+             * Activity
+             * @description Recent history of the booking, newest first
+             */
+            activity?: components["schemas"]["ActivityOut"][];
             client: components["schemas"]["MasterClientOut"];
             client_request?: components["schemas"]["ProposalOut"] | null;
             /** Client Visible Reason */
@@ -2116,6 +2272,11 @@ export interface components {
             currency: string;
             /** End At */
             end_at: string;
+            /**
+             * Failed Notifications
+             * @description Messages to the client that did not arrive
+             */
+            failed_notifications?: components["schemas"]["FailedNotificationOut"][];
             /** Id */
             id: string;
             /** Is Near Fit */
@@ -2551,6 +2712,8 @@ export interface components {
         ProfileIn: {
             /** Language */
             language?: string | null;
+            /** Marketing Opt Out */
+            marketing_opt_out?: boolean | null;
             /** Name */
             name?: string | null;
             /** Phone */
@@ -2686,6 +2849,11 @@ export interface components {
         };
         /** SalonClientOut */
         SalonClientOut: {
+            /**
+             * Activity
+             * @description Recent history of the client card, newest first
+             */
+            activity?: components["schemas"]["ActivityOut"][];
             /** Bookings */
             bookings: components["schemas"]["SalonClientBookingOut"][];
             /** Can See Penalties */
@@ -4269,6 +4437,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_client_my_debts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDebtsOut"];
                 };
             };
             /** @description Bad Request */
@@ -6588,6 +6830,156 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_master_failed_notifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailedNotificationsOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_app_api_master_resend_notification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailedNotificationsOut"];
                 };
             };
             /** @description Bad Request */

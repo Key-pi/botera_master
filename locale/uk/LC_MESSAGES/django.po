@@ -1216,7 +1216,7 @@ msgstr "Налаштування штрафів оновлено"
 
 #: apps/audit/presentation.py:119
 msgid "Penalty created"
-msgstr "Пенальті створено"
+msgstr "Штраф нараховано"
 
 #: apps/audit/presentation.py:120 apps/bot/views.py:180
 msgid "Penalty applied to appointment"
@@ -3156,7 +3156,7 @@ msgstr "Штраф %(id)s %(action)s."
 #: apps/clients/admin.py:340
 #, python-format
 msgid "Penalty %(action)s."
-msgstr "Пенальті %(action)s."
+msgstr "Штраф %(action)s."
 
 #: apps/clients/admin.py:349
 #: templates/admin/clients/clientprofile/penalty_action_form.html:10

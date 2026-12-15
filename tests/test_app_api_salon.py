@@ -757,3 +757,134 @@ def test_the_client_writes_to_the_salon_from_the_mini_app(client, with_clients, 
         type="master_client_message", team_member__name="Anna"
     ).exists()
     assert me.get("/client/messages").json()["messages"][0]["direction"] == "client_to_master"
+
+
+@pytest.mark.django_db
+def test_the_client_sees_debts_and_turns_broadcasts_off_in_the_mini_app(client, with_clients):
+    from apps.clients.models import ClientProfile
+    from apps.finance.models import Penalty
+    from apps.finance.services import create_penalty, mark_penalty_paid
+
+    context = with_clients
+    me = _api(client, context, 896002)
+    assert me.get("/client/debts").json() == {"items": [], "totals": []}
+
+    def debt(profile, amount):
+        return create_penalty(
+            actor=context["owner"],
+            partner=context["partner"],
+            client_profile=profile,
+            reason=Penalty.Reason.LATE_CANCEL,
+            amount=amount,
+        )
+
+    first, second = debt(context["anna_client"], 20_000), debt(context["anna_client"], 5_000)
+    mark_penalty_paid(actor=context["owner"], penalty=debt(context["anna_client"], 10_000))
+    debt(context["main_client"], 7_000)
+    debts = me.get("/client/debts").json()
+    assert {item["id"] for item in debts["items"]} == {str(first.id), str(second.id)}
+    assert {item["status"] for item in debts["items"]} == {"unpaid"}
+    assert debts["totals"] == [{"amount": 25_000, "currency": "UAH"}]
+
+    # Broadcasts are switched off with the same service the bot uses.
+    assert me.get("/me").json()["client"]["marketing_opt_out"] is False
+    changed = me.patch("/client/profile", {"marketing_opt_out": True})
+    assert changed.status_code == 200
+    assert changed.json()["client"]["marketing_opt_out"] is True
+    assert ClientProfile.objects.get(id=context["anna_client"].id).marketing_opt_out is True
+    assert me.patch("/client/profile", {"marketing_opt_out": False}).status_code == 200
+    assert ClientProfile.objects.get(id=context["anna_client"].id).marketing_opt_out is False
+
+    # Staff without a client profile have no client debts.
+    assert _api(client, context, RECEPTION_TG).get("/client/debts").status_code == 403
+
+
+def _failed_reminder(context, booking, key):
+    from django.utils import timezone
+
+    from apps.notifications.models import ScheduledNotification
+
+    return ScheduledNotification.objects.create(
+        partner=context["partner"],
+        appointment=booking,
+        client_profile=booking.client_profile,
+        type=ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER,
+        due_at=timezone.now(),
+        status=ScheduledNotification.Status.FAILED,
+        failed_visible_to_partner=True,
+        last_failure_code="bot_blocked",
+        idempotency_key=key,
+    )
+
+
+@pytest.mark.django_db
+def test_staff_resend_failed_messages_on_the_calendars_they_see(client, with_clients):
+    from apps.notifications.models import ScheduledNotification
+
+    context = with_clients
+    main = _failed_reminder(context, context["main_booking"], "failed-main-0001")
+    mine = _failed_reminder(context, context["anna_booking"], "failed-anna-0001")
+    path = "/master/failed-notifications"
+
+    owner_rows = _api(client, context, OWNER_TG).get(path).json()["items"]
+    assert {row["id"] for row in owner_rows} == {str(main.id), str(mine.id)}
+    assert all(row["reason"] == "blocked" and row["can_resend"] for row in owner_rows)
+
+    # The Master preset sees and resends on its own calendar only.
+    anna = _api(client, context, MASTER_TG)
+    assert [row["id"] for row in anna.get(path).json()["items"]] == [str(mine.id)]
+    assert anna.post(f"{path}/{main.id}/resend").status_code == 404
+    card = anna.get(f"/master/appointments/{context['anna_booking'].id}").json()
+    assert [row["id"] for row in card["failed_notifications"]] == [str(mine.id)]
+
+    # A role that sees every booking but may not write to clients sees them, without resend.
+    desk = _api(client, context, RECEPTION_TG)
+    desk_rows = desk.get(path).json()["items"]
+    assert len(desk_rows) == 2 and not any(row["can_resend"] for row in desk_rows)
+    assert desk.post(f"{path}/{main.id}/resend").status_code == 403
+
+    resent = anna.post(f"{path}/{mine.id}/resend")
+    assert resent.status_code == 200 and resent.json()["items"] == []
+    mine.refresh_from_db()
+    assert mine.status == ScheduledNotification.Status.QUEUED
+    member = TeamMember.objects.get(partner=context["partner"], name="Anna")
+    assert AuditEvent.objects.filter(
+        event_type="notification.resend_requested", target_id=str(mine.id), actor=member.user
+    ).count() == 1
+    assert anna.post(f"{path}/{mine.id}/resend").status_code == 409
+
+
+@pytest.mark.django_db
+def test_cards_show_the_admin_history_limited_to_the_role(client, with_clients):
+    from django.utils import translation
+
+    from apps.audit.presentation import appointment_activity_rows, client_activity_rows
+
+    context = with_clients
+    # The same client also has a booking on the main calendar Anna does not see.
+    _client_with_booking(context, 896002, context["resource"], 12)
+    profile, booking = context["anna_client"], context["anna_booking"]
+
+    def titles(rows):
+        with translation.override(context["partner"].default_language):
+            return [str(row.title) for row in rows]
+
+    owner = _api(client, context, OWNER_TG)
+    card = owner.get(f"/master/appointments/{booking.id}").json()
+    assert [row["title"] for row in card["activity"]] == titles(
+        appointment_activity_rows(booking)
+    )
+    assert card["activity"]
+
+    owner_client = owner.get(f"/salon/clients/{profile.id}").json()["activity"]
+    anna_client = _api(client, context, MASTER_TG).get(f"/salon/clients/{profile.id}").json()
+    assert [row["title"] for row in owner_client] == titles(client_activity_rows(profile))
+    assert [row["title"] for row in anna_client["activity"]] == titles(
+        client_activity_rows(
+            profile,
+            booking_resource_ids=[context["anna"].id],
+            penalty_resource_ids=[context["anna"].id],
+            include_penalties=False,
+        )
+    )
+    assert len(anna_client["activity"]) < len(owner_client)

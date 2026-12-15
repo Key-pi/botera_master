@@ -159,7 +159,7 @@ Superuser can:
 - If a client business event notification cannot be delivered because the client blocked the bot, the event is logged, the client is marked unavailable for this partner bot, and the master sees a delivery failed marker/notification where action is useful.
 - For manual clients without Telegram identity, Telegram notifications are not created; partner admin should clearly show that there is no Telegram connection for that client.
 - For failed appointment change proposal delivery, the master should have a manual "notify/resend" action.
-- Implemented resend paths: an exhausted client reminder or appointment proposal sends the master a Telegram alert with retry, write to client, and view client buttons (the proposal alert has its own editable text, `master.proposal_delivery_failed`). Any partner-visible failed notification also has a **Resend** button in the dashboard's failed-notification list and a bulk resend action in the notification admin. A resend queues the same notification again (audit event `notification.resend_requested`); it waits while the partner or bot is stopped, and obsolete notifications are skipped instead of sent late.
+- Implemented resend paths: an exhausted client reminder or appointment proposal sends the master a Telegram alert with retry, write to client, and view client buttons (the proposal alert has its own editable text, `master.proposal_delivery_failed`). Any partner-visible failed notification also has a **Resend** button in the dashboard's failed-notification list, a bulk resend action in the notification admin, and "Send again" in the Mini App (the home list and the booking card, 2026-12-15). A resend queues the same notification again (audit event `notification.resend_requested`); it waits while the partner or bot is stopped, and obsolete notifications are skipped instead of sent late.
 - Client appointment reminders are scheduled only when an appointment becomes `confirmed`.
 - Pending reminders for an appointment become stale/invalid when the appointment is rescheduled, cancelled, completed, or marked `no_show`.
 - Broadcast sending should be queued and paced per partner bot.
@@ -195,7 +195,7 @@ Superuser can:
 - Expenses can be edited or deleted by the partner, and these changes must be audit logged.
 - Partner client card should show client data, future appointments, appointment history, unpaid penalties, visit count, and total amount spent with this partner.
 - Partner Activity Log should exist as a standalone screen, while appointment and client cards may also show short related local history.
-- Implemented (2026-12-10): the admin appointment card shows the last ten Activity Log entries about the appointment, its proposals, and its penalties; the client card shows them for the client, the client's appointments, and the client's penalties. Both link to the full Activity Log.
+- Implemented (2026-12-10): the admin appointment card shows the last ten Activity Log entries about the appointment, its proposals, and its penalties; the client card shows them for the client, the client's appointments, and the client's penalties. Both link to the full Activity Log. The Mini App booking and client cards show the same lines (2026-12-15); a team member sees only bookings on its calendars and penalty lines only with the penalties right.
 - Implemented (2026-12-10): partner owners can create a client without Telegram from the client list (**Add client without Telegram**), not only while creating a manual appointment.
 - Superuser admin in MVP can remain Django-admin-like/pragmatic rather than a polished separate product dashboard, with dedicated operational views/filters for health, setup-required partners, and problems/incidents.
 
@@ -717,7 +717,14 @@ Mini App), separately for clients and for the master; both are off by default (u
 - A client can book (services, date, time, comment, and the phone when the partner requires
   it), see future bookings and history, cancel under the same late-cancellation rules as in the
   bot, move a confirmed booking, answer the master's proposal (accept, decline, or choose another
-  time), and change their name, phone, and language.
+  time), and change their name, phone, and language. The profile also lists the client's unpaid
+  penalties with a total (as the bot's "Debts") and has a "News and offers" switch: off stops
+  broadcasts only, service messages about bookings still arrive (2026-12-15).
+- The master sees the requests, conflicts, client messages and messages to clients that did
+  not arrive; such a message can be sent again from that list or from its booking card, as in
+  the bot and admin (a member resends only on calendars where it may write to clients). The
+  booking card and the client card show the recent history the admin cards show; a member sees
+  only its own calendars' part (2026-12-15).
 - The master sees the requests and conflicts that need attention and a calendar by day, week, or
   month with working hours, blocked time, and appointments. On an appointment the master can do
   what the bot and admin allow at that moment: confirm or decline a request, mark the visit done
@@ -730,8 +737,9 @@ Mini App), separately for clients and for the master; both are off by default (u
   would leave outside working hours before saving), add and remove blocked time, apply a weekly
   template to a date range, copy a day or a week, and handle schedule conflicts (keep as is, ask
   clients to choose another time, reopen).
-- Messaging, broadcasts, settings, catalog, clients, finance, bot content, manual appointments,
-  and template editing stay in the bot and admin.
+- The bot token, bot content and template editing, broadcasts, and imports stay in the web
+  admin (user, 2026-12-15); everything else the bot or admin does is in the Mini App too
+  (`ARCHITECTURE_DECISIONS.md` > Channel Parity).
 - Texts are in Ukrainian, Russian, and English: a client sees their profile language, the master
   the partner language. Times are shown in the partner's time zone.
 

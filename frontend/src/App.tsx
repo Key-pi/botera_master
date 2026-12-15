@@ -16,6 +16,7 @@ import { Home } from "./screens/Home";
 import { Profile } from "./screens/Profile";
 import { Alternative, Reschedule } from "./screens/Reschedule";
 import { ChangeEditor } from "./screens/master/ChangeEditor";
+import { FailedNotifications } from "./screens/master/Delivery";
 import { Conflicts } from "./screens/master/Conflicts";
 import { MasterAppointmentScreen } from "./screens/master/MasterAppointmentScreen";
 import { CalendarStateProvider, MasterHome } from "./screens/master/MasterHome";
@@ -157,6 +158,8 @@ function CurrentScreen() {
       return <ScheduleTools date={route.date} />;
     case "conflicts":
       return <Conflicts />;
+    case "failedNotifications":
+      return <FailedNotifications />;
     case "salon":
       return <SalonHome />;
     case "salonMasters":

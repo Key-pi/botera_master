@@ -31,6 +31,9 @@ class ClientOut(Schema):
     language: str
     has_phone: bool
     missing_booking_fields: list[str]
+    marketing_opt_out: bool = Field(
+        default=False, description="No broadcasts; service messages still arrive"
+    )
 
 
 class StaffMasterOut(Schema):
@@ -282,6 +285,27 @@ class ProfileIn(Schema):
     name: str | None = Field(default=None, max_length=255)
     phone: str | None = Field(default=None, max_length=64)
     language: str | None = Field(default=None, max_length=8)
+    marketing_opt_out: bool | None = None
+
+
+class ClientDebtOut(Schema):
+    id: str
+    reason: str = Field(description="late_cancel, no_show or late_arrival")
+    status: str = Field(description="unpaid or applied_to_appointment")
+    amount: int
+    currency: str
+    created_at: str
+    late_by_minutes: int | None = None
+
+
+class ClientDebtTotalOut(Schema):
+    amount: int
+    currency: str
+
+
+class ClientDebtsOut(Schema):
+    items: list[ClientDebtOut]
+    totals: list[ClientDebtTotalOut]
 
 
 class ClientMessageOut(Schema):

@@ -103,3 +103,13 @@ def staff_access(session: AppSession) -> TeamAccess:
     if access is None:
         raise AppApiError(status=403, code="not_a_master", message="Not a linked master.")
     return access
+
+
+def session_language(session: AppSession) -> str:
+    """The Mini App language /me reports: the client profile's, else the partner's."""
+
+    profile = client_profile_for_telegram_identity(
+        partner=session.partner,
+        telegram_identity=session.telegram_identity,
+    )
+    return profile.language if profile is not None else session.partner.default_language

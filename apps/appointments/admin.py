@@ -71,8 +71,7 @@ from apps.appointments.services import (
     transition_appointment_status,
     update_appointment_private_master_note,
 )
-from apps.audit.presentation import local_activity_rows
-from apps.audit.selectors import recent_audit_events_for_targets
+from apps.audit.presentation import appointment_activity_rows
 from apps.clients.models import ClientProfile
 from apps.finance.forms import (
     AppointmentPenaltyAdminForm,
@@ -1539,18 +1538,7 @@ def _add_validation_error(form, exc: ValidationError) -> None:
 def _appointment_recent_activity(appointment: Appointment):
     """Short history for the appointment card: the booking, its proposals, its penalties."""
 
-    return local_activity_rows(
-        recent_audit_events_for_targets(
-            appointment.partner,
-            targets={
-                "Appointment": [appointment.id],
-                "AppointmentProposal": list(
-                    appointment.proposals.values_list("id", flat=True)[:20]
-                ),
-                "Penalty": list(appointment.source_penalties.values_list("id", flat=True)),
-            },
-        )
-    )
+    return appointment_activity_rows(appointment)
 
 
 def _appointment_partner_summary(appointment: Appointment) -> str:
