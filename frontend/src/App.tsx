@@ -22,6 +22,15 @@ import { CalendarStateProvider, MasterHome } from "./screens/master/MasterHome";
 import { MasterList } from "./screens/master/MasterList";
 import { ProposeTimes } from "./screens/master/ProposeTimes";
 import { BlockedView, ScheduleForm, ScheduleTools, WindowEdit } from "./screens/master/ScheduleScreens";
+import { SalonClient, SalonClients } from "./screens/salon/SalonClients";
+import { SalonExpense, SalonFinance } from "./screens/salon/SalonFinance";
+import { ClientMessages, Conversation, Conversations } from "./screens/Conversation";
+import { NewBooking } from "./screens/master/NewBooking";
+import { SalonHome } from "./screens/salon/SalonHome";
+import { SalonSettings } from "./screens/salon/SalonSettings";
+import { SalonMaster } from "./screens/salon/SalonMaster";
+import { SalonMasters } from "./screens/salon/SalonMasters";
+import { SalonCategory, SalonService, SalonServices } from "./screens/salon/SalonServices";
 
 export function App({ platform }: { platform: Platform }) {
   const initData = platform.initData();
@@ -148,5 +157,35 @@ function CurrentScreen() {
       return <ScheduleTools date={route.date} />;
     case "conflicts":
       return <Conflicts />;
+    case "salon":
+      return <SalonHome />;
+    case "salonMasters":
+      return <SalonMasters />;
+    case "salonMaster":
+      return <SalonMaster key={route.id} id={route.id} />;
+    case "salonServices":
+      return <SalonServices />;
+    case "salonService":
+      return <SalonService key={route.id} id={route.id} />;
+    case "salonCategory":
+      return <SalonCategory key={route.id} id={route.id} />;
+    case "salonClients":
+      return <SalonClients />;
+    case "salonClient":
+      return <SalonClient key={route.id} id={route.id} />;
+    case "salonFinance":
+      return <SalonFinance />;
+    case "salonSettings":
+      return <SalonSettings />;
+    case "conversations":
+      return <Conversations />;
+    case "conversation":
+      return <Conversation key={route.clientId} clientId={route.clientId} />;
+    case "clientMessages":
+      return <ClientMessages />;
+    case "newBooking":
+      return <NewBooking masterId={route.masterId} date={route.date} client={route.client} />;
+    case "salonExpense":
+      return <SalonExpense key={route.id} id={route.id} date={route.date} amount={route.amount} description={route.description} />;
   }
 }

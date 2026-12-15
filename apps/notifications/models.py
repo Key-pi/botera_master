@@ -166,6 +166,10 @@ class ScheduledNotification(PartnerBoundModel, RetainUntilModel):
             "client_schedule_conflict_reschedule_request",
             _("Client schedule-conflict reschedule request"),
         )
+        CLIENT_APPOINTMENT_MASTER_CHANGED = (
+            "client_appointment_master_changed",
+            _("Client appointment moved to another master"),
+        )
         MASTER_BOOKING_REQUEST = "master_booking_request", _("Master booking request")
         MASTER_CLIENT_BOOKED_APPOINTMENT = (
             "master_client_booked_appointment",
@@ -178,6 +182,15 @@ class ScheduledNotification(PartnerBoundModel, RetainUntilModel):
         MASTER_CLIENT_CANCELLED_APPOINTMENT = (
             "master_client_cancelled_appointment",
             _("Master client-cancelled appointment"),
+        )
+        MASTER_APPOINTMENT_ASSIGNED = (
+            "master_appointment_assigned",
+            _("Master booking handed over"),
+        )
+        # Salons: a team member's copy of a client message (the owner gets the message itself).
+        MASTER_CLIENT_MESSAGE = (
+            "master_client_message",
+            _("Client message to a team member"),
         )
         MASTER_CLIENT_REQUESTED_RESCHEDULE = (
             "master_client_requested_reschedule",
@@ -265,6 +278,15 @@ class ScheduledNotification(PartnerBoundModel, RetainUntilModel):
         null=True,
         blank=True,
         verbose_name=_("team member"),
+    )
+    # A team member's copy of this client message (``MASTER_CLIENT_MESSAGE``).
+    conversation_message = models.ForeignKey(
+        "messaging.ConversationMessage",
+        on_delete=models.CASCADE,
+        related_name="team_copies",
+        null=True,
+        blank=True,
+        verbose_name=_("conversation message"),
     )
     reminder_rule = models.ForeignKey(
         "notifications.ReminderRule",

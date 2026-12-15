@@ -13,8 +13,11 @@ debts that were shown. A stale one gets ``409`` and the app reloads the card.
 
 from __future__ import annotations
 
-from django.core.exceptions import ValidationError
+from datetime import datetime, timedelta
+
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from django.db.models import Max
 from django.http import Http404
 from django.utils import timezone
 from ninja import Header, Router, Status
@@ -37,12 +40,19 @@ from apps.app_api.master_schemas import (
     CalendarOut,
     ChangeIn,
     ChangeOut,
+    ConversationIn,
+    ConversationOut,
+    ConversationPageOut,
     CorrectStatusIn,
     DebtsIn,
     MasterAppointmentDetailOut,
     MasterAppointmentPageOut,
     MasterServiceOut,
     MasterSummaryOut,
+    MoveMasterIn,
+    MoveMastersOut,
+    NewBookingIn,
+    NewBookingOptionsOut,
     NoteIn,
     PenaltyIn,
     ProposeTimesIn,
@@ -51,6 +61,7 @@ from apps.app_api.master_schemas import (
 from apps.app_api.schemas import DatesOut, ErrorOut, SlotsOut
 from apps.appointments.actions import appointment_actions
 from apps.appointments.client_booking import (
+    available_booking_slots,
     available_master_reschedule_dates,
     available_master_reschedule_slots,
     available_requested_alternative_dates,
@@ -60,6 +71,11 @@ from apps.appointments.client_booking import (
     create_requested_alternative_proposal,
 )
 from apps.appointments.direct_changes import change_appointment_directly
+from apps.appointments.master_moves import (
+    actor_may_offer_master_move,
+    master_move_options,
+    move_appointment_to_master,
+)
 from apps.appointments.models import Appointment
 from apps.appointments.proposals import (
     accept_appointment_proposal_option_as_partner,
@@ -80,10 +96,12 @@ from apps.appointments.services import (
     FINAL_APPOINTMENT_STATUSES,
     AppointmentServiceItemInput,
     correct_final_appointment_status,
+    create_manual_appointment_with_client,
     transition_appointment_status,
     update_appointment_private_master_note,
 )
 from apps.catalog.selectors import active_services_for_booking, services_for_partner
+from apps.clients.selectors import client_profiles_for_partner
 from apps.finance.models import Penalty
 from apps.finance.selectors import penalties_fingerprint, penalty_for_partner_by_id
 from apps.finance.services import (
@@ -94,11 +112,19 @@ from apps.finance.services import (
     settle_active_penalty_applications_for_appointment,
     waive_penalty_no_longer_matching_status,
 )
+from apps.messaging.models import ConversationMessage
+from apps.messaging.selectors import messages_for_client, messages_for_partner
+from apps.messaging.services import create_master_reply_to_client
+from apps.schedule.models import BookingResource
 from apps.schedule.selectors import (
     CALENDAR_VIEW_WEEK,
     CALENDAR_VIEWS,
+    active_booking_resources_for_partner,
+    master_service_terms,
     partner_calendar_snapshot,
 )
+from apps.team.access import ensure_client_permission
+from apps.team.models import TeamMember
 from apps.team.selectors import staff_workspace_counts
 from core.timezones import get_zone
 
@@ -134,7 +160,21 @@ def summary(request):
         "request_count": counts.requests,
         "conflict_count": counts.conflicts,
         "failed_notification_count": counts.failed,
+        "message_count": _recent_client_message_count(request, access),
     }
+
+
+def _recent_client_message_count(request, access) -> int:
+    if access.scope("bookings.message") is None:
+        return 0
+    return (
+        _messageable_messages(request)
+        .filter(
+            direction=ConversationMessage.Direction.CLIENT_TO_MASTER,
+            created_at__gte=timezone.now() - timedelta(days=3),
+        )
+        .count()
+    )
 
 
 @router.get(
@@ -196,15 +236,21 @@ def calendar(
     response={200: MasterAppointmentPageOut, **ERRORS},
     summary="Working list: requests, today, tomorrow, or upcoming",
 )
-def appointment_list(request, period: str = PARTNER_LIST_REQUESTS, page: int = 1):
+def appointment_list(
+    request, period: str = PARTNER_LIST_REQUESTS, page: int = 1, master: str | None = None
+):
     access = staff_access(request.auth)
     if period not in WORKING_LISTS:
         raise ValidationError({"period": "Use requests, today, tomorrow, or upcoming."})
+    resource_ids = access.resource_ids("bookings.view")
+    if master:
+        # A salon's lists narrowed to one master (only a calendar the role may see).
+        resource_ids = {selected_calendar(request, master, codes=("bookings.view",)).id}
     paginator = Paginator(
         partner_appointment_list(
             partner=request.auth.partner,
             period=period,
-            booking_resource_ids=access.resource_ids("bookings.view"),
+            booking_resource_ids=resource_ids,
         ),
         LIST_PAGE_SIZE,
     )
@@ -283,6 +329,335 @@ def private_note(request, appointment_id: str, payload: NoteIn):
         private_master_note=payload.note,
     )
     return _reloaded_detail(request, appointment)
+
+
+@router.get(
+    "/appointments/{appointment_id}/move-masters",
+    response={200: MoveMastersOut, **ERRORS},
+    summary="Salon: masters this booking can go to now (they do every service and are free)",
+)
+def move_masters(request, appointment_id: str):
+    appointment = _appointment(request, appointment_id)
+    options = master_move_options(actor=master_actor(request), appointment=appointment)
+    return {
+        "masters": [{"id": str(master.id), "name": master.name} for master in options.masters],
+        "blocked": options.blocked_code,
+    }
+
+
+@router.post(
+    "/appointments/{appointment_id}/move-master",
+    response={200: MasterAppointmentDetailOut, **ERRORS},
+    summary="Salon: give the booking to another master (time, services and price stay)",
+)
+def move_master(request, appointment_id: str, payload: MoveMasterIn):
+    actor = master_actor(request)
+    appointment = _appointment(request, appointment_id)
+    master = BookingResource.objects.filter(
+        partner=request.auth.partner, id=uuid_or_404(payload.master_id)
+    ).first()
+    if master is None:
+        raise Http404
+    moved = move_appointment_to_master(
+        actor=actor, appointment=appointment, booking_resource=master, reason=payload.reason
+    )
+    return _reloaded_detail(request, moved)
+
+
+# New booking by staff -------------------------------------------------------------
+
+
+def _manageable_masters(request):
+    access = staff_access(request.auth)
+    return [
+        master
+        for master in active_booking_resources_for_partner(request.auth.partner)
+        if access.can("bookings.manage", booking_resource_id=master.id)
+    ]
+
+
+def _booking_master(request, master_id: str | None):
+    masters = _manageable_masters(request)
+    if not masters:
+        raise AppApiError(status=403, code="forbidden", message="This role does not allow that.")
+    if not master_id:
+        return masters[0]
+    wanted = uuid_or_404(master_id)
+    master = next((item for item in masters if item.id == wanted), None)
+    if master is None:
+        raise Http404
+    return master
+
+
+@router.get(
+    "/booking-options",
+    response={200: NewBookingOptionsOut, **ERRORS},
+    summary="Staff booking: the calendars the role manages and the master's services and terms",
+)
+def booking_options(request, master: str | None = None):
+    partner = request.auth.partner
+    chosen = _booking_master(request, master)
+    services = list(
+        services_for_partner(partner)
+        .filter(is_active=True, category__is_active=True)
+        .order_by("category__sort_order", "category__name", "sort_order", "name")
+    )
+    offered = []
+    for service in services:
+        terms = master_service_terms(partner=partner, master=chosen, services=(service,))
+        if terms is None:
+            continue
+        offered.append(
+            {
+                "id": str(service.id),
+                "name": service.name,
+                "category_name": service.category.name,
+                "price_amount": terms[0].price_amount,
+                "duration_minutes": terms[0].duration_minutes,
+                "currency": service.currency,
+            }
+        )
+    access = staff_access(request.auth)
+    return {
+        "masters": [
+            {"id": str(item.id), "name": item.name} for item in _manageable_masters(request)
+        ],
+        "master_id": str(chosen.id),
+        "services": offered,
+        "can_pick_client": access.scope("clients.view") is not None,
+    }
+
+
+@router.get(
+    "/booking-slots",
+    response={200: SlotsOut, **ERRORS},
+    summary="Staff booking: free start times for the master and services on a date (a hint)",
+)
+def booking_slots(request, master: str, date: str, service_ids: str):
+    chosen = _booking_master(request, master)
+    local_date = parse_date(date)
+    ids = parse_uuids([item for item in service_ids.split(",") if item], field="service_ids")
+    options = available_booking_slots(
+        partner=request.auth.partner,
+        selected_service_ids=ids,
+        local_date=local_date,
+        booking_resource=chosen,
+        per_page=None,
+    )
+    return slots_out(local_date, options.items)
+
+
+@router.post(
+    "/appointments",
+    response={201: MasterAppointmentDetailOut, 200: MasterAppointmentDetailOut, **ERRORS},
+    summary="Staff booking: create a confirmed booking (and a client), as the admin does",
+)
+def create_booking(
+    request,
+    payload: NewBookingIn,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    actor = master_actor(request)
+    partner = request.auth.partner
+    chosen = _booking_master(request, payload.master_id)
+    client_profile = None
+    if payload.client_id:
+        client_profile = (
+            client_profiles_for_partner(partner).filter(id=uuid_or_404(payload.client_id)).first()
+        )
+        if client_profile is None:
+            raise Http404
+        try:
+            ensure_client_permission(actor, client_profile, "clients.view", change=False)
+        except PermissionDenied as exc:
+            raise Http404 from exc
+    services = {
+        service.id: service
+        for service in services_for_partner(partner).filter(
+            id__in=parse_uuids(payload.service_ids, field="service_ids")
+        )
+    }
+    ids = parse_uuids(payload.service_ids, field="service_ids")
+    if len(services) != len(set(ids)):
+        raise ValidationError({"service_ids": "Choose services of this salon."})
+    try:
+        clock = datetime.strptime(payload.time, "%H:%M").time()
+    except ValueError as exc:
+        raise ValidationError({"time": "Use HH:MM."}) from exc
+    start_at = datetime.combine(
+        parse_date(payload.date), clock, tzinfo=get_zone(partner.timezone)
+    )
+
+    def handler():
+        appointment = create_manual_appointment_with_client(
+            actor=actor,
+            partner=partner,
+            booking_resource=chosen,
+            start_at=start_at,
+            service_items=[
+                AppointmentServiceItemInput(service=services[item], sort_order=index)
+                for index, item in enumerate(ids)
+            ],
+            client_profile=client_profile,
+            new_client_name="" if client_profile else payload.new_client_name,
+            new_client_phone="" if client_profile else payload.new_client_phone,
+            client_comment=payload.client_comment,
+            private_master_note=payload.private_note,
+        )
+        return 201, _reloaded_detail(request, appointment)
+
+    del idempotency_key  # read by run_idempotent from the request headers
+    status, body = run_idempotent(
+        request, scope="staff-booking", payload=payload.dict(), handler=handler
+    )
+    return Status(status, body)
+
+
+# Conversations with clients -------------------------------------------------------
+
+CONVERSATION_PAGE_SIZE = 20
+CONVERSATION_HISTORY = 50
+
+
+def _messageable_messages(request):
+    """Messages of clients this role may write to (``bookings.message``)."""
+
+    access = staff_access(request.auth)
+    if access.scope("bookings.message") is None:
+        raise AppApiError(status=403, code="forbidden", message="This role does not allow that.")
+    messages = messages_for_partner(request.auth.partner)
+    own = access.resource_ids("bookings.message")
+    if own is not None:
+        messages = messages.filter(
+            client_profile__appointments__booking_resource_id__in=own
+        ).distinct()
+    return messages
+
+
+@router.get(
+    "/conversations",
+    response={200: ConversationPageOut, **ERRORS},
+    summary="Clients who wrote or were written to, latest first",
+)
+def conversations(request, page: int = 1):
+    latest = (
+        _messageable_messages(request)
+        .order_by()
+        .values("client_profile_id")
+        .annotate(last_at=Max("created_at"))
+        .order_by("-last_at")
+    )
+    paginator = Paginator(latest, CONVERSATION_PAGE_SIZE)
+    current = paginator.get_page(page)
+    ids = [row["client_profile_id"] for row in current.object_list]
+    last_by_client = {}
+    for message in (
+        messages_for_partner(request.auth.partner)
+        .filter(client_profile_id__in=ids)
+        .order_by("client_profile_id", "-created_at")
+    ):
+        last_by_client.setdefault(message.client_profile_id, message)
+    return {
+        "items": [
+            {
+                "client_id": str(client_id),
+                "client_name": last_by_client[client_id].client_profile.display_name,
+                "last_text": last_by_client[client_id].text[:200],
+                "last_direction": last_by_client[client_id].direction,
+                "last_at": last_by_client[client_id].created_at.isoformat(),
+            }
+            for client_id in ids
+            if client_id in last_by_client
+        ],
+        "page": current.number,
+        "has_next": current.has_next(),
+    }
+
+
+@router.get(
+    "/conversations/{client_id}",
+    response={200: ConversationOut, **ERRORS},
+    summary="The conversation with one client",
+)
+def conversation(request, client_id: str):
+    return _conversation_out(_conversation_client(request, client_id))
+
+
+@router.post(
+    "/conversations/{client_id}",
+    response={200: ConversationOut, **ERRORS},
+    summary="Write to the client through the bot (send the Idempotency-Key header)",
+)
+def write_to_client(
+    request,
+    client_id: str,
+    payload: ConversationIn,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    actor = master_actor(request)
+    profile = _conversation_client(request, client_id)
+
+    def handler():
+        create_master_reply_to_client(actor=actor, client_profile=profile, text=payload.text)
+        return 200, _conversation_out(profile)
+
+    del idempotency_key  # read by run_idempotent from the request headers
+    status, body = run_idempotent(
+        request,
+        scope="staff-message",
+        payload={"client": client_id, **payload.dict()},
+        handler=handler,
+    )
+    return Status(status, body)
+
+
+def _conversation_client(request, client_id: str):
+    actor = master_actor(request)  # a client is refused before anything is looked up
+    profile = (
+        client_profiles_for_partner(request.auth.partner)
+        .select_related("telegram_identity")
+        .filter(id=uuid_or_404(client_id))
+        .first()
+    )
+    if profile is None:
+        raise Http404
+    try:
+        ensure_client_permission(actor, profile, "bookings.message", change=False)
+    except PermissionDenied as exc:
+        raise Http404 from exc
+    return profile
+
+
+def conversation_messages_out(profile) -> list[dict]:
+    recent = list(messages_for_client(profile).order_by("-created_at")[:CONVERSATION_HISTORY])
+    return [
+        {
+            "id": str(message.id),
+            "direction": message.direction,
+            "text": message.text,
+            "created_at": message.created_at.isoformat(),
+            "delivery_status": message.delivery_status,
+            "author_name": _author_name(message),
+        }
+        for message in reversed(recent)
+    ]
+
+
+def _author_name(message) -> str:
+    author = message.created_by
+    if author is None:
+        return ""
+    member = TeamMember.objects.filter(user=author, partner=message.partner).first()
+    return member.name if member is not None else ""
+
+
+def _conversation_out(profile) -> dict:
+    return {
+        "client_id": str(profile.id),
+        "client_name": profile.display_name,
+        "can_reply": bool(profile.telegram_identity_id) and not profile.bot_unreachable,
+        "messages": conversation_messages_out(profile),
+    }
 
 
 # Proposing new times ----------------------------------------------------------------
@@ -596,7 +971,7 @@ def waive_outdated_penalty(request, penalty_id: str):
 # Output and lookup helpers --------------------------------------------------------
 
 
-def appointment_detail_out(appointment: Appointment, access=None) -> dict:
+def appointment_detail_out(appointment: Appointment, access=None, actor=None) -> dict:
     """The card; with ``access`` (a team member) only the actions the role allows."""
 
     actions = appointment_actions(appointment)
@@ -639,6 +1014,8 @@ def appointment_detail_out(appointment: Appointment, access=None) -> dict:
         "start_at": appointment.start_at.isoformat(),
         "end_at": appointment.end_at.isoformat(),
         "is_near_fit": appointment.is_near_fit,
+        "master_id": str(appointment.booking_resource_id),
+        "master_name": appointment.booking_resource.name,
         "client": {
             "name": profile.display_name,
             "phone": profile.phone,
@@ -677,6 +1054,8 @@ def appointment_detail_out(appointment: Appointment, access=None) -> dict:
             "can_propose_changes": actions.can_propose_changes and can_manage,
             "can_change_directly": actions.can_change_directly and can_manage,
             "can_edit_private_note": actions.can_edit_private_note and can_manage,
+            "can_move_master": actor is not None
+            and actor_may_offer_master_move(actor=actor, appointment=appointment),
             "penalty_offers": offers if can_penalize else [],
             "applied_penalty_amount": actions.active_penalty_amount if can_penalize else 0,
             "applicable_debts": (
@@ -726,6 +1105,7 @@ def _reloaded_detail(request, appointment: Appointment) -> dict:
     return appointment_detail_out(
         _appointment(request, str(appointment.id)),
         access=None if access.is_owner else access,
+        actor=master_actor(request),
     )
 
 
@@ -789,6 +1169,8 @@ def appointment_summary_out(appointment: Appointment) -> dict:
         "total_amount": appointment.total_amount,
         "currency": appointment.currency,
         "is_near_fit": appointment.is_near_fit,
+        "master_id": str(appointment.booking_resource_id),
+        "master_name": appointment.booking_resource.name,
     }
 
 

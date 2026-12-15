@@ -2,7 +2,8 @@
 
 Status: finalized MVP product requirements on 2026-08-20, extended with approved behavior through
 the Pilot Wiring and Pilot Acceptance milestones, the 2026-12-10 gap closure, the Mini App, and
-salons phases 1 and 2 (2026-12-11). Last checked against the implementation on 2026-12-11.
+salons phases 1 to 4 (2026-12-11 to 2026-12-15). Last checked against the implementation on
+2026-12-15.
 
 This document describes product requirements for the BoteraMaster MVP. It is based on `docs/spec/MVP_SPEC_OVERVIEW.md`. It is not an implementation plan and does not choose a final technical architecture.
 
@@ -638,9 +639,53 @@ Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
   to decide them), bookings made, cancelled or moved by clients, answers to proposals, failed
   deliveries to clients, and penalty notices. Reminders before a booking go to the master who
   does it; the owner gets them only for calendars without a joined master. Each person's
-  morning digest lists only what they may see. Client messages still go to the owner.
-- Planned: the owner (salon or solo master) runs the business from the Mini App too, see
-  `MINI_APP_PLAN.md` > Phases; its screens follow the same rights.
+  morning digest lists only what they may see. A client's message goes to the owner and to
+  every team member who may write to that client (a master with their own clients: when the
+  client booked with them; a role for every master: always); each can answer from the bot's
+  reply button or the Mini App.
+- Salon day: the admin shows one day with a column per active master (working hours, blocked
+  time, bookings) on one time grid; a booking opens its card in the calendar.
+- Moving a booking to another master (booking card in the admin, the bot and the Mini App): only a
+  future requested or confirmed booking, and only to an active master of the same salon who does
+  every service of the booking, works at that time and is free; every channel lists the same
+  masters, and a pending proposal is cancelled first. The time, services,
+  price and duration stay the same. The person needs the right to manage bookings on both
+  calendars. The client is told the booking is now with another master (the message names the
+  master); the new master, if joined, is told the booking was handed to them; the reminder
+  before the booking goes to the new master. The owner gets no handover notice. The bot and the
+  Mini App ask before the move; a master's own card in a salon names the booking's master.
+- Finance by master: in a salon, the finance report also shows, per master, completed visits and
+  their services, no-shows, and upcoming confirmed bookings with their expected services.
+  Penalties and expenses are not split.
+- In the Mini App, a salon's lists name each booking's master and can be narrowed to one master.
+- The owner (salon or solo master) runs the business from the Mini App too: a tab of the same
+  app ("Салон", or "Бізнес" for a solo master) shown to anyone whose role opens a section. Built:
+  masters (add, rename, describe, reorder, switch off with the admin's rules, the services each
+  master does with an own price or duration, and for the owner an invitation link that adds the
+  master to the team with the Master role), the service catalog (categories and services), and
+  clients (search, a card with visits, spending, debts, the bookings the role may see and the
+  team-only note; edit the name, phone, language and note; add a client without Telegram; mark
+  a penalty paid or waive it), and finance (income, expected income, expenses and what is left
+  for a day, week or month, by master in a salon; add, change and delete expenses). A master
+  with the Master role sees only clients who booked with them, in a Clients tab; a role with
+  reports for its own calendar sees only its own visits and income. Settings: confirmation mode,
+  booking order and "any free master" (salons), time step, how far ahead, free cancellation,
+  near-fit tolerance, required phone; quiet hours, the morning summary, reminders about waiting
+  requests; reminders to clients and masters; penalties and their amounts. Each card asks
+  before saving.
+- Staff create a booking in the Mini App too (a phone call, a walk-in): a master, services at
+  that master's price and duration, a date and a time (free times are suggested, any time may
+  be typed), an existing client or a new one by name or phone, and a team-only note. As in the
+  admin, it is confirmed at once, may not overlap a confirmed booking, and a Telegram client is
+  told. A manual booking in the admin or the Mini App now takes a salon master's own price and
+  duration and refuses a service that master does not do.
+- Conversations in the Mini App: staff see the clients who wrote, read a conversation and
+  answer (the answer reaches the client in Telegram); a client writes to the salon from the
+  profile and reads the answers there. The bot token, the bot's texts, broadcasts
+  and imports stay in the web admin. Masters need the right "Masters and their services", the
+  catalog "Services and prices", clients "Client cards" (adding a client: for every master),
+  penalties "Penalties", finance "Income and reports" (expenses: for every master), settings
+  "Bot, booking and notification settings"; the owner has every right, the team and client merges stay the owner's.
 
 ### Telegram Mini App
 
@@ -706,7 +751,7 @@ Mini App), separately for clients and for the master; both are off by default (u
 - The confirmed conceptual schema is `SystemTemplate(key, language)` plus `PartnerTemplateOverride(partner, key, language)`.
 - System templates define default text/label, content type, allowed placeholders, and whether the template is required.
 - Partner overrides are optional and language-specific.
-- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (180 keys on 2026-12-11, 95 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
+- The keys below are the initial approved set. The implemented registry in `apps/bot/content.py` is the complete authoritative list (185 keys on 2026-12-15, 97 of them partner-editable) and adds master workspace, booking, messaging, and profile keys beyond this list.
 - Partner should have broad control over bot content in MVP, including as many user-facing bot messages and button labels as is practical for the initial release.
 - MVP editable content should include booking flow, reminders, cancellation/reschedule, client profile, broadcast buttons, contact master, penalties, and no-show related messages/buttons.
 - MVP editable content key groups start with: start/welcome, booking, reschedule/cancellation, reminders, client profile, penalties/no-show/late-arrival, client-master messaging, and broadcast buttons.

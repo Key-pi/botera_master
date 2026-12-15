@@ -7,7 +7,7 @@ import { useI18n, type MessageKey } from "../i18n";
 import { todayIn } from "./format";
 import { useNavigation, type Route } from "./navigation";
 import { useSession } from "./session";
-import { staffOf } from "./staff";
+import { salonSections, staffOf, type Staff } from "./staff";
 
 interface Tab {
   route: Route;
@@ -20,6 +20,22 @@ function sameTab(a: Route, b: Route): boolean {
   if (a.name !== b.name) return false;
   if (a.name === "masterList" && b.name === "masterList") return a.period === b.period;
   return true;
+}
+
+/**
+ * The owner's tab: the Salon home, or (a role with one section, such as a master's own clients)
+ * that section itself under its own name.
+ */
+function salonTab(staff: Staff): Tab | null {
+  const sections = salonSections(staff);
+  if (sections.length === 1 && sections[0] === "clients") {
+    return { route: { name: "salonClients" }, label: "salon.clients", icon: "profile" };
+  }
+  if (sections.length === 1 && sections[0] === "finance") {
+    return { route: { name: "salonFinance" }, label: "salon.finance", icon: "list" };
+  }
+  if (!sections.length) return null;
+  return { route: { name: "salon" }, label: staff.masters.length > 1 ? "app.tab.salon" : "app.tab.business", icon: "salon" };
 }
 
 /** The sections of each side; shown on a section's first screen only. */
@@ -57,6 +73,7 @@ export function TabBar() {
                 icon: "schedule",
               }
             : null,
+          salonTab(staff),
         ].filter(Boolean) as Tab[])
       : [
           { route: { name: "home" }, label: "app.tab.home", icon: "home" },

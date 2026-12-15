@@ -16,6 +16,9 @@ class MasterSummaryOut(Schema):
     request_count: int
     conflict_count: int = Field(description="Upcoming schedule conflicts not kept as they are")
     failed_notification_count: int
+    message_count: int = Field(
+        default=0, description="Client messages of the last 3 days to clients the role may answer"
+    )
 
 
 class CalendarEntryOut(Schema):
@@ -68,6 +71,8 @@ class MasterAppointmentOut(Schema):
     total_amount: int
     currency: str
     is_near_fit: bool
+    master_id: str = Field(default="", description="The salon master of the booking")
+    master_name: str = ""
 
 
 class MasterAppointmentPageOut(Schema):
@@ -115,6 +120,9 @@ class MasterActionsOut(Schema):
     can_propose_changes: bool
     can_change_directly: bool
     can_edit_private_note: bool
+    can_move_master: bool = Field(
+        default=False, description="Salon: the booking can go to another master (move-masters)"
+    )
     penalty_offers: list[PenaltyOfferOut]
     applied_penalty_amount: int = Field(description="Active debts added to this appointment")
     applicable_debts: list[PenaltyOut]
@@ -130,6 +138,8 @@ class MasterAppointmentDetailOut(Schema):
     start_at: str
     end_at: str
     is_near_fit: bool
+    master_id: str = Field(default="", description="The salon master of the booking")
+    master_name: str = ""
     client: MasterClientOut
     lines: list[EditableLineOut]
     service_total_amount: int
@@ -142,6 +152,24 @@ class MasterAppointmentDetailOut(Schema):
     actions: MasterActionsOut
     master_proposal: ProposalOut | None = None
     client_request: ProposalOut | None = None
+
+
+class MoveMasterOptionOut(Schema):
+    id: str
+    name: str
+
+
+class MoveMastersOut(Schema):
+    masters: list[MoveMasterOptionOut]
+    blocked: str = Field(
+        default="",
+        description="Why nobody is offered: not_movable, pending_proposal or no_free_master",
+    )
+
+
+class MoveMasterIn(Schema):
+    master_id: str
+    reason: str = Field(default="", max_length=500, description="Activity log only")
 
 
 class StatusIn(Schema):
@@ -272,3 +300,71 @@ class ConflictSelectionIn(Schema):
 class ConflictActionOut(Schema):
     count: int
     skipped_without_telegram_count: int = 0
+
+
+# New booking by staff ---------------------------------------------------------------
+
+
+class NewBookingServiceOut(Schema):
+    id: str
+    name: str
+    category_name: str
+    price_amount: int = Field(description="This master's price")
+    duration_minutes: int = Field(description="This master's duration")
+    currency: str
+
+
+class NewBookingOptionsOut(Schema):
+    masters: list[MoveMasterOptionOut] = Field(description="Calendars the role manages")
+    master_id: str
+    services: list[NewBookingServiceOut]
+    can_pick_client: bool = Field(description="The role sees client cards to choose from")
+
+
+class NewBookingIn(Schema):
+    master_id: str
+    date: str = Field(description="Partner-local date, YYYY-MM-DD")
+    time: str = Field(description="Partner-local time, HH:MM")
+    service_ids: list[str] = Field(min_length=1, max_length=20)
+    client_id: str | None = None
+    new_client_name: str = Field(default="", max_length=255)
+    new_client_phone: str = Field(default="", max_length=32)
+    client_comment: str = Field(default="", max_length=1000)
+    private_note: str = Field(default="", max_length=4000)
+
+
+# Conversations with clients -------------------------------------------------------
+
+
+class ConversationMessageOut(Schema):
+    id: str
+    direction: str = Field(description="client_to_master or master_to_client")
+    text: str
+    created_at: str
+    delivery_status: str
+    author_name: str = Field(default="", description="Who on the team wrote it")
+
+
+class ConversationThreadRowOut(Schema):
+    client_id: str
+    client_name: str
+    last_text: str
+    last_direction: str
+    last_at: str
+
+
+class ConversationPageOut(Schema):
+    items: list[ConversationThreadRowOut]
+    page: int
+    has_next: bool
+
+
+class ConversationOut(Schema):
+    client_id: str
+    client_name: str
+    can_reply: bool = Field(description="The client has Telegram and the bot can reach them")
+    messages: list[ConversationMessageOut]
+
+
+class ConversationIn(Schema):
+    text: str = Field(min_length=1, max_length=3500)

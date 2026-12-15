@@ -19,6 +19,7 @@ from apps.appointments.direct_changes import (
 from apps.appointments.forms import (
     AppointmentChangeAdminForm,
     AppointmentChangeProposalAdminForm,
+    AppointmentMoveToMasterAdminForm,
     AppointmentPrivateNoteAdminForm,
     AppointmentProposalAdminForm,
     AppointmentProposalOptionAdminFormSet,
@@ -28,6 +29,11 @@ from apps.appointments.forms import (
     add_domain_errors_to_manual_appointment_form,
     appointment_service_line_initial,
     service_queryset_for_actor,
+)
+from apps.appointments.master_moves import (
+    appointment_allows_master_move,
+    master_move_options,
+    move_appointment_to_master,
 )
 from apps.appointments.models import (
     Appointment,
@@ -365,6 +371,11 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
                 "<path:object_id>/change-directly/",
                 self.admin_site.admin_view(self.direct_change_view),
                 name="appointments_appointment_direct_change",
+            ),
+            path(
+                "<path:object_id>/move-master/",
+                self.admin_site.admin_view(self.move_master_view),
+                name="appointments_appointment_move_master",
             ),
             path(
                 "<path:object_id>/cancel-proposal/",
@@ -791,6 +802,59 @@ class AppointmentAdmin(PartnerScopedAdminMixin, admin.ModelAdmin):
         return TemplateResponse(
             request,
             "admin/appointments/appointment/direct_change_form.html",
+            context,
+        )
+
+    def move_master_view(self, request, object_id):
+        """Give a booking to another master (salons): time, services and price stay."""
+
+        appointment = self.get_object(request, object_id)
+        if appointment is None:
+            raise Http404(_("Appointment not found."))
+        if not self.has_change_permission(request, appointment):
+            raise PermissionDenied
+        change_url = reverse("admin:appointments_appointment_change", args=[appointment.id])
+        if not appointment_allows_master_move(appointment):
+            self.message_user(
+                request,
+                _("Only a future requested or confirmed booking in a salon can be moved."),
+                level=messages.WARNING,
+            )
+            return HttpResponseRedirect(change_url)
+        options = master_move_options(actor=request.user, appointment=appointment)
+        masters = options.masters
+        form = AppointmentMoveToMasterAdminForm(request.POST or None, masters=masters)
+        if request.method == "POST" and form.is_valid():
+            try:
+                moved = move_appointment_to_master(
+                    actor=request.user,
+                    appointment=appointment,
+                    booking_resource=form.cleaned_data["booking_resource"],
+                    reason=form.cleaned_data["reason"],
+                )
+            except ValidationError as exc:
+                _add_validation_error(form, exc)
+            else:
+                self.message_user(
+                    request,
+                    _("Moved to %(master)s. The client is told whose booking it is now.")
+                    % {"master": moved.booking_resource.name},
+                )
+                return HttpResponseRedirect(_calendar_card_url(moved) or change_url)
+
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "appointment": appointment,
+            "form": form,
+            "masters": masters,
+            "blocked_reason": options.blocked_reason,
+            "change_url": change_url,
+            "title": _("Move to another master"),
+        }
+        return TemplateResponse(
+            request,
+            "admin/appointments/appointment/move_master_form.html",
             context,
         )
 
@@ -1503,3 +1567,23 @@ def _partner_datetime(value, timezone_name: str) -> str:
 def _money_label(amount: int, currency: str) -> str:
     money = Money(amount=amount, currency=currency)
     return f"{money.to_major_decimal()} {money.currency}"
+
+
+def _calendar_card_url(appointment) -> str | None:
+    """The calendar with this booking's card open, on its (new) master's calendar."""
+
+    from urllib.parse import urlencode
+
+    from core.timezones import get_zone
+
+    day = appointment.start_at.astimezone(get_zone(appointment.partner.timezone)).date()
+    query = urlencode(
+        {
+            "partner": appointment.partner_id,
+            "resource": appointment.booking_resource_id,
+            "view": "day",
+            "date": day.isoformat(),
+            "appointment": appointment.id,
+        }
+    )
+    return f"{reverse('schedule:calendar')}?{query}#appointment-detail"

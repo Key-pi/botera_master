@@ -18,10 +18,12 @@ from apps.finance.selectors import (
     FINANCE_PERIODS,
     expenses_for_partner,
     finance_period_window,
+    finance_report_by_master,
     finance_report_for_partner,
     shift_finance_period_anchor,
 )
 from apps.partners.selectors import visible_partners_for_user
+from apps.schedule.selectors import partner_has_several_masters
 from core.timezones import get_zone
 
 FINANCE_EXPENSE_PREVIEW_LIMIT = 20
@@ -43,6 +45,7 @@ def report(request):
 
     window = None
     finance_report = None
+    master_rows = ()
     expenses = ()
     expense_count = 0
     previous_url = None
@@ -60,6 +63,15 @@ def report(request):
             currency=DEFAULT_CURRENCY,
             now=now,
         )
+        # Salons: the services part split by master (a solo master sees no table).
+        if partner_has_several_masters(selected_partner):
+            master_rows = finance_report_by_master(
+                partner=selected_partner,
+                start_date=window.start_date,
+                end_date=window.end_date,
+                currency=DEFAULT_CURRENCY,
+                now=now,
+            )
         expense_queryset = expenses_for_partner(
             partner=selected_partner,
             start_date=window.start_date,
@@ -104,6 +116,7 @@ def report(request):
         "selected_date": selected_date,
         "window": window,
         "report": finance_report,
+        "master_rows": master_rows,
         "expenses": expenses,
         "expense_count": expense_count,
         "expense_preview_limit": FINANCE_EXPENSE_PREVIEW_LIMIT,

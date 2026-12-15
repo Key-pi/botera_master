@@ -103,7 +103,7 @@ export function MasterHome() {
       subtitle={counts ? formatLocalDate(counts.today, language) : undefined}
       trailing={<ModeSwitch />}
     >
-      {counts && (counts.request_count || counts.conflict_count) ? (
+      {counts && (counts.request_count || counts.conflict_count || counts.message_count) ? (
         <Section>
           {counts.request_count ? (
             <Row
@@ -129,6 +129,20 @@ export function MasterHome() {
               detail={<Count value={counts.conflict_count} tone="danger" />}
               chevron
               onClick={() => push({ name: "conflicts" })}
+            />
+          ) : null}
+          {counts.message_count ? (
+            <Row
+              leading={
+                <span className="icon-tile tone-accent">
+                  <Icon name="inbox" size={20} />
+                </span>
+              }
+              title={t("chat.inbox")}
+              subtitle={t("chat.recent")}
+              detail={<Count value={counts.message_count} tone="accent" />}
+              chevron
+              onClick={() => push({ name: "conversations" })}
             />
           ) : null}
         </Section>
@@ -160,6 +174,21 @@ export function MasterHome() {
         >
           {t("master.today")}
         </Button>
+        {staff.can("bookings.manage") ? (
+          <Button
+            size="small"
+            icon="plus"
+            onClick={() =>
+              push({
+                name: "newBooking",
+                masterId: master ?? calendar.data?.master_id ?? undefined,
+                date: calendar.data && calendar.data.view === "day" ? calendar.data.period_start : undefined,
+              })
+            }
+          >
+            {t("newBooking.short")}
+          </Button>
+        ) : null}
       </div>
       {calendar.isPending ? <Loading /> : null}
       {calendar.isError ? <ErrorView error={calendar.error} onRetry={() => calendar.refetch()} /> : null}
@@ -385,19 +414,37 @@ function MonthGrid({ calendar, onOpenDay }: { calendar: Calendar; onOpenDay: (da
   );
 }
 
-/** A salon's masters as a strip of chips: whose calendar is shown (only the ones allowed). */
-function MasterStrip({
+/**
+ * A salon's masters as a strip of chips (only the ones allowed): whose calendar or list is shown.
+ * With `allLabel`, a first chip shows every master (value null).
+ */
+export function MasterStrip({
   masters,
   value,
   onChange,
+  allLabel,
+  label,
 }: {
   masters: Staff["masters"];
   value: string | null;
-  onChange: (id: string) => void;
+  onChange: (id: string | null) => void;
+  allLabel?: string;
+  label?: string;
 }) {
   const { t } = useI18n();
   return (
-    <div className="master-strip" role="radiogroup" aria-label={t("master.calendarOf")}>
+    <div className="master-strip" role="radiogroup" aria-label={label ?? t("master.calendarOf")}>
+      {allLabel ? (
+        <button
+          type="button"
+          role="radio"
+          aria-checked={value === null}
+          className={`master-chip${value === null ? " master-chip-on" : ""}`}
+          onClick={() => onChange(null)}
+        >
+          {allLabel}
+        </button>
+      ) : null}
       {masters.map((item) => (
         <button
           key={item.id}

@@ -3,7 +3,7 @@
 Status: approved data map, reconciled with the implemented Django models on
 2026-11-14. The file keeps its historical name; the models and migrations in
 `apps/*/models.py` are authoritative for exact field names and constraints.
-Last updated: 2026-12-11.
+Last updated: 2026-12-15.
 
 This document captures the data shape and the business rules attached to it. Field names below
 match the implemented models unless a section explicitly says otherwise. When code and this map
@@ -324,7 +324,7 @@ Rules:
 - common navigation and system/service errors are system-only localized. Shared navigation
   labels (`common.*`) and system errors (`error.*`) are system-only registry keys, read with
   `common_label` / `system_text`; labels used by a single screen stay as uk/ru/en dicts inside
-  the adapter. The registry has 180 keys, 95 of them editable.
+  the adapter. The registry has 185 keys, 97 of them editable.
 - unique per (`key`, `language`).
 
 ### PartnerTemplateOverride
@@ -866,6 +866,8 @@ Key fields:
   against the member's role at delivery (skipped if it no longer applies), does not continue the
   stale-request series, and a failed copy is not `failed_visible_to_partner`. A reminder before
   a booking whose calendar has a joined master is that master's row instead of the owner's
+- `conversation_message` (migration `notifications.0018`, nullable, cascade): set only on a
+  `master_client_message` row, a team member's copy of a client's message
 - `type`: see the type list below
 - `due_at`
 - `status`: queued, sending, sent, failed, skipped, cancelled, stale (`sending` is the short
@@ -890,13 +892,29 @@ Implemented types:
   `client_penalty_paid`, `client_penalty_waived`, `client_appointment_reminder`,
   `client_schedule_conflict_reschedule_request`, `client_appointment_proposal`,
   `client_appointment_proposal_accepted`, `client_appointment_proposal_declined`,
-  `client_appointment_proposal_expired`
+  `client_appointment_proposal_expired`, `client_appointment_master_changed`
 - master: `master_booking_request`, `master_client_booked_appointment`,
   `master_appointment_reminder`, `master_client_cancelled_appointment`,
   `master_client_requested_reschedule`, `master_client_accepted_proposal`,
   `master_client_declined_proposal`, `master_appointment_proposal_expired`,
   `master_morning_digest`, `stale_requested`, `failed_delivery_to_master`,
-  `master_penalty_created`, `master_penalty_paid`, `master_penalty_waived`
+  `master_penalty_created`, `master_penalty_paid`, `master_penalty_waived`,
+  `master_appointment_assigned`, `master_client_message`
+- salons phase 4 (migration `notifications.0017`, choices only): a booking moved to another
+  master queues `client_appointment_master_changed` for a reachable client and
+  `master_appointment_assigned` for the new calendar's joined team member (never the owner; the
+  row always has `team_member`). Both keys end with the new calendar id
+  (`appointment:<id>:<start>:client:master_changed:<calendar id>`,
+  `...:master:assigned:<calendar id>`) and turn stale if the booking moves again, is no longer
+  requested or confirmed, or has started. Queued `master_appointment_reminder` rows of the
+  booking are re-pointed to the new calendar's joined member (or the owner).
+- client messages to team members (migration `notifications.0018`): when a client writes, the
+  owner gets the `ConversationMessage` itself as before, and every joined team member whose
+  `bookings.message` covers that client (`all`, or `own` with a booking of the client on their
+  calendar; `team.routing.message_recipients`) gets a `master_client_message` row with
+  `team_member`, `client_profile` and `conversation_message`, key
+  `conversation:<message id>:member:<member id>`, due at once (no quiet hours, like the
+  message itself), re-checked at delivery.
 
 Rules:
 - booking-request lifecycle uses explicit durable types for the initial master request and the

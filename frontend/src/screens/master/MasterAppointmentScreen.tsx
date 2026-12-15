@@ -9,6 +9,7 @@ import { formatDate, formatDateTime, formatMoney } from "../../shared/format";
 import { TicketTime } from "../AppointmentCard";
 import { useNavigation } from "../../shared/navigation";
 import { useSession } from "../../shared/session";
+import { staffOf } from "../../shared/staff";
 import { masterStatusKey } from "./MasterHome";
 
 /**
@@ -23,7 +24,7 @@ const STALE_CODES = new Set(["proposal_outdated", "request_outdated", "debts_cha
  */
 export function MasterAppointmentScreen({ id }: { id: string }) {
   const { language, t } = useI18n();
-  const { timeZone, platform } = useSession();
+  const { me, timeZone, platform } = useSession();
   const { push } = useNavigation();
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
@@ -85,6 +86,9 @@ export function MasterAppointmentScreen({ id }: { id: string }) {
           <span className="muted">@{appointment.client.telegram_username}</span>
         ) : null}
         {!appointment.client.reachable ? <span className="muted small">{t("mcard.notReachable")}</span> : null}
+        {staffOf(me).masters.length > 1 && appointment.master_name ? (
+          <span className="muted">{t("mcard.master", { name: appointment.master_name })}</span>
+        ) : null}
       </Ticket>
       {notice ? <Notice kind="success">{notice}</Notice> : null}
       {act.isError ? <Notice kind="error">{errorMessage(language, act.error)}</Notice> : null}
@@ -230,6 +234,32 @@ export function MasterAppointmentScreen({ id }: { id: string }) {
             {t("mcard.change")}
           </Button>
         ) : null}
+        {actions.can_move_master ? (
+          panel === "move" ? (
+            <MoveMasterPanel
+              id={id}
+              busy={act.isPending}
+              onCancel={() => setPanel(null)}
+              onMove={(master) =>
+                run(
+                  "mcard.moved",
+                  () =>
+                    call(
+                      api.POST("/api/app/v1/master/appointments/{appointment_id}/move-master", {
+                        params: { path },
+                        body: { master_id: master.id, reason: "" },
+                      }),
+                    ),
+                  t("mcard.ask.move", { master: master.name }),
+                )
+              }
+            />
+          ) : (
+            <Button variant="secondary" onClick={() => setPanel("move")}>
+              {t("mcard.moveMaster")}
+            </Button>
+          )
+        ) : null}
         {actions.penalty_offers.map((offer) => (
           <PenaltyButton
             key={offer.reason}
@@ -363,6 +393,55 @@ function PrivateNote({ note, busy, onSave }: { note: string; busy: boolean; onSa
           {t("mcard.saveNote")}
         </Button>
       ) : null}
+    </Card>
+  );
+}
+
+/**
+ * Salon: masters who can take the booking now (the shared `master_move_options`, so the
+ * same list as in the bot and admin). The time, services and price stay.
+ */
+function MoveMasterPanel({
+  id,
+  busy,
+  onMove,
+  onCancel,
+}: {
+  id: string;
+  busy: boolean;
+  onMove: (master: { id: string; name: string }) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n();
+  const options = useQuery({
+    queryKey: ["master", "move-masters", id],
+    gcTime: 0,
+    queryFn: () =>
+      call(
+        api.GET("/api/app/v1/master/appointments/{appointment_id}/move-masters", {
+          params: { path: { appointment_id: id } },
+        }),
+      ),
+  });
+  return (
+    <Card>
+      <span className="muted small">{t("mcard.moveHint")}</span>
+      {options.isPending ? (
+        <Loading rows={2} />
+      ) : options.isError ? (
+        <ErrorView error={options.error} onRetry={() => options.refetch()} />
+      ) : options.data.masters.length ? (
+        options.data.masters.map((master) => (
+          <Button key={master.id} variant="secondary" busy={busy} onClick={() => onMove(master)}>
+            {master.name}
+          </Button>
+        ))
+      ) : (
+        <Notice>{t(`mcard.moveBlocked.${options.data.blocked || "no_free_master"}` as MessageKey)}</Notice>
+      )}
+      <Button variant="plain" onClick={onCancel}>
+        {t("app.back")}
+      </Button>
     </Card>
   );
 }

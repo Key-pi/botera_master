@@ -4,8 +4,9 @@ Status: approved direction, 2026-12-10. Built on 2026-12-11: phase 2 (API founda
 (client API and screens), phase 4 (master API and screens), and phase 5 except the pilot (the
 per-partner switches in admin, the bot's `web_app` buttons, the frontend built into the Caddy
 image and served at `/app/`, the bot's chat menu button, per-partner menus and texts, and the
-design pass), and the salon master step. Not done yet: a pilot with one partner, the owner side
-(planned 2026-12-11), and the store apps (phase 6). The user chose the stack on
+design pass), and the salon master step; on 2026-12-15 the owner side's first part (masters and
+services, clients, finance and settings). Not done yet: a pilot with one partner and the store
+apps (phase 6). The user chose the stack on
 2026-12-10 (React + TypeScript + Vite with Capacitor later, Django Ninja, signed session tokens,
 a `frontend/` folder in this repository; see `DECISION_LOG.md`). Choices still open are listed in
 `docs/discovery/OPEN_QUESTIONS.md` > Decisions Needed After Pilot Acceptance.
@@ -307,14 +308,88 @@ the user's review.
    partner (open).
 6. Store apps. Capacitor shell, native login, push notifications, store listings.
 
-Planned (user, 2026-12-11: "да было бы круто"): the owner side. The owner of a salon or a solo
-master runs the business from the Mini App as well as the web admin: masters, services and
-prices, booking and bot settings, clients, and finance. It follows the bot's master step (salons
-phase 2, done) and reuses the admin's services with the same permission checks
-(`apps.accounts.permissions`), so both channels stay equal. Which sections come first and what
-stays web-only are open (`OPEN_QUESTIONS.md`).
+The owner side (user, 2026-12-11: "да было бы круто"; scope 2026-12-15): the owner of a salon
+or a solo master runs the business from the Mini App as well as the web admin. It is a tab of the
+same app ("Салон" in a salon, "Бізнес" for a solo master), shown to anyone whose role opens one
+of its sections: masters and their services, clients, finance, and booking and bot settings
+(all built 2026-12-15). The bot token, the bot's content texts, broadcasts and data
+imports stay in the web admin. Every screen calls the admin's services, which check the team
+rights (`team.permissions`: `salon.masters`, `salon.services`, ...); the team itself (who joins
+with which role) stays the owner's.
 
 ## Built So Far
+
+Owner side, part 1, 2026-12-15 (`apps/app_api/salon.py`, `frontend/src/screens/salon/`,
+`tests/test_app_api_salon.py`). All under `/api/app/v1/salon/`, signed in as staff:
+
+| Endpoint | Right | Calls |
+| --- | --- | --- |
+| `GET /masters` | `salon.masters` | every calendar with its order, on/off, bookings ahead and team member |
+| `POST /masters` (Idempotency-Key) | `salon.masters` | `schedule.services.create_master` |
+| `PUT /masters/{id}` | `salon.masters` | `update_master` (rename, describe, order, on/off) |
+| `GET`, `PUT /masters/{id}/services` | `salon.masters` | `master_service_rows`, `set_master_service_terms` |
+| `POST /masters/{id}/invite` | owner | `team.services.add_team_member` (preset Master role, once) and `create_team_invite` |
+| `GET /services` | `salon.services` | categories and services |
+| `POST /services` (Idempotency-Key), `PUT /services/{id}` | `salon.services` | `catalog.services.create_service`, `update_service` |
+| `POST /categories` (Idempotency-Key), `PUT /categories/{id}` | `salon.services` | `create_service_category`, `update_service_category` |
+
+Owner side, part 2, 2026-12-15 (clients; same files):
+
+| Endpoint | Right | Calls |
+| --- | --- | --- |
+| `GET /clients?q=&page=` | `clients.view` (`own`: clients with a booking on the own calendar) | `client_profiles_for_partner`, `with_client_operational_annotations`; search by name, Telegram name or username, and phone digits |
+| `POST /clients` (Idempotency-Key) | `clients.view` for every master | `clients.services.create_manual_client_profile` |
+| `GET`, `PUT /clients/{id}` | `clients.view` covering the client (else 404) | `client_operational_summary` (salon-wide only for a role that sees every calendar; otherwise visits, spending and debts from the calendars it sees); bookings the role may see; penalties with `finance.penalties` (`own`: from its own bookings); `update_client_profile` |
+| `POST /penalties/{id}/paid`, `/waive` | `finance.penalties` on the penalty's booking (or for every master) | `finance.services.mark_penalty_paid`, `waive_penalty` |
+
+A role whose only section is clients (the Master preset) gets a Clients tab instead of the Salon
+tab.
+
+Owner side, part 3, 2026-12-15 (finance; same files):
+
+| Endpoint | Right | Calls |
+| --- | --- | --- |
+| `GET /finance?period=day\|week\|month&date=` | `finance.reports` | `finance_period_window`, `finance_report_for_partner`, `finance_report_by_master`, `expenses_for_partner`; without `date` the salon's today; `all`: totals, by master (salons), expenses; `own`: the own master row only |
+| `POST /expenses` (Idempotency-Key), `PUT`, `DELETE /expenses/{id}` | `finance.reports` for every master | `finance.services.create_expense`, `update_expense`, `delete_expense` |
+
+A role whose only section is finance gets a Finance tab.
+
+Owner side, part 4, 2026-12-15 (settings; same files):
+
+| Endpoint | Right | Calls |
+| --- | --- | --- |
+| `GET /settings` | `salon.settings` | booking, notification, reminder and penalty settings with their limits |
+| `PUT /settings/booking` | `salon.settings` | `schedule.services.update_schedule_settings` |
+| `PUT /settings/notifications` | `salon.settings` | `notifications.services.update_partner_notification_settings` |
+| `PUT /settings/reminders` | `salon.settings` | `replace_partner_reminder_rules` |
+| `PUT /settings/penalties` | `salon.settings` | `finance.services.update_penalty_settings` |
+
+Each settings card asks before saving, as the requirements ask for critical settings.
+
+Staff booking, 2026-12-15 (`apps/app_api/master.py`, `frontend/src/screens/master/NewBooking.tsx`):
+a member who manages bookings on a calendar creates a confirmed booking from the calendar's
+"Запис" button or a client card. `GET /master/booking-options?master=` lists the calendars the
+role manages and the master's services at their own terms; `GET /master/booking-slots` offers
+free start times (a hint: any time may be typed, as in the admin); `POST /master/appointments`
+(Idempotency-Key; `master_id`, partner-local `date` and `time`, `service_ids`, an existing
+`client_id` the role may see or a new client's name or phone, a team-only note) calls
+`appointments.services.create_manual_appointment_with_client`.
+
+Conversations, 2026-12-15 (`apps/app_api/master.py`, `apps/app_api/client.py`,
+`frontend/src/screens/Conversation.tsx`): staff with `bookings.message` see the clients who
+wrote or were written to (`GET /master/conversations`; `own`: clients with a booking on their
+calendar), open one conversation (`GET /master/conversations/{client_id}`, the last 50
+messages with the team member who wrote each reply) and reply through the bot (`POST`,
+Idempotency-Key; `messaging.services.create_master_reply_to_client`). The home screen shows the
+client messages of the last 3 days (`summary.message_count`); a client card has "Написати". A
+client writes from the profile ("Написати в …"; `GET`, `POST /client/messages`,
+`create_client_message_to_master`) and sees the answers there and in Telegram.
+
+The app shows the tab when the role opens a section (`shared/staff.ts` > `salonSections`):
+Masters (list, reorder, add; a master's name, description, on/off, the services they do with an
+own price or duration folded until needed, and for the owner a Telegram invitation link to send
+or copy) and Services (catalog by category, add and edit services and categories). A role
+without the right gets `403 forbidden`. Platform: `shareLink` opens Telegram's share sheet.
 
 Phase 2, 2026-12-11 (`apps/app_api`, `tests/test_app_api.py`):
 
@@ -446,6 +521,13 @@ allows, and penalties need the penalty right. `GET /master/calendar?master=<id>`
 master's calendar (default: own calendar, else the salon's first master); without the bookings
 right it shows hours only, and `can_edit_hours` says whether the person may change them.
 Schedule writes (`windows`, `blocked`, template apply, copy) take the same `master` query.
+The working lists name each booking's master (`master_id`, `master_name`) and take an optional
+`master` query that narrows them to one calendar the role may see (salons phase 4); the app
+shows a strip with "All masters" above a list when there are several. The card names the
+booking's master (`master_id`, `master_name`) and, when `actions.can_move_master`, offers
+moving it: `GET /master/appointments/{id}/move-masters` lists who can take it now (or a
+`blocked` code: `not_movable`, `pending_proposal`, `no_free_master`), `POST …/move-master`
+with `{master_id}` moves it through `appointments.master_moves`.
 The app shows a strip of masters above the calendar when there are several, hides Requests and
 Bookings without the bookings right and Schedule without the hours right, and the bot offers
 members the app button.

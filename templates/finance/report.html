@@ -157,6 +157,8 @@
     .finance-table td {
       vertical-align: top;
     }
+    .finance-table--numbers td:not(:first-child),
+    .finance-table--numbers th:not(:first-child),
     .finance-table td:last-child,
     .finance-table th:last-child {
       text-align: right;
@@ -335,6 +337,39 @@
           </dl>
         </div>
       </section>
+
+      {% if master_rows %}
+        <section class="finance-expenses">
+          <div class="finance-expenses-heading">
+            <h2>{% translate "By master" %}</h2>
+          </div>
+          <div class="finance-table-wrap">
+            <table class="finance-table finance-table--numbers">
+              <thead><tr>
+                <th>{% translate "Master" %}</th>
+                <th>{% translate "Completed visits" %}</th>
+                <th>{% translate "Services" %}</th>
+                <th>{% translate "No-shows" %}</th>
+                <th>{% translate "Upcoming bookings" %}</th>
+                <th>{% translate "Expected revenue" %}</th>
+              </tr></thead>
+              <tbody>
+                {% for row in master_rows %}
+                  <tr>
+                    <td data-label="{% translate 'Master' %}"><a href="{% url 'schedule:master_detail' row.master_id %}">{{ row.master_name }}</a></td>
+                    <td data-label="{% translate 'Completed visits' %}">{{ row.completed_count }}</td>
+                    <td data-label="{% translate 'Services' %}">{{ row.actual_service_revenue_amount|money_amount }} {{ report.currency }}</td>
+                    <td data-label="{% translate 'No-shows' %}">{{ row.no_show_count }}</td>
+                    <td data-label="{% translate 'Upcoming bookings' %}">{{ row.expected_count }}</td>
+                    <td data-label="{% translate 'Expected revenue' %}">{{ row.expected_service_revenue_amount|money_amount }} {{ report.currency }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <p class="finance-muted">{% translate "Services of completed visits and of upcoming confirmed bookings. Penalties and expenses stay salon-wide." %}</p>
+        </section>
+      {% endif %}
 
       <section class="finance-expenses">
         <div class="finance-expenses-heading">

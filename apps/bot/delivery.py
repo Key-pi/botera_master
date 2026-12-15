@@ -279,6 +279,8 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
         ScheduledNotification.Type.CLIENT_APPOINTMENT_COMPLETED: "appointment.completed",
         ScheduledNotification.Type.CLIENT_APPOINTMENT_NO_SHOW: "appointment.no_show",
         ScheduledNotification.Type.CLIENT_APPOINTMENT_RESTORED: "appointment.restored_by_master",
+        # The salon master line (``_with_master_line``) names the new master under the text.
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_MASTER_CHANGED: "appointment.master_changed",
         ScheduledNotification.Type.CLIENT_APPOINTMENT_CORRECTED_TO_CANCELLED_BY_CLIENT: (
             "appointment.corrected_to_cancelled_by_client"
         ),
@@ -533,6 +535,34 @@ def _payload_for_notification(notification: ScheduledNotification) -> TelegramPa
             token=token,
             notification=notification,
             key="master.client_cancelled_appointment",
+            context=_appointment_template_context(notification.appointment),
+        )
+
+    if notification.type == ScheduledNotification.Type.MASTER_CLIENT_MESSAGE:
+        message = notification.conversation_message
+        if message is None or notification.team_member_id is None:
+            return None
+        return _master_notification_payload(
+            token=token,
+            notification=notification,
+            key="messaging.client_message_received_for_master",
+            context={
+                "client_name": message.client_profile.display_name,
+                "client_phone": message.client_profile.phone,
+                "message_preview": message.text,
+            },
+            reply_markup=master_client_message_markup(
+                message_id=message.id, language=notification.partner.default_language
+            ),
+        )
+
+    if notification.type == ScheduledNotification.Type.MASTER_APPOINTMENT_ASSIGNED:
+        if notification.appointment is None or notification.team_member_id is None:
+            return None
+        return _master_notification_payload(
+            token=token,
+            notification=notification,
+            key="master.appointment_assigned",
             context=_appointment_template_context(notification.appointment),
         )
 
@@ -1228,6 +1258,8 @@ def _is_master_notification(notification: ScheduledNotification) -> bool:
         ScheduledNotification.Type.MASTER_CLIENT_BOOKED_APPOINTMENT,
         ScheduledNotification.Type.MASTER_APPOINTMENT_REMINDER,
         ScheduledNotification.Type.MASTER_CLIENT_CANCELLED_APPOINTMENT,
+        ScheduledNotification.Type.MASTER_APPOINTMENT_ASSIGNED,
+        ScheduledNotification.Type.MASTER_CLIENT_MESSAGE,
         ScheduledNotification.Type.MASTER_CLIENT_REQUESTED_RESCHEDULE,
         ScheduledNotification.Type.MASTER_CLIENT_ACCEPTED_PROPOSAL,
         ScheduledNotification.Type.MASTER_CLIENT_DECLINED_PROPOSAL,

@@ -389,6 +389,56 @@
         "title": "BookingResultOut",
         "type": "object"
       },
+      "BookingSettingsIO": {
+        "properties": {
+          "booking_flow": {
+            "description": "service_first or master_first (salons)",
+            "title": "Booking Flow",
+            "type": "string"
+          },
+          "booking_horizon_days": {
+            "title": "Booking Horizon Days",
+            "type": "integer"
+          },
+          "cancellation_deadline_hours": {
+            "title": "Cancellation Deadline Hours",
+            "type": "integer"
+          },
+          "confirmation_mode": {
+            "description": "auto or manual",
+            "title": "Confirmation Mode",
+            "type": "string"
+          },
+          "near_fit_tolerance_minutes": {
+            "title": "Near Fit Tolerance Minutes",
+            "type": "integer"
+          },
+          "offer_any_master": {
+            "title": "Offer Any Master",
+            "type": "boolean"
+          },
+          "require_phone_for_booking": {
+            "title": "Require Phone For Booking",
+            "type": "boolean"
+          },
+          "slot_step_minutes": {
+            "title": "Slot Step Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "confirmation_mode",
+          "slot_step_minutes",
+          "booking_horizon_days",
+          "near_fit_tolerance_minutes",
+          "cancellation_deadline_hours",
+          "require_phone_for_booking",
+          "booking_flow",
+          "offer_any_master"
+        ],
+        "title": "BookingSettingsIO",
+        "type": "object"
+      },
       "BookingSummaryOut": {
         "properties": {
           "currency": {
@@ -836,6 +886,66 @@
         "title": "ClientActionsOut",
         "type": "object"
       },
+      "ClientConversationOut": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ClientMessageOut"
+            },
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "title": "ClientConversationOut",
+        "type": "object"
+      },
+      "ClientMessageIn": {
+        "properties": {
+          "text": {
+            "maxLength": 3500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "ClientMessageIn",
+        "type": "object"
+      },
+      "ClientMessageOut": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "direction": {
+            "description": "client_to_master (you) or master_to_client",
+            "title": "Direction",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "direction",
+          "text",
+          "created_at"
+        ],
+        "title": "ClientMessageOut",
+        "type": "object"
+      },
       "ClientOut": {
         "properties": {
           "display_name": {
@@ -928,6 +1038,152 @@
           "appointment_ids"
         ],
         "title": "ConflictSelectionIn",
+        "type": "object"
+      },
+      "ConversationIn": {
+        "properties": {
+          "text": {
+            "maxLength": 3500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "ConversationIn",
+        "type": "object"
+      },
+      "ConversationMessageOut": {
+        "properties": {
+          "author_name": {
+            "default": "",
+            "description": "Who on the team wrote it",
+            "title": "Author Name",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "delivery_status": {
+            "title": "Delivery Status",
+            "type": "string"
+          },
+          "direction": {
+            "description": "client_to_master or master_to_client",
+            "title": "Direction",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "direction",
+          "text",
+          "created_at",
+          "delivery_status"
+        ],
+        "title": "ConversationMessageOut",
+        "type": "object"
+      },
+      "ConversationOut": {
+        "properties": {
+          "can_reply": {
+            "description": "The client has Telegram and the bot can reach them",
+            "title": "Can Reply",
+            "type": "boolean"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_name": {
+            "title": "Client Name",
+            "type": "string"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationMessageOut"
+            },
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "client_id",
+          "client_name",
+          "can_reply",
+          "messages"
+        ],
+        "title": "ConversationOut",
+        "type": "object"
+      },
+      "ConversationPageOut": {
+        "properties": {
+          "has_next": {
+            "title": "Has Next",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationThreadRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "has_next"
+        ],
+        "title": "ConversationPageOut",
+        "type": "object"
+      },
+      "ConversationThreadRowOut": {
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_name": {
+            "title": "Client Name",
+            "type": "string"
+          },
+          "last_at": {
+            "title": "Last At",
+            "type": "string"
+          },
+          "last_direction": {
+            "title": "Last Direction",
+            "type": "string"
+          },
+          "last_text": {
+            "title": "Last Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "client_name",
+          "last_text",
+          "last_direction",
+          "last_at"
+        ],
+        "title": "ConversationThreadRowOut",
         "type": "object"
       },
       "CopyIn": {
@@ -1140,6 +1396,156 @@
         "title": "ErrorOut",
         "type": "object"
       },
+      "ExpenseIn": {
+        "properties": {
+          "amount": {
+            "exclusiveMinimum": 0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "date": {
+            "description": "YYYY-MM-DD, partner-local",
+            "title": "Date",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 255,
+            "title": "Description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "amount",
+          "description"
+        ],
+        "title": "ExpenseIn",
+        "type": "object"
+      },
+      "ExpenseOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "integer"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "amount",
+          "currency",
+          "description"
+        ],
+        "title": "ExpenseOut",
+        "type": "object"
+      },
+      "FinanceMasterOut": {
+        "properties": {
+          "actual_service_revenue_amount": {
+            "title": "Actual Service Revenue Amount",
+            "type": "integer"
+          },
+          "completed_count": {
+            "title": "Completed Count",
+            "type": "integer"
+          },
+          "expected_count": {
+            "title": "Expected Count",
+            "type": "integer"
+          },
+          "expected_service_revenue_amount": {
+            "title": "Expected Service Revenue Amount",
+            "type": "integer"
+          },
+          "master_id": {
+            "title": "Master Id",
+            "type": "string"
+          },
+          "master_name": {
+            "title": "Master Name",
+            "type": "string"
+          },
+          "no_show_count": {
+            "title": "No Show Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "master_id",
+          "master_name",
+          "completed_count",
+          "actual_service_revenue_amount",
+          "no_show_count",
+          "expected_count",
+          "expected_service_revenue_amount"
+        ],
+        "title": "FinanceMasterOut",
+        "type": "object"
+      },
+      "FinanceTotalsOut": {
+        "properties": {
+          "actual_penalty_revenue_amount": {
+            "title": "Actual Penalty Revenue Amount",
+            "type": "integer"
+          },
+          "actual_revenue_amount": {
+            "title": "Actual Revenue Amount",
+            "type": "integer"
+          },
+          "actual_service_revenue_amount": {
+            "title": "Actual Service Revenue Amount",
+            "type": "integer"
+          },
+          "expected_penalty_revenue_amount": {
+            "title": "Expected Penalty Revenue Amount",
+            "type": "integer"
+          },
+          "expected_revenue_amount": {
+            "title": "Expected Revenue Amount",
+            "type": "integer"
+          },
+          "expected_service_revenue_amount": {
+            "title": "Expected Service Revenue Amount",
+            "type": "integer"
+          },
+          "expense_amount": {
+            "title": "Expense Amount",
+            "type": "integer"
+          },
+          "net_actual_amount": {
+            "title": "Net Actual Amount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "actual_service_revenue_amount",
+          "actual_penalty_revenue_amount",
+          "actual_revenue_amount",
+          "expected_service_revenue_amount",
+          "expected_penalty_revenue_amount",
+          "expected_revenue_amount",
+          "expense_amount",
+          "net_actual_amount"
+        ],
+        "title": "FinanceTotalsOut",
+        "type": "object"
+      },
       "MasterActionsOut": {
         "properties": {
           "applicable_debts": {
@@ -1160,6 +1566,12 @@
           },
           "can_edit_private_note": {
             "title": "Can Edit Private Note",
+            "type": "boolean"
+          },
+          "can_move_master": {
+            "default": false,
+            "description": "Salon: the booking can go to another master (move-masters)",
+            "title": "Can Move Master",
             "type": "boolean"
           },
           "can_propose_changes": {
@@ -1270,6 +1682,17 @@
             "title": "Lines",
             "type": "array"
           },
+          "master_id": {
+            "default": "",
+            "description": "The salon master of the booking",
+            "title": "Master Id",
+            "type": "string"
+          },
+          "master_name": {
+            "default": "",
+            "title": "Master Name",
+            "type": "string"
+          },
           "master_proposal": {
             "anyOf": [
               {
@@ -1346,6 +1769,17 @@
           "is_near_fit": {
             "title": "Is Near Fit",
             "type": "boolean"
+          },
+          "master_id": {
+            "default": "",
+            "description": "The salon master of the booking",
+            "title": "Master Id",
+            "type": "string"
+          },
+          "master_name": {
+            "default": "",
+            "title": "Master Name",
+            "type": "string"
           },
           "service_names": {
             "items": {
@@ -1512,6 +1946,137 @@
         "title": "MasterServiceOut",
         "type": "object"
       },
+      "MasterServiceTermIn": {
+        "properties": {
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Minutes"
+          },
+          "is_offered": {
+            "title": "Is Offered",
+            "type": "boolean"
+          },
+          "price_amount": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Amount"
+          },
+          "service_id": {
+            "title": "Service Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service_id",
+          "is_offered"
+        ],
+        "title": "MasterServiceTermIn",
+        "type": "object"
+      },
+      "MasterServiceTermOut": {
+        "properties": {
+          "catalog_duration_minutes": {
+            "title": "Catalog Duration Minutes",
+            "type": "integer"
+          },
+          "catalog_price_amount": {
+            "title": "Catalog Price Amount",
+            "type": "integer"
+          },
+          "category_name": {
+            "title": "Category Name",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Own duration; null: catalog",
+            "title": "Duration Minutes"
+          },
+          "is_offered": {
+            "title": "Is Offered",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Own price; null: the catalog's",
+            "title": "Price Amount"
+          },
+          "service_active": {
+            "title": "Service Active",
+            "type": "boolean"
+          },
+          "service_id": {
+            "title": "Service Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service_id",
+          "name",
+          "category_name",
+          "service_active",
+          "catalog_price_amount",
+          "catalog_duration_minutes",
+          "currency",
+          "is_offered"
+        ],
+        "title": "MasterServiceTermOut",
+        "type": "object"
+      },
+      "MasterServicesIn": {
+        "properties": {
+          "terms": {
+            "items": {
+              "$ref": "#/components/schemas/MasterServiceTermIn"
+            },
+            "maxItems": 500,
+            "title": "Terms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "terms"
+        ],
+        "title": "MasterServicesIn",
+        "type": "object"
+      },
       "MasterSummaryOut": {
         "properties": {
           "conflict_count": {
@@ -1521,6 +2086,12 @@
           },
           "failed_notification_count": {
             "title": "Failed Notification Count",
+            "type": "integer"
+          },
+          "message_count": {
+            "default": 0,
+            "description": "Client messages of the last 3 days to clients the role may answer",
+            "title": "Message Count",
             "type": "integer"
           },
           "request_count": {
@@ -1621,6 +2192,230 @@
         "title": "MeOut",
         "type": "object"
       },
+      "MoneyOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "integer"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "title": "MoneyOut",
+        "type": "object"
+      },
+      "MoveMasterIn": {
+        "properties": {
+          "master_id": {
+            "title": "Master Id",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "description": "Activity log only",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "master_id"
+        ],
+        "title": "MoveMasterIn",
+        "type": "object"
+      },
+      "MoveMasterOptionOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "MoveMasterOptionOut",
+        "type": "object"
+      },
+      "MoveMastersOut": {
+        "properties": {
+          "blocked": {
+            "default": "",
+            "description": "Why nobody is offered: not_movable, pending_proposal or no_free_master",
+            "title": "Blocked",
+            "type": "string"
+          },
+          "masters": {
+            "items": {
+              "$ref": "#/components/schemas/MoveMasterOptionOut"
+            },
+            "title": "Masters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "masters"
+        ],
+        "title": "MoveMastersOut",
+        "type": "object"
+      },
+      "NewBookingIn": {
+        "properties": {
+          "client_comment": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Client Comment",
+            "type": "string"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "date": {
+            "description": "Partner-local date, YYYY-MM-DD",
+            "title": "Date",
+            "type": "string"
+          },
+          "master_id": {
+            "title": "Master Id",
+            "type": "string"
+          },
+          "new_client_name": {
+            "default": "",
+            "maxLength": 255,
+            "title": "New Client Name",
+            "type": "string"
+          },
+          "new_client_phone": {
+            "default": "",
+            "maxLength": 32,
+            "title": "New Client Phone",
+            "type": "string"
+          },
+          "private_note": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Private Note",
+            "type": "string"
+          },
+          "service_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Service Ids",
+            "type": "array"
+          },
+          "time": {
+            "description": "Partner-local time, HH:MM",
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "master_id",
+          "date",
+          "time",
+          "service_ids"
+        ],
+        "title": "NewBookingIn",
+        "type": "object"
+      },
+      "NewBookingOptionsOut": {
+        "properties": {
+          "can_pick_client": {
+            "description": "The role sees client cards to choose from",
+            "title": "Can Pick Client",
+            "type": "boolean"
+          },
+          "master_id": {
+            "title": "Master Id",
+            "type": "string"
+          },
+          "masters": {
+            "description": "Calendars the role manages",
+            "items": {
+              "$ref": "#/components/schemas/MoveMasterOptionOut"
+            },
+            "title": "Masters",
+            "type": "array"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/NewBookingServiceOut"
+            },
+            "title": "Services",
+            "type": "array"
+          }
+        },
+        "required": [
+          "masters",
+          "master_id",
+          "services",
+          "can_pick_client"
+        ],
+        "title": "NewBookingOptionsOut",
+        "type": "object"
+      },
+      "NewBookingServiceOut": {
+        "properties": {
+          "category_name": {
+            "title": "Category Name",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "duration_minutes": {
+            "description": "This master's duration",
+            "title": "Duration Minutes",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price_amount": {
+            "description": "This master's price",
+            "title": "Price Amount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category_name",
+          "price_amount",
+          "duration_minutes",
+          "currency"
+        ],
+        "title": "NewBookingServiceOut",
+        "type": "object"
+      },
       "NoteIn": {
         "properties": {
           "note": {
@@ -1631,6 +2426,45 @@
           }
         },
         "title": "NoteIn",
+        "type": "object"
+      },
+      "NotificationSettingsIO": {
+        "properties": {
+          "morning_digest_enabled": {
+            "title": "Morning Digest Enabled",
+            "type": "boolean"
+          },
+          "morning_digest_time": {
+            "title": "Morning Digest Time",
+            "type": "string"
+          },
+          "quiet_hours_enabled": {
+            "title": "Quiet Hours Enabled",
+            "type": "boolean"
+          },
+          "quiet_hours_end": {
+            "title": "Quiet Hours End",
+            "type": "string"
+          },
+          "quiet_hours_start": {
+            "description": "HH:MM, partner-local",
+            "title": "Quiet Hours Start",
+            "type": "string"
+          },
+          "stale_requested_minutes": {
+            "title": "Stale Requested Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "quiet_hours_enabled",
+          "quiet_hours_start",
+          "quiet_hours_end",
+          "morning_digest_enabled",
+          "morning_digest_time",
+          "stale_requested_minutes"
+        ],
+        "title": "NotificationSettingsIO",
         "type": "object"
       },
       "PartnerOut": {
@@ -1766,6 +2600,43 @@
           "currency"
         ],
         "title": "PenaltyOut",
+        "type": "object"
+      },
+      "PenaltySettingsIO": {
+        "properties": {
+          "late_arrival_penalty_amount": {
+            "minimum": 0,
+            "title": "Late Arrival Penalty Amount",
+            "type": "integer"
+          },
+          "late_arrival_threshold_minutes": {
+            "minimum": 1,
+            "title": "Late Arrival Threshold Minutes",
+            "type": "integer"
+          },
+          "late_cancel_penalty_amount": {
+            "minimum": 0,
+            "title": "Late Cancel Penalty Amount",
+            "type": "integer"
+          },
+          "no_show_penalty_amount": {
+            "minimum": 0,
+            "title": "No Show Penalty Amount",
+            "type": "integer"
+          },
+          "penalties_enabled": {
+            "title": "Penalties Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "penalties_enabled",
+          "late_cancel_penalty_amount",
+          "no_show_penalty_amount",
+          "late_arrival_threshold_minutes",
+          "late_arrival_penalty_amount"
+        ],
+        "title": "PenaltySettingsIO",
         "type": "object"
       },
       "ProfileIn": {
@@ -1934,6 +2805,34 @@
         "title": "ProposeTimesIn",
         "type": "object"
       },
+      "ReminderSettingsIO": {
+        "properties": {
+          "client_offsets_minutes": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 5,
+            "title": "Client Offsets Minutes",
+            "type": "array"
+          },
+          "master_offset_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Offset Minutes"
+          }
+        },
+        "required": [
+          "client_offsets_minutes"
+        ],
+        "title": "ReminderSettingsIO",
+        "type": "object"
+      },
       "RescheduleOut": {
         "properties": {
           "appointment": {
@@ -1949,6 +2848,804 @@
           "requires_master_confirmation"
         ],
         "title": "RescheduleOut",
+        "type": "object"
+      },
+      "SalonCatalogOut": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/SalonCategoryOut"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/SalonServiceOut"
+            },
+            "title": "Services",
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories",
+          "services"
+        ],
+        "title": "SalonCatalogOut",
+        "type": "object"
+      },
+      "SalonCategoryIn": {
+        "properties": {
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 255,
+            "title": "Name",
+            "type": "string"
+          },
+          "sort_order": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SalonCategoryIn",
+        "type": "object"
+      },
+      "SalonCategoryOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sort_order",
+          "is_active"
+        ],
+        "title": "SalonCategoryOut",
+        "type": "object"
+      },
+      "SalonClientBookingOut": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "master_name": {
+            "title": "Master Name",
+            "type": "string"
+          },
+          "service_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Service Names",
+            "type": "array"
+          },
+          "start_at": {
+            "title": "Start At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "start_at",
+          "status",
+          "master_name",
+          "service_names",
+          "total_amount",
+          "currency"
+        ],
+        "title": "SalonClientBookingOut",
+        "type": "object"
+      },
+      "SalonClientIn": {
+        "properties": {
+          "name": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Phone",
+            "type": "string"
+          },
+          "private_note": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Private Note",
+            "type": "string"
+          }
+        },
+        "title": "SalonClientIn",
+        "type": "object"
+      },
+      "SalonClientOut": {
+        "properties": {
+          "bookings": {
+            "items": {
+              "$ref": "#/components/schemas/SalonClientBookingOut"
+            },
+            "title": "Bookings",
+            "type": "array"
+          },
+          "can_see_penalties": {
+            "title": "Can See Penalties",
+            "type": "boolean"
+          },
+          "client_text": {
+            "description": "What the client wrote about themselves in the bot",
+            "title": "Client Text",
+            "type": "string"
+          },
+          "completed_visits": {
+            "title": "Completed Visits",
+            "type": "integer"
+          },
+          "has_telegram": {
+            "title": "Has Telegram",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outstanding": {
+            "items": {
+              "$ref": "#/components/schemas/MoneyOut"
+            },
+            "title": "Outstanding",
+            "type": "array"
+          },
+          "penalties": {
+            "items": {
+              "$ref": "#/components/schemas/SalonClientPenaltyOut"
+            },
+            "title": "Penalties",
+            "type": "array"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          },
+          "private_note": {
+            "title": "Private Note",
+            "type": "string"
+          },
+          "reachable": {
+            "title": "Reachable",
+            "type": "boolean"
+          },
+          "telegram_username": {
+            "title": "Telegram Username",
+            "type": "string"
+          },
+          "total_spent": {
+            "items": {
+              "$ref": "#/components/schemas/MoneyOut"
+            },
+            "title": "Total Spent",
+            "type": "array"
+          },
+          "upcoming_count": {
+            "title": "Upcoming Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "telegram_username",
+          "has_telegram",
+          "reachable",
+          "language",
+          "private_note",
+          "client_text",
+          "completed_visits",
+          "upcoming_count",
+          "total_spent",
+          "outstanding",
+          "bookings",
+          "penalties",
+          "can_see_penalties"
+        ],
+        "title": "SalonClientOut",
+        "type": "object"
+      },
+      "SalonClientPageOut": {
+        "properties": {
+          "can_add": {
+            "description": "The role sees every client card, so it may add a client",
+            "title": "Can Add",
+            "type": "boolean"
+          },
+          "has_next": {
+            "title": "Has Next",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SalonClientRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "has_next",
+          "can_add"
+        ],
+        "title": "SalonClientPageOut",
+        "type": "object"
+      },
+      "SalonClientPenaltyOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "integer"
+          },
+          "appointment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appointment Id"
+          },
+          "can_settle": {
+            "description": "Mark paid or waive (unpaid or added to a booking)",
+            "title": "Can Settle",
+            "type": "boolean"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "status",
+          "amount",
+          "currency",
+          "created_at",
+          "note",
+          "can_settle"
+        ],
+        "title": "SalonClientPenaltyOut",
+        "type": "object"
+      },
+      "SalonClientRowOut": {
+        "properties": {
+          "completed_visits": {
+            "title": "Completed Visits",
+            "type": "integer"
+          },
+          "has_telegram": {
+            "title": "Has Telegram",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_appointment_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Appointment At"
+          },
+          "outstanding_penalties": {
+            "title": "Outstanding Penalties",
+            "type": "integer"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          },
+          "upcoming_count": {
+            "title": "Upcoming Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "has_telegram",
+          "completed_visits",
+          "upcoming_count",
+          "outstanding_penalties"
+        ],
+        "title": "SalonClientRowOut",
+        "type": "object"
+      },
+      "SalonClientUpdateIn": {
+        "properties": {
+          "language": {
+            "maxLength": 8,
+            "title": "Language",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Phone",
+            "type": "string"
+          },
+          "private_note": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Private Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "title": "SalonClientUpdateIn",
+        "type": "object"
+      },
+      "SalonFinanceOut": {
+        "properties": {
+          "can_edit_expenses": {
+            "title": "Can Edit Expenses",
+            "type": "boolean"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "end_date": {
+            "title": "End Date",
+            "type": "string"
+          },
+          "expenses": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseOut"
+            },
+            "title": "Expenses",
+            "type": "array"
+          },
+          "masters": {
+            "items": {
+              "$ref": "#/components/schemas/FinanceMasterOut"
+            },
+            "title": "Masters",
+            "type": "array"
+          },
+          "next_date": {
+            "title": "Next Date",
+            "type": "string"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "previous_date": {
+            "title": "Previous Date",
+            "type": "string"
+          },
+          "start_date": {
+            "title": "Start Date",
+            "type": "string"
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinanceTotalsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Salon-wide totals; null when the role sees its own master only"
+          }
+        },
+        "required": [
+          "period",
+          "date",
+          "start_date",
+          "end_date",
+          "previous_date",
+          "next_date",
+          "currency",
+          "masters",
+          "expenses",
+          "can_edit_expenses"
+        ],
+        "title": "SalonFinanceOut",
+        "type": "object"
+      },
+      "SalonInviteOut": {
+        "properties": {
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "member_name": {
+            "title": "Member Name",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expires_at",
+          "member_name"
+        ],
+        "title": "SalonInviteOut",
+        "type": "object"
+      },
+      "SalonMasterIn": {
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SalonMasterIn",
+        "type": "object"
+      },
+      "SalonMasterOut": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_default": {
+            "description": "The salon's first calendar; it stays active",
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "member": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SalonMemberOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "upcoming_count": {
+            "description": "Requested or confirmed bookings ahead",
+            "title": "Upcoming Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "sort_order",
+          "is_active",
+          "is_default",
+          "upcoming_count"
+        ],
+        "title": "SalonMasterOut",
+        "type": "object"
+      },
+      "SalonMasterUpdateIn": {
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 255,
+            "title": "Name",
+            "type": "string"
+          },
+          "sort_order": {
+            "minimum": 0,
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "sort_order",
+          "is_active"
+        ],
+        "title": "SalonMasterUpdateIn",
+        "type": "object"
+      },
+      "SalonMemberOut": {
+        "properties": {
+          "joined": {
+            "description": "The member linked their Telegram through the invitation",
+            "title": "Joined",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role_name": {
+            "title": "Role Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "role_name",
+          "joined"
+        ],
+        "title": "SalonMemberOut",
+        "type": "object"
+      },
+      "SalonServiceIn": {
+        "properties": {
+          "category_id": {
+            "title": "Category Id",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "duration_minutes": {
+            "exclusiveMinimum": 0,
+            "title": "Duration Minutes",
+            "type": "integer"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 255,
+            "title": "Name",
+            "type": "string"
+          },
+          "price_amount": {
+            "minimum": 0,
+            "title": "Price Amount",
+            "type": "integer"
+          },
+          "sort_order": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category_id",
+          "name",
+          "price_amount",
+          "duration_minutes"
+        ],
+        "title": "SalonServiceIn",
+        "type": "object"
+      },
+      "SalonServiceOut": {
+        "properties": {
+          "category_id": {
+            "title": "Category Id",
+            "type": "string"
+          },
+          "category_name": {
+            "title": "Category Name",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "duration_minutes": {
+            "title": "Duration Minutes",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price_amount": {
+            "title": "Price Amount",
+            "type": "integer"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "category_id",
+          "category_name",
+          "name",
+          "description",
+          "price_amount",
+          "currency",
+          "duration_minutes",
+          "sort_order",
+          "is_active"
+        ],
+        "title": "SalonServiceOut",
+        "type": "object"
+      },
+      "SalonSettingsOut": {
+        "properties": {
+          "booking": {
+            "$ref": "#/components/schemas/BookingSettingsIO"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "is_salon": {
+            "title": "Is Salon",
+            "type": "boolean"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/SettingsLimitsOut"
+          },
+          "notifications": {
+            "$ref": "#/components/schemas/NotificationSettingsIO"
+          },
+          "penalties": {
+            "$ref": "#/components/schemas/PenaltySettingsIO"
+          },
+          "reminders": {
+            "$ref": "#/components/schemas/ReminderSettingsIO"
+          }
+        },
+        "required": [
+          "booking",
+          "notifications",
+          "reminders",
+          "penalties",
+          "currency",
+          "is_salon",
+          "limits"
+        ],
+        "title": "SalonSettingsOut",
         "type": "object"
       },
       "ScheduleIntervalIn": {
@@ -2043,6 +3740,42 @@
           "service_ids"
         ],
         "title": "ServiceSelectionIn",
+        "type": "object"
+      },
+      "SettingsLimitsOut": {
+        "properties": {
+          "max_booking_horizon_days": {
+            "title": "Max Booking Horizon Days",
+            "type": "integer"
+          },
+          "max_cancellation_deadline_hours": {
+            "title": "Max Cancellation Deadline Hours",
+            "type": "integer"
+          },
+          "max_client_reminders": {
+            "title": "Max Client Reminders",
+            "type": "integer"
+          },
+          "max_near_fit_tolerance_minutes": {
+            "title": "Max Near Fit Tolerance Minutes",
+            "type": "integer"
+          },
+          "slot_steps": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Slot Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "slot_steps",
+          "max_booking_horizon_days",
+          "max_near_fit_tolerance_minutes",
+          "max_cancellation_deadline_hours",
+          "max_client_reminders"
+        ],
+        "title": "SettingsLimitsOut",
         "type": "object"
       },
       "SlotOptionOut": {
@@ -2431,6 +4164,19 @@
           "end_time"
         ],
         "title": "TemplateWindowOut",
+        "type": "object"
+      },
+      "WaiveIn": {
+        "properties": {
+          "note": {
+            "default": "",
+            "description": "Replaces the penalty note",
+            "maxLength": 1000,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "title": "WaiveIn",
         "type": "object"
       },
       "WindowUpdateIn": {
@@ -3945,6 +5691,215 @@
         ]
       }
     },
+    "/api/app/v1/client/messages": {
+      "get": {
+        "operationId": "apps_app_api_client_my_messages",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientConversationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Your messages with the salon (latest 50)",
+        "tags": [
+          "client"
+        ]
+      },
+      "post": {
+        "operationId": "apps_app_api_client_write_to_salon",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientMessageIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientConversationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientConversationOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Write to the salon (send the Idempotency-Key header)",
+        "tags": [
+          "client"
+        ]
+      }
+    },
     "/api/app/v1/client/profile": {
       "patch": {
         "operationId": "apps_app_api_client_update_profile",
@@ -4605,6 +6560,22 @@
               "title": "Page",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "master",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Master"
+            }
           }
         ],
         "responses": {
@@ -4685,6 +6656,128 @@
           }
         ],
         "summary": "Working list: requests, today, tomorrow, or upcoming",
+        "tags": [
+          "master"
+        ]
+      },
+      "post": {
+        "operationId": "apps_app_api_master_create_booking",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewBookingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAppointmentDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAppointmentDetailOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Staff booking: create a confirmed booking (and a client), as the admin does",
         "tags": [
           "master"
         ]
@@ -5129,6 +7222,210 @@
           }
         ],
         "summary": "Add the client's unpaid debts that were shown (send their fingerprint)",
+        "tags": [
+          "master"
+        ]
+      }
+    },
+    "/api/app/v1/master/appointments/{appointment_id}/move-master": {
+      "post": {
+        "operationId": "apps_app_api_master_move_master",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "appointment_id",
+            "required": true,
+            "schema": {
+              "title": "Appointment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveMasterIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAppointmentDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Salon: give the booking to another master (time, services and price stay)",
+        "tags": [
+          "master"
+        ]
+      }
+    },
+    "/api/app/v1/master/appointments/{appointment_id}/move-masters": {
+      "get": {
+        "operationId": "apps_app_api_master_move_masters",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "appointment_id",
+            "required": true,
+            "schema": {
+              "title": "Appointment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveMastersOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Salon: masters this booking can go to now (they do every service and are free)",
         "tags": [
           "master"
         ]
@@ -5888,6 +8185,225 @@
         ]
       }
     },
+    "/api/app/v1/master/booking-options": {
+      "get": {
+        "operationId": "apps_app_api_master_booking_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "master",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Master"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewBookingOptionsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Staff booking: the calendars the role manages and the master's services and terms",
+        "tags": [
+          "master"
+        ]
+      }
+    },
+    "/api/app/v1/master/booking-slots": {
+      "get": {
+        "operationId": "apps_app_api_master_booking_slots",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "master",
+            "required": true,
+            "schema": {
+              "title": "Master",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "title": "Date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "service_ids",
+            "required": true,
+            "schema": {
+              "title": "Service Ids",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlotsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Staff booking: free start times for the master and services on a date (a hint)",
+        "tags": [
+          "master"
+        ]
+      }
+    },
     "/api/app/v1/master/calendar": {
       "get": {
         "operationId": "apps_app_api_master_calendar",
@@ -6013,6 +8529,322 @@
           }
         ],
         "summary": "Day, week, or month of the calendar (windows, blocked time, appointments)",
+        "tags": [
+          "master"
+        ]
+      }
+    },
+    "/api/app/v1/master/conversations": {
+      "get": {
+        "operationId": "apps_app_api_master_conversations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationPageOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Clients who wrote or were written to, latest first",
+        "tags": [
+          "master"
+        ]
+      }
+    },
+    "/api/app/v1/master/conversations/{client_id}": {
+      "get": {
+        "operationId": "apps_app_api_master_conversation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "The conversation with one client",
+        "tags": [
+          "master"
+        ]
+      },
+      "post": {
+        "operationId": "apps_app_api_master_write_to_client",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Write to the client through the bot (send the Idempotency-Key header)",
         "tags": [
           "master"
         ]
@@ -8104,6 +10936,2204 @@
           }
         ],
         "summary": "Who is signed in"
+      }
+    },
+    "/api/app/v1/salon/categories": {
+      "post": {
+        "operationId": "apps_app_api_salon_add_category",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalonCategoryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonCategoryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonCategoryOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Add a category (send the Idempotency-Key header)",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/categories/{category_id}": {
+      "put": {
+        "operationId": "apps_app_api_salon_change_category",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "title": "Category Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalonCategoryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonCategoryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Rename, reorder, or hide a category",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/clients": {
+      "get": {
+        "operationId": "apps_app_api_salon_clients",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonClientPageOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Client cards the role may see (own: clients with a booking on the own calendar)",
+        "tags": [
+          "salon"
+        ]
+      },
+      "post": {
+        "operationId": "apps_app_api_salon_add_client",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalonClientIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonClientOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonClientOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Add a client without Telegram (send the Idempotency-Key header)",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/clients/{client_id}": {
+      "get": {
+        "operationId": "apps_app_api_salon_client_card",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonClientOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "One client card: details, visits, bookings, penalties",
+        "tags": [
+          "salon"
+        ]
+      },
+      "put": {
+        "operationId": "apps_app_api_salon_change_client",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalonClientUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonClientOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Change the name, phone, language or private note",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/expenses": {
+      "post": {
+        "operationId": "apps_app_api_salon_add_expense",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Add an expense (send the Idempotency-Key header)",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/expenses/{expense_id}": {
+      "delete": {
+        "operationId": "apps_app_api_salon_remove_expense",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "expense_id",
+            "required": true,
+            "schema": {
+              "title": "Expense Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Delete an expense",
+        "tags": [
+          "salon"
+        ]
+      },
+      "put": {
+        "operationId": "apps_app_api_salon_change_expense",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "expense_id",
+            "required": true,
+            "schema": {
+              "title": "Expense Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Change",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/finance": {
+      "get": {
+        "operationId": "apps_app_api_salon_finance",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "month",
+              "title": "Period",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonFinanceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Revenue, expected revenue, expenses for a day, week or month (by master in salons)",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/masters": {
+      "get": {
+        "operationId": "apps_app_api_salon_masters",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SalonMasterOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "The masters",
+        "tags": [
+          "salon"
+        ]
+      },
+      "post": {
+        "operationId": "apps_app_api_salon_add_master",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalonMasterIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonMasterOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonMasterOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Add a master (send the Idempotency-Key header)",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/masters/{master_id}": {
+      "put": {
+        "operationId": "apps_app_api_salon_change_master",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "master_id",
+            "required": true,
+            "schema": {
+              "title": "Master Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalonMasterUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonMasterOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Rename, describe, reorder, or switch a master on or off",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/masters/{master_id}/invite": {
+      "post": {
+        "operationId": "apps_app_api_salon_invite_master",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "master_id",
+            "required": true,
+            "schema": {
+              "title": "Master Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonInviteOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Owner: a Telegram link that lets this master join the team (new link each time)",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/masters/{master_id}/services": {
+      "get": {
+        "operationId": "apps_app_api_salon_master_services",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "master_id",
+            "required": true,
+            "schema": {
+              "title": "Master Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MasterServiceTermOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Every catalog service with whether and at what terms the master does it",
+        "tags": [
+          "salon"
+        ]
+      },
+      "put": {
+        "operationId": "apps_app_api_salon_change_master_services",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "master_id",
+            "required": true,
+            "schema": {
+              "title": "Master Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MasterServicesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MasterServiceTermOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Which services the master does, with an own price or duration",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/penalties/{penalty_id}/paid": {
+      "post": {
+        "operationId": "apps_app_api_salon_penalty_paid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "penalty_id",
+            "required": true,
+            "schema": {
+              "title": "Penalty Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonClientOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Mark a penalty paid (or settle it on its booking)",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/penalties/{penalty_id}/waive": {
+      "post": {
+        "operationId": "apps_app_api_salon_penalty_waive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "penalty_id",
+            "required": true,
+            "schema": {
+              "title": "Penalty Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaiveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonClientOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Waive a penalty (the client is told, as in the admin)",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/services": {
+      "get": {
+        "operationId": "apps_app_api_salon_catalog",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonCatalogOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Categories, services",
+        "tags": [
+          "salon"
+        ]
+      },
+      "post": {
+        "operationId": "apps_app_api_salon_add_service",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalonServiceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonServiceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonServiceOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Add a service (send the Idempotency-Key header)",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/services/{service_id}": {
+      "put": {
+        "operationId": "apps_app_api_salon_change_service",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "service_id",
+            "required": true,
+            "schema": {
+              "title": "Service Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalonServiceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonServiceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Change a service (past bookings keep their own copy)",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/settings": {
+      "get": {
+        "operationId": "apps_app_api_salon_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonSettingsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Booking, notification, reminder and penalty settings",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/settings/booking": {
+      "put": {
+        "operationId": "apps_app_api_salon_change_booking_settings",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingSettingsIO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonSettingsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Confirmation, slots, horizon, cancellation, phone, booking order",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/settings/notifications": {
+      "put": {
+        "operationId": "apps_app_api_salon_change_notification_settings",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSettingsIO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonSettingsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Quiet hours, the morning digest, reminders about waiting requests",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/settings/penalties": {
+      "put": {
+        "operationId": "apps_app_api_salon_change_penalty_settings",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PenaltySettingsIO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonSettingsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "Penalties on or off and their amounts",
+        "tags": [
+          "salon"
+        ]
+      }
+    },
+    "/api/app/v1/salon/settings/reminders": {
+      "put": {
+        "operationId": "apps_app_api_salon_change_reminders",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderSettingsIO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonSettingsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "AppSessionAuth": []
+          }
+        ],
+        "summary": "When clients and masters are reminded before a booking",
+        "tags": [
+          "salon"
+        ]
       }
     }
   },

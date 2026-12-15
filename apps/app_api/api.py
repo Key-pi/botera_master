@@ -226,7 +226,9 @@ def openapi_schema() -> dict:
 from apps.app_api.client import router as client_router  # noqa: E402
 from apps.app_api.master import router as master_router  # noqa: E402
 from apps.app_api.master_schedule import router as schedule_router  # noqa: E402
+from apps.app_api.salon import router as salon_router  # noqa: E402
 
 master_router.add_router("/schedule", schedule_router)
 api.add_router("/client", client_router)
 api.add_router("/master", master_router)
+api.add_router("/salon", salon_router)

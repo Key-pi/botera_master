@@ -2,7 +2,7 @@
 
 Status: implemented operational baseline after the Pilot Acceptance And Release Hardening
 milestone. The file keeps its historical `_DRAFT` name.
-Last updated: 2026-12-11.
+Last updated: 2026-12-15.
 
 This runbook covers the implemented single-host Docker Compose pilot. Durable
 business state remains in PostgreSQL; Redis and Celery transport work but do not
@@ -234,10 +234,11 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/partner/dashboard/` | Operational dashboard and main navigation (default landing page `/`); the failed-notification list has a **Resend** button per row |
 | `/partner/setup/` | Setup guide shared with readiness checks |
 | `/partner/calendar/` | Day/week/month calendar, range selection on the day/week time strip (prefills quick create through `?create=1&date=&start=&end=&type=`), quick create, copy day/week, appointment panel (including **Edit private note**) |
+| `/partner/calendar/day/` | Salon day: one day with a column per active master (working hours, blocked time, bookings) on one time grid; `?date=` picks the day, a booking opens its card in the calendar. The calendar shows a Salon day tab when there are several masters |
 | `/partner/calendar/conflicts/` | Active and kept schedule conflicts with bulk keep/reopen/reschedule-request actions |
 | `/partner/team/` | Salon team: people with their role, own calendar and Telegram status; add a person; the roles list. `/partner/team/members/<id>/` edits a person (role, calendar, switch off), creates the invitation link (`t.me/<bot>?start=team_…`, single use, 7 days) and disconnects Telegram; `/partner/team/roles/<id>/` and `/partner/team/roles/new/` edit a role's rights (own calendar or every master). Owner only |
 | `/partner/calendar/masters/` | Salon masters: list, add (name, description for clients, order); each master's page edits these, switches the master off, and sets the services they perform with an own price or duration. The calendar's Master selector shows one master's hours and bookings |
-| `/partner/finance/` | Day/week/month revenue, expected revenue, expenses; paid penalties count on the date they were marked paid |
+| `/partner/finance/` | Day/week/month revenue, expected revenue, expenses; paid penalties count on the date they were marked paid. In a salon, a By master table: completed visits and services, no-shows, upcoming confirmed bookings and expected services |
 | `/partner/bot/` | Bot workspace: Instance, Settings, Menus, Mini App, Content, Notifications, Booking, Penalties tabs; each tab lists its recent changes, and a "Settings need attention" block appears when stored values fail current validation |
 | `/admin/notifications/schedulednotification/<id>/resend/` | POST only: queue one partner-visible failed notification again (used by the dashboard button; the changelist also has a bulk **Resend selected failed notifications** action) |
 | `/admin/schedule/availabilitywindow/<id>/change/` and `.../delete/` | Owners edit or delete a future availability window; appointments left outside availability are listed and need confirmation |
@@ -246,6 +247,7 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/admin/appointments/appointment/<id>/propose-time/` | Propose new times to a reachable client (any future time without a confirmed overlap) |
 | `/admin/appointments/appointment/<id>/penalties/` | Apply the client's unpaid debts to the appointment |
 | `/admin/appointments/appointment/<id>/penalties/no-show/` and `.../late-arrival/` | Create the no-show or late-arrival penalty for the appointment |
+| `/admin/appointments/appointment/<id>/move-master/` | Move a future requested or confirmed booking to another master of the salon (time, services and price stay; only masters who do every service, work then and are free) |
 | `/admin/appointments/appointment/<id>/private-note/` | Edit the master's private note (never shown to the client) |
 | `/admin/appointments/appointment/<id>/penalties/<penalty_id>/waive-outdated/` | POST only: waive a penalty the corrected status no longer supports (offered on the card) |
 | `/admin/appointments/appointment/<id>/cancel-proposal/` | POST only: withdraw the master's pending proposal |
@@ -261,7 +263,8 @@ choose a partner with `?partner=<uuid>`; owners see only their own membership sc
 | `/api/app/v1/me` | Mini App: who is signed in (roles, partner, client profile) |
 | `/api/app/v1/client/...` | Mini App client endpoints: catalog, booking, my appointments, cancel, reschedule, proposals, profile (list in `MINI_APP_PLAN.md`) |
 | `/app/<bot telegram id>/` | Telegram Mini App (static, served by Caddy in production; `?start=` is only a routing hint) |
-| `/api/app/v1/master/...` | Mini App master endpoints: summary, calendar, working lists, appointment card actions, proposals, penalties and debts; `/api/app/v1/master/schedule/...` for windows, blocked time, templates, copying, and conflicts (list in `MINI_APP_PLAN.md`) |
+| `/api/app/v1/master/...` | Mini App master endpoints: summary, calendar, working lists (`?master=` narrows a salon's list to one master), appointment card actions (including moving a booking to another master), proposals, penalties and debts; `/api/app/v1/master/schedule/...` for windows, blocked time, templates, copying, and conflicts (list in `MINI_APP_PLAN.md`) |
+| `/api/app/v1/salon/...` | Mini App Salon tab (owner side): masters, their services, the catalog, a master's team invitation, clients and their penalties, finance and expenses, booking/notification/reminder/penalty settings; each section needs its team right (`salon.masters`, `salon.services`, `clients.view`, `finance.penalties`, `finance.reports`, `salon.settings`), invitations the owner |
 | `/api/app/v1/docs`, `/api/app/v1/openapi.json` | Interactive API docs and schema; only with `DEBUG` |
 | `/health/` | Process liveness probe used by Compose; not a business health check |
 

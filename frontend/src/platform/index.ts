@@ -26,6 +26,10 @@ function browserPlatform(): Platform {
       query.addEventListener("change", (event) => apply(event.matches ? "dark" : "light"));
     },
     setPageColor: () => undefined,
+    shareLink: (url, text) => {
+      if (typeof navigator.share === "function") void navigator.share({ url, text }).catch(() => undefined);
+      else window.open(url, "_blank", "noopener");
+    },
   };
 }
 

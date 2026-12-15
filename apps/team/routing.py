@@ -4,7 +4,8 @@ The owner keeps every master notification, as before. A team member gets a copy 
 role covers the booking for the right below (own calendar or every master), they joined in
 Telegram, and they are active. Reminders before a booking go to the booking's own master only;
 the owner gets them for calendars without a joined master. Copies are checked again at
-delivery, so a role changed in between is respected.
+delivery, so a role changed in between is respected. A client's message goes to the owner (the
+message itself) and to every member who may write to that client (a copy).
 """
 
 from __future__ import annotations
@@ -31,7 +32,13 @@ TEAM_COPY_RIGHTS = {
     Type.MASTER_PENALTY_WAIVED: "finance.penalties",
     Type.MASTER_MORNING_DIGEST: "bookings.view",
     Type.MASTER_APPOINTMENT_REMINDER: "bookings.view",
+    Type.MASTER_APPOINTMENT_ASSIGNED: "bookings.view",
+    Type.MASTER_CLIENT_MESSAGE: "bookings.message",
 }
+
+# Only the booking's own master gets these; the owner gets reminders for calendars without one
+# and never a handover (whoever moved the booking already knows).
+OWN_MASTER_ONLY = frozenset({Type.MASTER_APPOINTMENT_REMINDER, Type.MASTER_APPOINTMENT_ASSIGNED})
 
 
 def member_can(member: TeamMember, code: str, booking_resource_id=None) -> bool:
@@ -82,7 +89,7 @@ def team_recipients(*, partner, notification_type: str, appointment=None, penalt
         notification_type, appointment=appointment, penalty=penalty
     )
     members = list(joined_members(partner))
-    if notification_type == Type.MASTER_APPOINTMENT_REMINDER:
+    if notification_type in OWN_MASTER_ONLY:
         return [
             member
             for member in members
@@ -98,9 +105,39 @@ def team_recipients(*, partner, notification_type: str, appointment=None, penalt
     return [member for member in members if member_can(member, code, resource_id)]
 
 
+def member_covers_client(member: TeamMember, code: str, client_profile) -> bool:
+    """``all``, or ``own`` and the client has a booking on the member's calendar."""
+
+    from apps.appointments.models import Appointment
+
+    if not member.is_active:
+        return False
+    scope = _grant(member, code)
+    if scope == SCOPE_ALL:
+        return True
+    if scope != SCOPE_OWN or member.booking_resource_id is None:
+        return False
+    return Appointment.objects.filter(
+        client_profile=client_profile, booking_resource_id=member.booking_resource_id
+    ).exists()
+
+
+def message_recipients(*, partner, client_profile) -> list[TeamMember]:
+    """Members who get a client's message: those who may write to this client."""
+
+    code = TEAM_COPY_RIGHTS[Type.MASTER_CLIENT_MESSAGE]
+    return [
+        member
+        for member in joined_members(partner)
+        if member_covers_client(member, code, client_profile)
+    ]
+
+
 def owner_gets(*, partner, notification_type: str, appointment=None) -> bool:
     """The owner gets every master notification except reminders of a joined master's bookings."""
 
+    if notification_type == Type.MASTER_APPOINTMENT_ASSIGNED:
+        return False
     if notification_type != Type.MASTER_APPOINTMENT_REMINDER or appointment is None:
         return True
     return not team_recipients(
@@ -119,11 +156,17 @@ def member_still_receives(notification: ScheduledNotification) -> bool:
     code = TEAM_COPY_RIGHTS.get(notification.type)
     if code is None:
         return False
+    if notification.type == Type.MASTER_CLIENT_MESSAGE:
+        return notification.client_profile is not None and member_covers_client(
+            member, code, notification.client_profile
+        )
     resource_id = booking_resource_id_for(
         notification.type, appointment=notification.appointment, penalty=notification.penalty
     )
     if notification.type == Type.MASTER_MORNING_DIGEST:
         return member_can(member, code)
+    if notification.type in OWN_MASTER_ONLY:
+        return resource_id is not None and member.booking_resource_id == resource_id
     if resource_id is None:
         return _grant(member, code) == SCOPE_ALL
     return member_can(member, code, resource_id)

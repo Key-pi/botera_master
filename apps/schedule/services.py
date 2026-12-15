@@ -13,7 +13,6 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.accounts.services import ensure_partner_access
 from apps.appointments.models import Appointment
 from apps.audit.services import record_audit_event
 from apps.catalog.models import Service
@@ -148,7 +147,7 @@ def create_master(
 ) -> BookingResource:
     """Add a master (an own calendar) to the salon; performs every service until limited."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "salon.masters", require_all=True)
     if sort_order is None:
         last = (
             BookingResource.objects.filter(partner=partner).order_by("-sort_order").first()
@@ -200,7 +199,7 @@ def update_master(
     """
 
     partner = master.partner
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "salon.masters", require_all=True)
     cleaned_name, cleaned_description = _clean_master_details(
         name=name, description=description, sort_order=sort_order
     )
@@ -260,7 +259,7 @@ def set_master_service_terms(
     """
 
     partner = master.partner
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "salon.masters", require_all=True)
     service_ids = [item.service_id for item in terms]
     if len(set(service_ids)) != len(service_ids):
         raise ValidationError({"services": "Each service may be listed once."})
@@ -336,7 +335,7 @@ def update_schedule_settings(
 ) -> PartnerScheduleSettings:
     """Update partner-owned schedule settings through explicit validation."""
 
-    ensure_partner_access(actor, partner)
+    ensure_team_permission(actor, partner, "salon.settings", require_all=True)
     if confirmation_mode is not None:
         validate_confirmation_mode(confirmation_mode)
     if slot_step_minutes is not None:

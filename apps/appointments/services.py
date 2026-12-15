@@ -310,10 +310,17 @@ def create_manual_appointment(
     client_comment: str = "",
     private_master_note: str = "",
 ) -> Appointment:
-    """Create a partner-admin manual appointment, confirmed by default."""
+    """Create a manual appointment (admin or Mini App), confirmed by default.
+
+    Catalog services take the master's own price and duration (salons) unless the line sets
+    its own; a master who does not do a service cannot get it.
+    """
 
     from apps.notifications.services import schedule_manual_appointment_created_notification
 
+    service_items = _with_master_terms(
+        partner=partner, booking_resource=booking_resource, service_items=service_items
+    )
     with transaction.atomic():
         appointment = create_confirmed_appointment(
             actor=actor,
@@ -329,6 +336,51 @@ def create_manual_appointment(
         )
         schedule_manual_appointment_created_notification(appointment=appointment)
         return appointment
+
+
+def _with_master_terms(
+    *,
+    partner: Partner,
+    booking_resource: BookingResource,
+    service_items: Sequence[AppointmentServiceItemInput],
+) -> tuple[AppointmentServiceItemInput, ...]:
+    """Fill catalog lines with the master's terms, the way client bookings price them."""
+
+    from dataclasses import replace
+
+    from apps.schedule.selectors import master_service_terms
+
+    result = []
+    for item in service_items:
+        if item.service is None:
+            result.append(item)  # a one-off line keeps what was typed
+            continue
+        terms = master_service_terms(
+            partner=partner, master=booking_resource, services=(item.service,)
+        )
+        if terms is None:
+            raise ValidationError(
+                {"service_items": f"{booking_resource.name} does not do {item.service.name}."}
+            )
+        term = terms[0]
+        result.append(
+            replace(
+                item,
+                price_amount=(
+                    item.price_amount
+                    if item.price_amount is not None
+                    else (term.price_amount if term.is_own_price else None)
+                ),
+                duration_minutes=(
+                    item.duration_minutes
+                    if item.duration_minutes is not None
+                    else (term.duration_minutes if term.is_own_duration else None)
+                ),
+                standard_price_amount=term.price_amount,
+                standard_duration_minutes=term.duration_minutes,
+            )
+        )
+    return tuple(result)
 
 
 def create_manual_appointment_with_client(
@@ -347,7 +399,9 @@ def create_manual_appointment_with_client(
     """Create a manual client when needed and its confirmed appointment atomically.
 
     Keeping both writes in one use case avoids leaving an orphan manual client
-    when the confirmed-overlap check rejects the appointment.
+    when the confirmed-overlap check rejects the appointment. Managing bookings on that calendar
+    is enough to add the client this way: the client then has a booking there, so a member
+    with client cards for their own calendar sees them.
     """
 
     ensure_team_permission(
@@ -368,9 +422,9 @@ def create_manual_appointment_with_client(
     with transaction.atomic():
         resolved_client = client_profile
         if resolved_client is None:
-            from apps.clients.services import create_manual_client_profile
+            from apps.clients.services import create_client_for_new_booking
 
-            resolved_client = create_manual_client_profile(
+            resolved_client = create_client_for_new_booking(
                 actor=actor,
                 partner=partner,
                 name=cleaned_name,

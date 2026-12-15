@@ -11,6 +11,7 @@ from apps.accounts.services import ensure_partner_access
 from apps.clients.models import ClientProfile, TelegramIdentity
 from apps.clients.phone import normalize_phone
 from apps.integrations.services import record_integration_fact
+from apps.team.access import ensure_client_permission, ensure_team_permission
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -124,9 +125,44 @@ def create_manual_client_profile(
     private_master_note: str = "",
     extra_client_text: str = "",
 ) -> ClientProfile:
-    """Create a partner-scoped manual client without Telegram linkage."""
+    """Create a partner-scoped manual client without Telegram linkage.
 
-    ensure_partner_access(actor, partner)
+    The owner, or a team member who sees every client card (``clients.view`` for all masters).
+    """
+
+    ensure_team_permission(actor, partner, "clients.view", require_all=True)
+    return _create_manual_client(
+        partner=partner,
+        name=name,
+        phone=phone,
+        language=language,
+        private_master_note=private_master_note,
+        extra_client_text=extra_client_text,
+    )
+
+
+def create_client_for_new_booking(
+    *, actor: User, partner: Partner, name: str = "", phone: str = ""
+) -> ClientProfile:
+    """A manual client created together with their first booking (the caller is in its atomic).
+
+    Only ``appointments.services.create_manual_appointment_with_client`` calls this, after it
+    checked that the actor manages bookings on the calendar.
+    """
+
+    ensure_team_permission(actor, partner, "bookings.manage")
+    return _create_manual_client(partner=partner, name=name, phone=phone)
+
+
+def _create_manual_client(
+    *,
+    partner: Partner,
+    name: str = "",
+    phone: str = "",
+    language: str | None = None,
+    private_master_note: str = "",
+    extra_client_text: str = "",
+) -> ClientProfile:
     details = validate_client_profile_details(
         partner=partner,
         has_telegram_identity=False,
@@ -311,7 +347,11 @@ def update_client_profile(
     private_master_note: str = "",
     extra_client_text: str = "",
 ) -> ClientProfile:
-    """Update only partner-editable client data under a row lock."""
+    """Update only partner-editable client data under a row lock.
+
+    The owner, or a team member whose ``clients.view`` covers this client (``own``: the client
+    has a booking on the member's calendar).
+    """
 
     with transaction.atomic():
         profile = (
@@ -319,7 +359,7 @@ def update_client_profile(
             .select_related("partner", "telegram_identity")
             .get(id=client_profile.id)
         )
-        ensure_partner_access(actor, profile.partner)
+        ensure_client_permission(actor, profile, "clients.view")
         details = validate_client_profile_details(
             partner=profile.partner,
             has_telegram_identity=profile.has_telegram_identity,

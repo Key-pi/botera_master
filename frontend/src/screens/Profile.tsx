@@ -2,8 +2,9 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, call } from "../api/client";
-import { Button, Field, Notice, Screen, Segmented } from "../components/ui";
+import { Button, Field, Notice, Row, Screen, Section, Segmented } from "../components/ui";
 import { errorMessage, LANGUAGES, useI18n, type Language } from "../i18n";
+import { useNavigation } from "../shared/navigation";
 import { useSession } from "../shared/session";
 
 const LANGUAGE_NAMES: Record<Language, string> = { uk: "Українська", ru: "Русский", en: "English" };
@@ -11,6 +12,7 @@ const LANGUAGE_NAMES: Record<Language, string> = { uk: "Українська", r
 export function Profile() {
   const { language, t } = useI18n();
   const { me, refreshMe, platform } = useSession();
+  const { push } = useNavigation();
   const [name, setName] = useState(me.client?.display_name ?? "");
   const [phone, setPhone] = useState("");
   const [chosenLanguage, setChosenLanguage] = useState(me.language);
@@ -30,6 +32,14 @@ export function Profile() {
 
   return (
     <Screen title={t("profile.title")}>
+      <Section>
+        <Row
+          title={t("chat.writeTo", { name: me.partner.name })}
+          subtitle={t("chat.writeHint")}
+          chevron
+          onClick={() => push({ name: "clientMessages" })}
+        />
+      </Section>
       <Field label={t("profile.name")}>
         <input
           className="input"

@@ -828,3 +828,57 @@ select.input {
   .success-mark path { animation: none; stroke-dashoffset: 0; }
   .button, .ticket-link, .card-link, .date-chip, .time-chip, .tl-appointment, .tab .icon { transition: none; }
 }
+
+/* Salon tab -------------------------------------------------------------- */
+
+.salon-term + .salon-term { border-top: 1px solid var(--ring); }
+.salon-term-fields { padding: 0 16px 12px; }
+.salon-term-fields > .button-plain { padding-left: 0; padding-right: 0; }
+.salon-term > .small { display: block; padding: 0 16px 10px; }
+.salon-link {
+  display: block;
+  padding: 10px 12px;
+  border-radius: var(--r-sm, 10px);
+  background: var(--accent-soft);
+  font-size: var(--fs-sub);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.salon-penalty-detail { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.salon-period { justify-content: space-between; align-items: center; }
+.salon-big { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.salon-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Conversations -------------------------------------------------------- */
+
+.chat { display: flex; flex-direction: column; gap: 8px; }
+.chat-bubble {
+  align-self: flex-start;
+  max-width: 82%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 16px 16px 16px 6px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--ring);
+}
+.chat-bubble-mine {
+  align-self: flex-end;
+  border-radius: 16px 16px 6px 16px;
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+.chat-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-meta { font-size: var(--fs-cap); color: var(--quiet); }
+.chat-composer {
+  position: sticky;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--ring);
+}

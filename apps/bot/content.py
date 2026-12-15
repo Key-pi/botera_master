@@ -384,6 +384,13 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         placeholders=("partner_name", "date", "time", "services", "reason"),
     ),
     _definition(
+        "appointment.master_changed",
+        uk="{partner_name}: ваш запис {date} о {time} ({services}) тепер в іншого майстра. Час і ціна ті самі.",
+        ru="{partner_name}: ваша запись {date} в {time} ({services}) теперь у другого мастера. Время и цена те же.",
+        en="{partner_name}: your booking on {date} at {time} ({services}) is now with another master. The time and price stay the same.",
+        placeholders=("partner_name", "date", "time", "services"),
+    ),
+    _definition(
         "appointment.corrected_to_cancelled_by_client",
         uk="{partner_name} виправив статус запису {date} о {time}, {services}: тепер він позначений як скасований вами. {reason}",
         ru="{partner_name} исправил статус записи {date} в {time}, {services}: теперь она отмечена как отменённая вами. {reason}",
@@ -588,6 +595,48 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         ru="Язык мастера изменён: {language}.",
         en="Master language changed to {language}.",
         placeholders=("language",),
+        editable=False,
+    ),
+    _definition(
+        "master.workspace_move_choose",
+        uk=(
+            "Кому передати запис клієнта {client_name} на {date} о {time}? "
+            "Час, послуги й ціна не зміняться."
+        ),
+        ru=(
+            "Кому передать запись клиента {client_name} на {date} в {time}? "
+            "Время, услуги и цена не изменятся."
+        ),
+        en=(
+            "Who should take {client_name}'s booking on {date} at {time}? "
+            "The time, services and price stay the same."
+        ),
+        placeholders=("client_name", "date", "time"),
+        editable=False,
+    ),
+    _definition(
+        "master.workspace_move_confirm",
+        uk=(
+            "Передати запис клієнта {client_name} на {date} о {time} майстру {master_name}? "
+            "Клієнт отримає повідомлення."
+        ),
+        ru=(
+            "Передать запись клиента {client_name} на {date} в {time} мастеру {master_name}? "
+            "Клиент получит сообщение."
+        ),
+        en=(
+            "Give {client_name}'s booking on {date} at {time} to {master_name}? "
+            "The client will get a message."
+        ),
+        placeholders=("client_name", "date", "time", "master_name"),
+        editable=False,
+    ),
+    _definition(
+        "master.workspace_move_done",
+        uk="Запис передано майстру {master_name}.",
+        ru="Запись передана мастеру {master_name}.",
+        en="The booking is now with {master_name}.",
+        placeholders=("master_name",),
         editable=False,
     ),
     _definition(
@@ -974,6 +1023,13 @@ SYSTEM_TEMPLATE_DEFINITIONS: tuple[TemplateDefinition, ...] = (
         en="No times remain available on {date}. Choose another date.",
         placeholders=("date",),
         editable=False,
+    ),
+    _definition(
+        "master.appointment_assigned",
+        uk="Вам передали запис: {client_name}, {date} о {time}, {services}.",
+        ru="Вам передали запись: {client_name}, {date} в {time}, {services}.",
+        en="A booking was handed to you: {client_name}, {date} at {time}, {services}.",
+        placeholders=("client_name", "date", "time", "services"),
     ),
     _definition(
         "master.client_cancelled_appointment",

@@ -21,12 +21,6 @@ lists defaults Claude proposed (a master is a calendar resource with a non-admin
 one master per visit, "any free master" assigns the first free master in the salon's order, a
 reschedule keeps the master, one location); each may change before its phase starts.
 
-- Owner side in the Mini App (planned 2026-12-11, `MINI_APP_PLAN.md` > Phases): which sections
-  come first (proposed: masters and their services, then clients, then finance, then booking
-  and bot settings); what stays web-only (proposed: bot token and content texts, broadcasts,
-  data imports); whether it is one app with an owner tab or a separate entry button. Since
-  2026-12-11 these screens follow team roles (`team.permissions`), so an administrator with a
-  salon right can use them too.
 - Before the store apps (phase 6): one Botera app or a branded app per partner (Apple accepts
   template apps only from the content provider, guideline 4.2.6); the login method without
   Telegram; in-app account deletion, which Apple requires and which reopens the deferred
@@ -51,6 +45,14 @@ Still open:
 - Global broadcast safety limits and alerting thresholds beyond the worker health dashboard.
 
 ## Resolved During Later Consistency Passes
+
+- 2026-12-15: The owner side of the Mini App is a tab in the same app; sections in the order
+  masters and services, clients, finance, booking and bot settings; the bot token, content
+  texts, broadcasts and imports stay web-only (user's answers to the proposed defaults).
+
+- 2026-12-15: Moving a booking to another master keeps the booking's price and duration, as in
+  the admin, and the move is offered in the bot and the Mini App too, through the same service
+  (user: "вариант А - как в админке", "да делать").
 
 - 2026-12-11: Partners can give the Mini App their own main color and a light background tint
   in admin (user: "что б партнеры могли чуть в свои цвета мини апп приводить"); light or dark
