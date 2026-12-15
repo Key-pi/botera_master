@@ -1347,6 +1347,17 @@
             "title": "Is Near Fit",
             "type": "boolean"
           },
+          "master_id": {
+            "default": "",
+            "description": "The salon master of the booking",
+            "title": "Master Id",
+            "type": "string"
+          },
+          "master_name": {
+            "default": "",
+            "title": "Master Name",
+            "type": "string"
+          },
           "service_names": {
             "items": {
               "type": "string"
@@ -4604,6 +4615,22 @@
               "default": 1,
               "title": "Page",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "master",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Master"
             }
           }
         ],

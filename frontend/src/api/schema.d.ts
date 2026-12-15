@@ -1501,6 +1501,17 @@ export interface components {
             id: string;
             /** Is Near Fit */
             is_near_fit: boolean;
+            /**
+             * Master Id
+             * @description The salon master of the booking
+             * @default
+             */
+            master_id: string;
+            /**
+             * Master Name
+             * @default
+             */
+            master_name: string;
             /** Service Names */
             service_names: string[];
             /** Start At */
@@ -3580,6 +3591,7 @@ export interface operations {
             query?: {
                 period?: string;
                 page?: number;
+                master?: string | null;
             };
             header?: never;
             path?: never;

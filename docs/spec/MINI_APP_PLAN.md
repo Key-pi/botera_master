@@ -446,6 +446,9 @@ allows, and penalties need the penalty right. `GET /master/calendar?master=<id>`
 master's calendar (default: own calendar, else the salon's first master); without the bookings
 right it shows hours only, and `can_edit_hours` says whether the person may change them.
 Schedule writes (`windows`, `blocked`, template apply, copy) take the same `master` query.
+The working lists name each booking's master (`master_id`, `master_name`) and take an optional
+`master` query that narrows them to one calendar the role may see (salons phase 4); the app
+shows a strip with "All masters" above a list when there are several.
 The app shows a strip of masters above the calendar when there are several, hides Requests and
 Bookings without the bookings right and Schedule without the hours right, and the bot offers
 members the app button.

@@ -979,3 +979,103 @@ def _appointment_fits_availability(
 
 def _local_midnight_utc(*, day: date, zone) -> datetime:
     return datetime.combine(day, time.min, tzinfo=zone).astimezone(datetime_timezone.utc)
+
+
+@dataclass(frozen=True, slots=True)
+class SalonDayBlock:
+    """One record placed on the salon day grid (positions in % of the day's span)."""
+
+    kind: str  # "availability", "blocked", or "appointment"
+    record: object
+    start_at: datetime
+    end_at: datetime
+    top: float
+    height: float
+
+    @property
+    def is_short(self) -> bool:
+        """Under 45 minutes: the grid shows it on one line."""
+
+        return self.end_at - self.start_at < timedelta(minutes=45)
+
+
+@dataclass(frozen=True, slots=True)
+class SalonDayColumn:
+    master: BookingResource
+    blocks: tuple[SalonDayBlock, ...]
+    appointment_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class SalonDay:
+    day: date
+    start_hour: int
+    end_hour: int
+    hours: tuple[int, ...]
+    columns: tuple[SalonDayColumn, ...]
+
+
+SALON_DAY_DEFAULT_HOURS = (9, 20)
+
+
+def salon_day_for_partner(
+    *, partner: Partner, day: date, now: datetime | None = None
+) -> SalonDay:
+    """Every active master's working hours, blocked time and bookings for one local day.
+
+    The grid spans the earliest start to the latest end of the day (at least 9:00-20:00), so
+    the owner sees the whole salon at once (salons phase 4).
+    """
+
+    columns = []
+    for master in active_booking_resources_for_partner(partner):
+        snapshot = partner_calendar_snapshot(
+            partner=partner,
+            booking_resource=master,
+            selected_date=day,
+            view=CALENDAR_VIEW_DAY,
+            now=now,
+        )
+        entries = snapshot.days[0].entries if snapshot.days else ()
+        columns.append((master, entries))
+
+    zone = get_zone(partner.timezone)
+    start_hour, end_hour = SALON_DAY_DEFAULT_HOURS
+    for _master, entries in columns:
+        for entry in entries:
+            local_start = entry.display_start_at.astimezone(zone)
+            local_end = entry.display_end_at.astimezone(zone)
+            start_hour = min(start_hour, local_start.hour)
+            end_hour = max(
+                end_hour,
+                24 if local_end.date() > day else local_end.hour + (1 if local_end.minute else 0),
+            )
+    day_start = _local_midnight_utc(day=day, zone=zone) + timedelta(hours=start_hour)
+    span_minutes = (end_hour - start_hour) * 60
+
+    def place(entry) -> SalonDayBlock:
+        start_offset = (entry.display_start_at - day_start).total_seconds() / 60
+        length = (entry.display_end_at - entry.display_start_at).total_seconds() / 60
+        return SalonDayBlock(
+            kind=entry.kind,
+            record=entry.record,
+            start_at=entry.display_start_at,
+            end_at=entry.display_end_at,
+            top=round(max(start_offset, 0) / span_minutes * 100, 3),
+            height=round(max(length, 15) / span_minutes * 100, 3),
+        )
+
+    return SalonDay(
+        day=day,
+        start_hour=start_hour,
+        end_hour=end_hour,
+        hours=tuple(range(start_hour, end_hour)),
+        columns=tuple(
+            SalonDayColumn(
+                master=master,
+                blocks=tuple(place(entry) for entry in entries),
+                appointment_count=sum(1 for entry in entries if entry.kind == "appointment"),
+            )
+            for master, entries in columns
+        ),
+    )

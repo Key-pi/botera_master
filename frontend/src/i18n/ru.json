@@ -234,5 +234,7 @@
   "errors.confirm_conflicts": "Изменение оставит подтверждённые записи вне рабочего времени.",
   "errors.default": "Что-то пошло не так. Попробуйте ещё раз.",
   "master.calendarOf": "Чей календарь",
-  "master.you": "вы"
+  "master.you": "вы",
+  "master.allMasters": "Все мастера",
+  "master.listOf": "Чьи записи"
 }

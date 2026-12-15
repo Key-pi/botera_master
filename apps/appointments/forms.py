@@ -217,6 +217,30 @@ class AppointmentStatusAdminForm(forms.Form):
         return reason
 
 
+class AppointmentMoveToMasterAdminForm(forms.Form):
+    """Give a booking to another master of the salon (time, services and price stay)."""
+
+    booking_resource = forms.ModelChoiceField(
+        label=_("New master"),
+        queryset=BookingResource.objects.none(),
+        empty_label=None,
+        help_text=_("Only masters who do every service of this booking are listed."),
+    )
+    reason = forms.CharField(
+        label=_("Reason"),
+        required=False,
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text=_("For the activity log only; the client is not shown it."),
+    )
+
+    def __init__(self, *args, masters=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["booking_resource"].queryset = BookingResource.objects.filter(
+            id__in=[master.id for master in masters]
+        ).order_by("sort_order", "name")
+
+
 class AppointmentPrivateNoteAdminForm(forms.Form):
     """Edit the master-only note of one appointment."""
 

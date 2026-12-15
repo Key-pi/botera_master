@@ -166,6 +166,10 @@ class ScheduledNotification(PartnerBoundModel, RetainUntilModel):
             "client_schedule_conflict_reschedule_request",
             _("Client schedule-conflict reschedule request"),
         )
+        CLIENT_APPOINTMENT_MASTER_CHANGED = (
+            "client_appointment_master_changed",
+            _("Client appointment moved to another master"),
+        )
         MASTER_BOOKING_REQUEST = "master_booking_request", _("Master booking request")
         MASTER_CLIENT_BOOKED_APPOINTMENT = (
             "master_client_booked_appointment",
@@ -178,6 +182,10 @@ class ScheduledNotification(PartnerBoundModel, RetainUntilModel):
         MASTER_CLIENT_CANCELLED_APPOINTMENT = (
             "master_client_cancelled_appointment",
             _("Master client-cancelled appointment"),
+        )
+        MASTER_APPOINTMENT_ASSIGNED = (
+            "master_appointment_assigned",
+            _("Master booking handed over"),
         )
         MASTER_CLIENT_REQUESTED_RESCHEDULE = (
             "master_client_requested_reschedule",

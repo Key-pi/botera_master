@@ -3782,7 +3782,7 @@ msgstr "Відкрийте налаштування партнера"
 
 #: apps/partners/views.py:129
 msgid "Open catalog"
-msgstr "Відкритий каталог"
+msgstr "Відкрити каталог"
 
 #: apps/partners/views.py:130 templates/partners/dashboard.html:389
 msgid "Open calendar"
@@ -4149,7 +4149,7 @@ msgstr "додому"
 #: templates/admin/appointments/appointment/penalty_form.html:83
 #: templates/admin/appointments/appointment/status_form.html:86
 msgid "Starts"
-msgstr "Запускається"
+msgstr "Початок"
 
 #: templates/admin/appointments/appointment/create_penalty_form.html:73
 msgid "Configured penalty"
@@ -4491,7 +4491,7 @@ msgstr "Застосувати шаблон"
 #: templates/partners/setup.html:171 templates/schedule/calendar.html:594
 #: templates/schedule/calendar.html:610 templates/schedule/conflicts.html:268
 msgid "Open"
-msgstr "відкритий"
+msgstr "Відкрити"
 
 #: templates/bot/workspace.html:552 templates/finance/report.html:284
 #: templates/partners/dashboard.html:273 templates/schedule/calendar.html:569
@@ -4975,7 +4975,7 @@ msgstr "Швидке додавання"
 
 #: templates/schedule/calendar.html:557
 msgid "Open availability"
-msgstr "Відкрита доступність"
+msgstr "Відкрити доступність"
 
 #: templates/schedule/calendar.html:560
 msgid "Block time"
@@ -5023,7 +5023,7 @@ msgstr "Скасувати запис"
 
 #: templates/schedule/calendar.html:730
 msgid "Open client"
-msgstr "Відкритий клієнт"
+msgstr "Відкрити клієнта"
 
 #: templates/schedule/calendar.html:731
 msgid "Open full record"
@@ -5067,11 +5067,11 @@ msgstr "Легенда календаря"
 
 #: templates/schedule/calendar.html:831 templates/schedule/calendar.html:895
 msgid "Available"
-msgstr "в наявності"
+msgstr "Робочий час"
 
 #: templates/schedule/calendar.html:832 templates/schedule/calendar.html:905
 msgid "Blocked"
-msgstr "заблоковано"
+msgstr "Заблоковано"
 
 #: templates/schedule/calendar.html:835
 msgid "Conflict"
@@ -5104,7 +5104,7 @@ msgstr "Попередній тиждень"
 
 #: templates/schedule/calendar.html:858
 msgid "Next day"
-msgstr "Наступного дня"
+msgstr "Наступний день"
 
 #: templates/schedule/calendar.html:858
 msgid "Next month"
@@ -6313,3 +6313,150 @@ msgstr[3] "%(counter)s людини мають цю роль"
 
 msgid "No access"
 msgstr "Немає доступу"
+
+msgid "Salon day"
+msgstr "День салону"
+
+msgid "Every master's working hours and bookings for one day, side by side. Open a booking to see its card and actions."
+msgstr "Робочі години й записи всіх майстрів за один день поруч. Відкрийте запис, щоб побачити його картку й дії."
+
+msgid "No active masters."
+msgstr "Немає активних майстрів."
+
+msgid "Move to another master"
+msgstr "Передати іншому майстру"
+
+msgid "New master"
+msgstr "Новий майстер"
+
+msgid "Only masters who do every service of this booking are listed."
+msgstr "У списку лише майстри, які роблять усі послуги цього запису."
+
+msgid "For the activity log only; the client is not shown it."
+msgstr "Лише для журналу дій; клієнт цього не бачить."
+
+msgid "Only a future requested or confirmed booking in a salon can be moved."
+msgstr "Передати можна лише майбутній запис у салоні, що очікує підтвердження або вже підтверджений."
+
+#, python-format
+msgid "Moved to %(master)s. The client is told whose booking it is now."
+msgstr "Передано майстру %(master)s. Клієнт отримає повідомлення, у кого тепер його запис."
+
+msgid "Master now"
+msgstr "Зараз у майстра"
+
+msgid "The booking keeps its time, services and price. The new master must do every service, work at that time and be free. The client gets a message naming the new master."
+msgstr "Час, послуги й ціна запису не змінюються. Новий майстер має робити всі послуги, працювати в цей час і бути вільним. Клієнт отримає повідомлення з іменем нового майстра."
+
+msgid "No other active master does every service of this booking."
+msgstr "Жоден інший активний майстер не робить усіх послуг цього запису."
+
+msgid "Move booking"
+msgstr "Передати запис"
+
+msgid "By master"
+msgstr "За майстрами"
+
+msgid "No-shows"
+msgstr "Неявки"
+
+msgid "Services of completed visits and of upcoming confirmed bookings. Penalties and expenses stay salon-wide."
+msgstr "Послуги завершених візитів і майбутніх підтверджених записів. Штрафи й витрати рахуються на весь салон."
+
+msgid "Client appointment moved to another master"
+msgstr "Запис клієнта передано іншому майстру"
+
+msgid "Master booking handed over"
+msgstr "Майстру передали запис"
+
+msgid "Choose an active master of this salon."
+msgstr "Виберіть активного майстра цього салону."
+
+msgid "Keep the reason under 500 characters."
+msgstr "Причина має бути коротшою за 500 символів."
+
+msgid "The booking is already with this master."
+msgstr "Запис уже в цього майстра."
+
+msgid "Only a future requested or confirmed booking can be moved."
+msgstr "Передати можна лише майбутній запис, що очікує підтвердження або вже підтверджений."
+
+msgid "Cancel the pending proposal before moving this booking."
+msgstr "Скасуйте пропозицію, що очікує відповіді, перш ніж передавати запис."
+
+msgid "This master does not do every service of the booking."
+msgstr "Цей майстер робить не всі послуги запису."
+
+msgid "This master has another booking then."
+msgstr "У цього майстра на цей час інший запис."
+
+msgid "This master's time is blocked then."
+msgstr "Цей час у майстра заблоковано."
+
+msgid "This master does not work at that time."
+msgstr "Цей майстер не працює в цей час."
+
+#, python-format
+msgid "%(counter)s booking"
+msgid_plural "%(counter)s bookings"
+msgstr[0] "%(counter)s запис"
+msgstr[1] "%(counter)s записи"
+msgstr[2] "%(counter)s записів"
+msgstr[3] "%(counter)s запису"
+
+msgid "Expected revenue"
+msgstr "Очікуваний дохід"
+
+msgid "Appointment moved to another master"
+msgstr "Запис передано іншому майстру"
+
+msgid "Private note changed"
+msgstr "Приватну нотатку змінено"
+
+msgid "Bot menus changed"
+msgstr "Меню бота змінено"
+
+msgid "Mini App colors changed"
+msgstr "Кольори міні-застосунку змінено"
+
+msgid "Mini App settings changed"
+msgstr "Налаштування міні-застосунку змінено"
+
+msgid "Mini App texts changed"
+msgstr "Тексти міні-застосунку змінено"
+
+msgid "Client profiles merged"
+msgstr "Профілі клієнтів об'єднано"
+
+msgid "Master added"
+msgstr "Майстра додано"
+
+msgid "Master changed"
+msgstr "Майстра змінено"
+
+msgid "Master's services changed"
+msgstr "Послуги майстра змінено"
+
+msgid "Team member added"
+msgstr "Учасника команди додано"
+
+msgid "Team member changed"
+msgstr "Учасника команди змінено"
+
+msgid "Team invitation created"
+msgstr "Запрошення до команди створено"
+
+msgid "Team member joined"
+msgstr "Учасник приєднався до команди"
+
+msgid "Team member's Telegram disconnected"
+msgstr "Telegram учасника команди відключено"
+
+msgid "Role created"
+msgstr "Роль створено"
+
+msgid "Role changed"
+msgstr "Роль змінено"
+
+msgid "Role deleted"
+msgstr "Роль видалено"

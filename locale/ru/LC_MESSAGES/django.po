@@ -4139,7 +4139,7 @@ msgstr "Главная"
 #: templates/admin/appointments/appointment/penalty_form.html:83
 #: templates/admin/appointments/appointment/status_form.html:86
 msgid "Starts"
-msgstr "Начинается"
+msgstr "Начало"
 
 #: templates/admin/appointments/appointment/create_penalty_form.html:73
 msgid "Configured penalty"
@@ -5057,7 +5057,7 @@ msgstr "Легенда календаря"
 
 #: templates/schedule/calendar.html:831 templates/schedule/calendar.html:895
 msgid "Available"
-msgstr "Доступно"
+msgstr "Рабочее время"
 
 #: templates/schedule/calendar.html:832 templates/schedule/calendar.html:905
 msgid "Blocked"
@@ -6303,3 +6303,150 @@ msgstr[3] "%(counter)s человека с этой ролью"
 
 msgid "No access"
 msgstr "Нет доступа"
+
+msgid "Salon day"
+msgstr "День салона"
+
+msgid "Every master's working hours and bookings for one day, side by side. Open a booking to see its card and actions."
+msgstr "Рабочие часы и записи всех мастеров за один день рядом. Откройте запись, чтобы увидеть её карточку и действия."
+
+msgid "No active masters."
+msgstr "Нет активных мастеров."
+
+msgid "Move to another master"
+msgstr "Передать другому мастеру"
+
+msgid "New master"
+msgstr "Новый мастер"
+
+msgid "Only masters who do every service of this booking are listed."
+msgstr "В списке только мастера, которые делают все услуги этой записи."
+
+msgid "For the activity log only; the client is not shown it."
+msgstr "Только для журнала действий; клиент этого не видит."
+
+msgid "Only a future requested or confirmed booking in a salon can be moved."
+msgstr "Передать можно только будущую запись в салоне, ожидающую подтверждения или уже подтверждённую."
+
+#, python-format
+msgid "Moved to %(master)s. The client is told whose booking it is now."
+msgstr "Передано мастеру %(master)s. Клиент получит сообщение, у кого теперь его запись."
+
+msgid "Master now"
+msgstr "Сейчас у мастера"
+
+msgid "The booking keeps its time, services and price. The new master must do every service, work at that time and be free. The client gets a message naming the new master."
+msgstr "Время, услуги и цена записи не меняются. Новый мастер должен делать все услуги, работать в это время и быть свободным. Клиент получит сообщение с именем нового мастера."
+
+msgid "No other active master does every service of this booking."
+msgstr "Ни один другой активный мастер не делает все услуги этой записи."
+
+msgid "Move booking"
+msgstr "Передать запись"
+
+msgid "By master"
+msgstr "По мастерам"
+
+msgid "No-shows"
+msgstr "Неявки"
+
+msgid "Services of completed visits and of upcoming confirmed bookings. Penalties and expenses stay salon-wide."
+msgstr "Услуги завершённых визитов и будущих подтверждённых записей. Штрафы и расходы считаются на весь салон."
+
+msgid "Client appointment moved to another master"
+msgstr "Запись клиента передана другому мастеру"
+
+msgid "Master booking handed over"
+msgstr "Мастеру передали запись"
+
+msgid "Choose an active master of this salon."
+msgstr "Выберите активного мастера этого салона."
+
+msgid "Keep the reason under 500 characters."
+msgstr "Причина должна быть короче 500 символов."
+
+msgid "The booking is already with this master."
+msgstr "Запись уже у этого мастера."
+
+msgid "Only a future requested or confirmed booking can be moved."
+msgstr "Передать можно только будущую запись, ожидающую подтверждения или уже подтверждённую."
+
+msgid "Cancel the pending proposal before moving this booking."
+msgstr "Отмените предложение, ожидающее ответа, прежде чем передавать запись."
+
+msgid "This master does not do every service of the booking."
+msgstr "Этот мастер делает не все услуги записи."
+
+msgid "This master has another booking then."
+msgstr "У этого мастера на это время другая запись."
+
+msgid "This master's time is blocked then."
+msgstr "Это время у мастера заблокировано."
+
+msgid "This master does not work at that time."
+msgstr "Этот мастер не работает в это время."
+
+#, python-format
+msgid "%(counter)s booking"
+msgid_plural "%(counter)s bookings"
+msgstr[0] "%(counter)s запись"
+msgstr[1] "%(counter)s записи"
+msgstr[2] "%(counter)s записей"
+msgstr[3] "%(counter)s записи"
+
+msgid "Expected revenue"
+msgstr "Ожидаемая выручка"
+
+msgid "Appointment moved to another master"
+msgstr "Запись передана другому мастеру"
+
+msgid "Private note changed"
+msgstr "Личная заметка изменена"
+
+msgid "Bot menus changed"
+msgstr "Меню бота изменено"
+
+msgid "Mini App colors changed"
+msgstr "Цвета мини-приложения изменены"
+
+msgid "Mini App settings changed"
+msgstr "Настройки мини-приложения изменены"
+
+msgid "Mini App texts changed"
+msgstr "Тексты мини-приложения изменены"
+
+msgid "Client profiles merged"
+msgstr "Профили клиентов объединены"
+
+msgid "Master added"
+msgstr "Мастер добавлен"
+
+msgid "Master changed"
+msgstr "Мастер изменён"
+
+msgid "Master's services changed"
+msgstr "Услуги мастера изменены"
+
+msgid "Team member added"
+msgstr "Участник команды добавлен"
+
+msgid "Team member changed"
+msgstr "Участник команды изменён"
+
+msgid "Team invitation created"
+msgstr "Приглашение в команду создано"
+
+msgid "Team member joined"
+msgstr "Участник присоединился к команде"
+
+msgid "Team member's Telegram disconnected"
+msgstr "Telegram участника команды отключён"
+
+msgid "Role created"
+msgstr "Роль создана"
+
+msgid "Role changed"
+msgstr "Роль изменена"
+
+msgid "Role deleted"
+msgstr "Роль удалена"

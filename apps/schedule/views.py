@@ -17,6 +17,7 @@ from django.utils.translation import ngettext
 
 from apps.accounts.selectors import partner_is_read_only_for_user
 from apps.appointments.actions import appointment_actions
+from apps.appointments.master_moves import appointment_allows_master_move
 from apps.appointments.models import Appointment
 from apps.appointments.selectors import appointment_for_booking_resource_by_id
 from apps.partners.selectors import visible_partners_for_user
@@ -38,6 +39,7 @@ from apps.schedule.selectors import (
     master_in_partners,
     master_service_rows,
     partner_calendar_snapshot,
+    salon_day_for_partner,
     upcoming_schedule_conflicts_for_partner,
 )
 from apps.schedule.services import (
@@ -571,6 +573,10 @@ def _calendar_appointment_actions(*, request, appointment):
             actions.can_change_directly,
             "admin:appointments_appointment_direct_change",
         ),
+        "move_master_url": change_url_if(
+            appointment_allows_master_move(appointment),
+            "admin:appointments_appointment_move_master",
+        ),
         "confirm_url": status_target_url(Appointment.Status.CONFIRMED),
         "cancel_url": status_target_url(Appointment.Status.CANCELLED_BY_MASTER),
         "complete_url": status_target_url(Appointment.Status.COMPLETED),
@@ -849,3 +855,34 @@ def _parse_uuid(raw_value: str, *, message: str) -> UUID:
         return UUID(raw_value)
     except (TypeError, ValueError) as exc:
         raise Http404(message) from exc
+
+
+@staff_member_required
+def team_day(request):
+    """One day of the whole salon: a column per master (salons phase 4)."""
+
+    partners = tuple(visible_partners_for_user(request.user).order_by("name", "id"))
+    selected_partner = _selected_partner(request=request, partners=partners)
+    selected_date = _selected_calendar_date(request=request, partner=selected_partner)
+    salon_day = (
+        salon_day_for_partner(partner=selected_partner, day=selected_date)
+        if selected_partner is not None
+        else None
+    )
+    today = (
+        timezone.localdate(timezone=get_zone(selected_partner.timezone))
+        if selected_partner is not None
+        else None
+    )
+    context = {
+        **admin.site.each_context(request),
+        "title": _("Salon day"),
+        "partners": partners,
+        "selected_partner": selected_partner,
+        "selected_date": selected_date,
+        "previous_date": selected_date - timedelta(days=1),
+        "next_date": selected_date + timedelta(days=1),
+        "today": today,
+        "salon_day": salon_day,
+    }
+    return TemplateResponse(request, "schedule/team_day.html", context)

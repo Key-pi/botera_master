@@ -1,6 +1,6 @@
 # BoteraMaster Architecture Decisions
 
-Status: finalized architecture-decision backlog, last updated on 2026-12-11; the decisions below
+Status: finalized architecture-decision backlog, last updated on 2026-12-15; the decisions below
 are implemented. The deferred list was reconciled with the implementation on 2026-11-14 and
 2026-12-10; the Channel Parity section (2026-12-10) maps each operation to its service for the
 bot, admin, and the Mini App.
@@ -498,12 +498,14 @@ Rules for every channel, the Mini App included:
 | Team and roles (people, rights, invitations) | `team.services.add_team_member`, `update_team_member`, `create_team_invite`, `accept_team_invite`, `create_role`, `update_role`; rights checked by `team.access.team_access_for_user` / `ensure_team_permission` | `/start team_…` links Telegram; the workspace by role; work notifications by role (`team.routing`) | Team pages (`/partner/team/`) | `/me` `staff`; the master side by role |
 | Salon masters (add, edit, switch off) | `schedule.services.create_master`, `update_master`; read by `schedule.selectors.booking_resources_for_partner`, `master_in_partners` | — (phase 3) | Masters page (`/partner/calendar/masters/`) | — (phase 2) |
 | Services per master (performs, own price and duration) | `schedule.services.set_master_service_terms`; read by `schedule.selectors.master_service_terms`, `masters_for_services` | — (phase 2) | Master page | catalog `?master=` |
+| Salon day (every master side by side) | `schedule.selectors.salon_day_for_partner` | — | Salon day (`/partner/calendar/day/`) | the calendar's master strip; lists filter by `master` and name it (`master_name`) |
+| Move a booking to another master (time, services and price kept) | `appointments.master_moves.move_appointment_to_master`; who fits `masters_for_move`; when offered `appointment_allows_master_move` | — | booking card > Move to another master | — |
 | Booking with a master or any master | `appointments.client_booking.build_booking_summary`, `available_booking_dates`, `available_booking_slots` (`booking_resource` or `any_master`), `booking_masters_for_services`, `resolve_booking_master`, `confirm_client_booking` | yes (`bot.booking` master step, `bk:masters` / `bk:master:<token>`; messages name the master: `bot.services.appointment_master_line`, `bot.delivery._with_master_line`) | manual appointments pick a calendar | `/client/booking/masters`, `master` / `master_id` on dates, slots, summary, booking |
 | Mini App colors | `bot.services.update_mini_app_look`; read by `bot.selectors.mini_app_settings_for_partner` | — | Bot workspace > Mini App > Colors | `/me` returns `accent_color`, `tint_background`; the app applies them |
 | Bot content overrides | `bot.services.set_partner_template_override`, `reset_partner_template_override`, `validate_partner_template_override` | — | yes | planned |
 | Bot token, launch, pause, connection check, master contacts | `bot.services.set_bot_token`, `activate_partner_bot`, `set_bot_status`, `check_bot_connection`, `create_master_contact_link`, `bind_master_contact_from_start_payload`, `update_master_contact` | binding through the signed `/start` link | yes | planned |
 | Broadcasts | `broadcasts.services` (`create_broadcast_campaign`, `update_broadcast_campaign`, `queue_broadcast_campaign`, `cancel_broadcast_campaign`, templates) | — | yes | planned |
-| Finance report and expenses | `finance.selectors.finance_report_for_partner`; `finance.services.create_expense`, `update_expense`, `delete_expense` | — | yes | planned |
+| Finance report and expenses | `finance.selectors.finance_report_for_partner`, by master `finance_report_by_master`; `finance.services.create_expense`, `update_expense`, `delete_expense` | — | yes | planned |
 | Activity history of an appointment or client | `audit.selectors.recent_audit_events_for_targets`, `audit.presentation.local_activity_rows` | — | yes | planned |
 
 A dash means the channel does not offer the operation yet; adding it there means calling

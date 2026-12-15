@@ -234,5 +234,7 @@
   "errors.confirm_conflicts": "The change would leave confirmed bookings outside working hours.",
   "errors.default": "Something went wrong. Please try again.",
   "master.calendarOf": "Whose calendar",
-  "master.you": "you"
+  "master.you": "you",
+  "master.allMasters": "All masters",
+  "master.listOf": "Whose bookings"
 }

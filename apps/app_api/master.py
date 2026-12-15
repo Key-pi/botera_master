@@ -196,15 +196,21 @@ def calendar(
     response={200: MasterAppointmentPageOut, **ERRORS},
     summary="Working list: requests, today, tomorrow, or upcoming",
 )
-def appointment_list(request, period: str = PARTNER_LIST_REQUESTS, page: int = 1):
+def appointment_list(
+    request, period: str = PARTNER_LIST_REQUESTS, page: int = 1, master: str | None = None
+):
     access = staff_access(request.auth)
     if period not in WORKING_LISTS:
         raise ValidationError({"period": "Use requests, today, tomorrow, or upcoming."})
+    resource_ids = access.resource_ids("bookings.view")
+    if master:
+        # A salon's lists narrowed to one master (only a calendar the role may see).
+        resource_ids = {selected_calendar(request, master, codes=("bookings.view",)).id}
     paginator = Paginator(
         partner_appointment_list(
             partner=request.auth.partner,
             period=period,
-            booking_resource_ids=access.resource_ids("bookings.view"),
+            booking_resource_ids=resource_ids,
         ),
         LIST_PAGE_SIZE,
     )
@@ -789,6 +795,8 @@ def appointment_summary_out(appointment: Appointment) -> dict:
         "total_amount": appointment.total_amount,
         "currency": appointment.currency,
         "is_near_fit": appointment.is_near_fit,
+        "master_id": str(appointment.booking_resource_id),
+        "master_name": appointment.booking_resource.name,
     }
 
 

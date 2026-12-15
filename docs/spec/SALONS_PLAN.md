@@ -1,7 +1,7 @@
 # Salons Plan (several masters under one partner)
 
 Status: approved direction, 2026-12-11 (user: "можешь приступать к салонам", and the four
-answers recorded in `docs/discovery/DECISION_LOG.md`). Built so far: phases 1 and 2 (see
+answers recorded in `docs/discovery/DECISION_LOG.md`). Built so far: phases 1 to 4 (see
 Built So Far); each phase updates this file and the current references when it ships.
 
 ## Goal
@@ -103,7 +103,7 @@ a Channel Parity row, as for the rest of the product.
    App (built); (4) routing of requests and booking notifications to the people whose rights cover
    them (built).
 4. Owner overview: admin day view with a column per master, moving bookings between masters,
-   reports by master, the Mini App owner view with a master filter.
+   reports by master, the Mini App owner view with a master filter (built).
 5. Pilot with one salon.
 
 The owner, of a salon or a solo master, will also run the business from the Mini App (user,
@@ -222,6 +222,27 @@ Phase 3, 2026-12-11 (part 4, who is notified; `tests/test_team_routing.py`):
 - Copies are checked again when sent: a role changed in between is respected. A member's failed
   copy is not shown to the owner as a delivery problem and does not mark the owner's contact.
 - Client messages to the master (conversations) still go to the owner only.
+
+Phase 4, 2026-12-15 (the owner's overview; `tests/test_salon_owner.py`):
+
+- Salon day (`/partner/calendar/day/`, `schedule.selectors.salon_day_for_partner`): one day with a
+  column per active master, their working hours, blocked time and bookings on one time grid
+  (09:00–20:00, wider when hours or bookings fall outside). A booking opens its card in the
+  calendar. The calendar shows a Salon day tab when the salon has several masters.
+- Moving a booking to another master (`appointments.master_moves`): from the booking card in the
+  admin calendar, for a future requested or confirmed booking. The time, services, price and
+  duration stay; the new master must do every service, work at that time (with the usual
+  near-fit tolerance) and be free (no confirmed overlap, no blocked time); a pending proposal must
+  be cancelled first. The person needs the bookings manage right on both calendars. Audit event
+  `appointment.master_changed`. The client gets `appointment.master_changed` (with the master
+  line), the new master (when joined) gets `master.appointment_assigned`, the reminder before the
+  booking goes to the new master; the owner gets no handover notice. Admin only for now.
+- Finance by master (`finance.selectors.finance_report_by_master`): in a salon, the finance
+  report adds a table per master: completed visits and their services, no-shows, upcoming
+  confirmed bookings and their expected services. Penalties and expenses stay salon-wide.
+- Mini App: the lists (requests, today, tomorrow, upcoming) name each booking's master in a
+  salon and take a master filter (a strip with "All masters"); the calendar strip came with
+  phase 3 part 3.
 
 ## Not In Scope Yet
 

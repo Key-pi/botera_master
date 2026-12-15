@@ -31,7 +31,12 @@ TEAM_COPY_RIGHTS = {
     Type.MASTER_PENALTY_WAIVED: "finance.penalties",
     Type.MASTER_MORNING_DIGEST: "bookings.view",
     Type.MASTER_APPOINTMENT_REMINDER: "bookings.view",
+    Type.MASTER_APPOINTMENT_ASSIGNED: "bookings.view",
 }
+
+# Only the booking's own master gets these; the owner gets reminders for calendars without one
+# and never a handover (whoever moved the booking already knows).
+OWN_MASTER_ONLY = frozenset({Type.MASTER_APPOINTMENT_REMINDER, Type.MASTER_APPOINTMENT_ASSIGNED})
 
 
 def member_can(member: TeamMember, code: str, booking_resource_id=None) -> bool:
@@ -82,7 +87,7 @@ def team_recipients(*, partner, notification_type: str, appointment=None, penalt
         notification_type, appointment=appointment, penalty=penalty
     )
     members = list(joined_members(partner))
-    if notification_type == Type.MASTER_APPOINTMENT_REMINDER:
+    if notification_type in OWN_MASTER_ONLY:
         return [
             member
             for member in members
@@ -101,6 +106,8 @@ def team_recipients(*, partner, notification_type: str, appointment=None, penalt
 def owner_gets(*, partner, notification_type: str, appointment=None) -> bool:
     """The owner gets every master notification except reminders of a joined master's bookings."""
 
+    if notification_type == Type.MASTER_APPOINTMENT_ASSIGNED:
+        return False
     if notification_type != Type.MASTER_APPOINTMENT_REMINDER or appointment is None:
         return True
     return not team_recipients(
@@ -124,6 +131,8 @@ def member_still_receives(notification: ScheduledNotification) -> bool:
     )
     if notification.type == Type.MASTER_MORNING_DIGEST:
         return member_can(member, code)
+    if notification.type in OWN_MASTER_ONLY:
+        return resource_id is not None and member.booking_resource_id == resource_id
     if resource_id is None:
         return _grant(member, code) == SCOPE_ALL
     return member_can(member, code, resource_id)

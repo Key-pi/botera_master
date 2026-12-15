@@ -1,0 +1,135 @@
+{% extends "admin/base_site.html" %}
+{% load i18n l10n tz %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  .salon-day { display: grid; gap: 16px; }
+  .salon-day h1 { font-size: 1.5rem; margin: 0 0 6px; }
+  .salon-day-help { color: var(--body-quiet-color); margin: 0; max-width: 760px; }
+  .salon-day-nav { border-bottom: 1px solid var(--hairline-color); border-top: 1px solid var(--hairline-color); display: flex; flex-wrap: wrap; }
+  .salon-day-nav a { border-right: 1px solid var(--hairline-color); font-weight: 600; padding: 12px 14px; text-decoration: none; }
+  .salon-day-nav a[aria-current="page"] { background: var(--selected-bg); }
+  .salon-day-toolbar { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; }
+  .salon-day-date { font-size: 1.125rem; font-weight: 600; margin: 0; }
+  .salon-day-date::first-letter { text-transform: uppercase; }
+  .salon-day-period { display: flex; flex-wrap: wrap; gap: 6px; }
+  .salon-day-scroll { border: 1px solid var(--hairline-color); overflow-x: auto; }
+  .salon-day-grid { --hour: 56px; display: grid; grid-template-columns: 56px repeat(var(--columns), minmax(180px, 1fr)); min-width: calc(56px + var(--columns) * 180px); }
+  .salon-day-head { background: var(--darkened-bg); border-bottom: 1px solid var(--hairline-color); border-left: 1px solid var(--hairline-color); padding: 10px 12px; position: sticky; top: 0; z-index: 2; }
+  .salon-day-head:first-child { border-left: 0; }
+  .salon-day-head strong { display: block; }
+  .salon-day-head span { color: var(--body-quiet-color); font-size: 0.8125rem; }
+  .salon-day-axis { position: relative; }
+  .salon-day-axis span { color: var(--body-quiet-color); font-size: 0.75rem; font-variant-numeric: tabular-nums; position: absolute; right: 8px; transform: translateY(-50%); }
+  .salon-day-axis span:first-child { transform: none; }
+  .salon-day-column { background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--hour) - 1px), var(--hairline-color) calc(var(--hour) - 1px), var(--hairline-color) var(--hour)); border-left: 1px solid var(--hairline-color); position: relative; }
+  .salon-day-block { border-radius: 4px; box-sizing: border-box; left: 4px; overflow: hidden; position: absolute; right: 4px; }
+  .salon-day-block--availability { background: #edf8f1; left: 0; right: 0; border-radius: 0; }
+  .salon-day-block--blocked { background: repeating-linear-gradient(135deg, #f7eeee 0, #f7eeee 6px, #efe0e0 6px, #efe0e0 12px); color: #6d3f3f; font-size: 0.75rem; left: 0; padding: 4px 8px; right: 0; border-radius: 0; }
+  .salon-day-block--appointment { background: #edf4fb; border-left: 4px solid #3678a8; color: var(--body-fg); display: block; font-size: 0.8125rem; line-height: 1.3; padding: 4px 8px; text-decoration: none; z-index: 1; }
+  .salon-day-block--appointment:hover, .salon-day-block--appointment:focus-visible { box-shadow: 0 0 0 2px #3678a8; }
+  .salon-day-block--requested { background: #fff6dc; border-left-color: #aa7a00; }
+  .salon-day-block--completed { background: #edf7ef; border-left-color: #3f8250; }
+  .salon-day-block--no_show, .salon-day-block--cancelled_by_client, .salon-day-block--cancelled_by_master { background: #f4f4f4; border-left-color: #999; color: var(--body-quiet-color); }
+  .salon-day-block time { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .salon-day-block b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .salon-day-block--short { display: flex; gap: 6px; padding-bottom: 0; padding-top: 2px; white-space: nowrap; }
+  .salon-day-block--short b { display: inline; flex: 1; min-width: 0; }
+  .salon-day-block--short .salon-day-services { display: none; }
+  .salon-day-empty { color: var(--body-quiet-color); padding: 12px; }
+  .salon-day-legend { color: var(--body-quiet-color); display: flex; flex-wrap: wrap; font-size: 0.8125rem; gap: 6px 16px; }
+  .salon-day-legend i { border-radius: 2px; display: inline-block; height: 12px; margin-right: 6px; vertical-align: -1px; width: 12px; }
+</style>
+{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="salon-day">
+  <div>
+    <h1>{% translate "Salon day" %}{% if selected_partner %} · {{ selected_partner.name }}{% endif %}</h1>
+    <p class="salon-day-help">{% translate "Every master's working hours and bookings for one day, side by side. Open a booking to see its card and actions." %}</p>
+  </div>
+
+  {% if selected_partner %}
+    <nav class="salon-day-nav" aria-label="{% translate 'Partner workspace' %}">
+      <a href="{% url 'partners:dashboard' %}?partner={{ selected_partner.pk }}">{% translate "Dashboard" %}</a>
+      <a href="{% url 'schedule:calendar' %}?partner={{ selected_partner.pk }}">{% translate "Calendar" %}</a>
+      <a href="{% url 'schedule:team_day' %}?partner={{ selected_partner.pk }}" aria-current="page">{% translate "Salon day" %}</a>
+      <a href="{% url 'schedule:masters' %}?partner={{ selected_partner.pk }}">{% translate "Masters" %}</a>
+      <a href="{% url 'team:team' %}?partner={{ selected_partner.pk }}">{% translate "Team" %}</a>
+      <a href="{% url 'finance:report' %}?partner={{ selected_partner.pk }}">{% translate "Finance" %}</a>
+    </nav>
+
+    <div class="salon-day-toolbar">
+      <p class="salon-day-date">{{ selected_date|date:"l, j E Y" }}</p>
+      <div class="salon-day-period">
+        {% if partners|length > 1 %}
+          <form method="get">
+            <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+            <select name="partner" aria-label="{% translate 'Partner' %}" onchange="this.form.submit()">
+              {% for partner in partners %}<option value="{{ partner.pk }}"{% if partner.pk == selected_partner.pk %} selected{% endif %}>{{ partner.name }}</option>{% endfor %}
+            </select>
+          </form>
+        {% endif %}
+        <a class="button" href="?partner={{ selected_partner.pk }}&amp;date={{ previous_date|date:'Y-m-d' }}">{% translate "Previous day" %}</a>
+        {% if selected_date != today %}<a class="button" href="?partner={{ selected_partner.pk }}&amp;date={{ today|date:'Y-m-d' }}">{% translate "Today" %}</a>{% endif %}
+        <a class="button" href="?partner={{ selected_partner.pk }}&amp;date={{ next_date|date:'Y-m-d' }}">{% translate "Next day" %}</a>
+      </div>
+    </div>
+
+    <div class="salon-day-legend">
+      <span><i style="background:#edf8f1"></i>{% translate "Working hours" %}</span>
+      <span><i style="background:#efe0e0"></i>{% translate "Blocked time" %}</span>
+      <span><i style="background:#fff6dc"></i>{% translate "Requested" %}</span>
+      <span><i style="background:#edf4fb"></i>{% translate "Confirmed" %}</span>
+    </div>
+
+    {% timezone selected_partner.timezone %}
+    {% with columns=salon_day.columns %}
+      <div class="salon-day-scroll">
+        <div class="salon-day-grid" style="--columns: {{ columns|length }}">
+          <div class="salon-day-head" aria-hidden="true"></div>
+          {% for column in columns %}
+            <div class="salon-day-head">
+              <strong><a href="{% url 'schedule:calendar' %}?partner={{ selected_partner.pk }}&amp;resource={{ column.master.pk }}&amp;view=day&amp;date={{ selected_date|date:'Y-m-d' }}">{{ column.master.name }}</a></strong>
+              <span>{% blocktranslate count counter=column.appointment_count %}{{ counter }} booking{% plural %}{{ counter }} bookings{% endblocktranslate %}</span>
+            </div>
+          {% endfor %}
+
+          <div class="salon-day-axis" style="height: calc(var(--hour) * {{ salon_day.hours|length }})" aria-hidden="true">
+            {% for hour in salon_day.hours %}<span style="top: calc(var(--hour) * {{ forloop.counter0 }})">{{ hour|stringformat:"02d" }}:00</span>{% endfor %}
+          </div>
+          {% for column in columns %}
+            <div class="salon-day-column" style="height: calc(var(--hour) * {{ salon_day.hours|length }})" aria-label="{{ column.master.name }}">
+              {% for block in column.blocks %}
+                {% localize off %}
+                {% if block.kind == "appointment" %}
+                  <a class="salon-day-block salon-day-block--appointment salon-day-block--{{ block.record.status }}{% if block.is_short %} salon-day-block--short{% endif %}"
+                     style="top: {{ block.top }}%; height: {{ block.height }}%"
+                     title="{{ block.start_at|date:'H:i' }}–{{ block.end_at|date:'H:i' }} {{ block.record.client_profile.display_name }}: {% for item in block.record.service_items.all %}{{ item.service_name_snapshot }}{% if not forloop.last %}, {% endif %}{% endfor %}"
+                     href="{% url 'schedule:calendar' %}?partner={{ selected_partner.pk }}&amp;resource={{ column.master.pk }}&amp;view=day&amp;date={{ selected_date|date:'Y-m-d' }}&amp;appointment={{ block.record.pk }}#appointment-detail">
+                    <time>{{ block.start_at|date:"H:i" }}–{{ block.end_at|date:"H:i" }}</time>
+                    <b>{{ block.record.client_profile.display_name }}</b>
+                    <span class="salon-day-services">{% for item in block.record.service_items.all %}{{ item.service_name_snapshot }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+                  </a>
+                {% elif block.kind == "blocked" %}
+                  <div class="salon-day-block salon-day-block--blocked" style="top: {{ block.top }}%; height: {{ block.height }}%">{{ block.record.reason|default:_("Blocked time") }}</div>
+                {% else %}
+                  <div class="salon-day-block salon-day-block--availability" style="top: {{ block.top }}%; height: {{ block.height }}%"></div>
+                {% endif %}
+                {% endlocalize %}
+              {% endfor %}
+            </div>
+          {% empty %}
+            <p class="salon-day-empty">{% translate "No active masters." %}</p>
+          {% endfor %}
+        </div>
+      </div>
+    {% endwith %}
+    {% endtimezone %}
+  {% else %}
+    <p class="salon-day-help">{% translate "No partner is available to you." %}</p>
+  {% endif %}
+</div>
+{% endblock %}

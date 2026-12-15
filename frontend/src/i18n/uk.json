@@ -234,5 +234,7 @@
   "errors.confirm_conflicts": "Зміна залишить підтверджені записи поза робочим часом.",
   "errors.default": "Щось пішло не так. Спробуйте ще раз.",
   "master.calendarOf": "Чий календар",
-  "master.you": "ви"
+  "master.you": "ви",
+  "master.allMasters": "Усі майстри",
+  "master.listOf": "Чиї записи"
 }

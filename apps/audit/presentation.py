@@ -100,6 +100,78 @@ EVENT_PRESENTATIONS = {
         _("Client rescheduled appointment"),
         "appointments",
     ),
+    "appointment.master_changed": ActivityPresentation(
+        _("Appointment moved to another master"),
+        "appointments",
+    ),
+    "appointment.private_note_updated": ActivityPresentation(
+        _("Private note changed"),
+        "appointments",
+    ),
+    "bot.menus_updated": ActivityPresentation(
+        _("Bot menus changed"),
+        "settings",
+    ),
+    "bot.mini_app_look_updated": ActivityPresentation(
+        _("Mini App colors changed"),
+        "settings",
+    ),
+    "bot.mini_app_settings_updated": ActivityPresentation(
+        _("Mini App settings changed"),
+        "settings",
+    ),
+    "bot.mini_app_texts_updated": ActivityPresentation(
+        _("Mini App texts changed"),
+        "settings",
+    ),
+    "client.merged": ActivityPresentation(
+        _("Client profiles merged"),
+        "clients_catalog",
+    ),
+    "schedule.master_created": ActivityPresentation(
+        _("Master added"),
+        "calendar",
+    ),
+    "schedule.master_updated": ActivityPresentation(
+        _("Master changed"),
+        "calendar",
+    ),
+    "schedule.master_services_updated": ActivityPresentation(
+        _("Master's services changed"),
+        "calendar",
+    ),
+    "team.member_added": ActivityPresentation(
+        _("Team member added"),
+        "settings",
+    ),
+    "team.member_updated": ActivityPresentation(
+        _("Team member changed"),
+        "settings",
+    ),
+    "team.invite_created": ActivityPresentation(
+        _("Team invitation created"),
+        "settings",
+    ),
+    "team.member_joined": ActivityPresentation(
+        _("Team member joined"),
+        "settings",
+    ),
+    "team.member_telegram_disconnected": ActivityPresentation(
+        _("Team member's Telegram disconnected"),
+        "settings",
+    ),
+    "team.role_created": ActivityPresentation(
+        _("Role created"),
+        "settings",
+    ),
+    "team.role_updated": ActivityPresentation(
+        _("Role changed"),
+        "settings",
+    ),
+    "team.role_deleted": ActivityPresentation(
+        _("Role deleted"),
+        "settings",
+    ),
     "schedule.conflicts_kept_as_is": ActivityPresentation(
         _("Schedule conflicts kept as is"),
         "calendar",

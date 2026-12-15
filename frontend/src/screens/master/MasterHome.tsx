@@ -385,19 +385,37 @@ function MonthGrid({ calendar, onOpenDay }: { calendar: Calendar; onOpenDay: (da
   );
 }
 
-/** A salon's masters as a strip of chips: whose calendar is shown (only the ones allowed). */
-function MasterStrip({
+/**
+ * A salon's masters as a strip of chips (only the ones allowed): whose calendar or list is shown.
+ * With `allLabel`, a first chip shows every master (value null).
+ */
+export function MasterStrip({
   masters,
   value,
   onChange,
+  allLabel,
+  label,
 }: {
   masters: Staff["masters"];
   value: string | null;
-  onChange: (id: string) => void;
+  onChange: (id: string | null) => void;
+  allLabel?: string;
+  label?: string;
 }) {
   const { t } = useI18n();
   return (
-    <div className="master-strip" role="radiogroup" aria-label={t("master.calendarOf")}>
+    <div className="master-strip" role="radiogroup" aria-label={label ?? t("master.calendarOf")}>
+      {allLabel ? (
+        <button
+          type="button"
+          role="radio"
+          aria-checked={value === null}
+          className={`master-chip${value === null ? " master-chip-on" : ""}`}
+          onClick={() => onChange(null)}
+        >
+          {allLabel}
+        </button>
+      ) : null}
       {masters.map((item) => (
         <button
           key={item.id}

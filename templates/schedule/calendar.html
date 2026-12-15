@@ -765,6 +765,7 @@
                 {% if appointment_actions.proposal_url %}<a class="button" href="{{ appointment_actions.proposal_url }}">{% translate "Propose another time" %}</a>{% endif %}
                 {% if appointment_actions.propose_change_url %}<a class="button" href="{{ appointment_actions.propose_change_url }}">{% translate "Propose changes" %}</a>{% endif %}
                 {% if appointment_actions.direct_change_url %}<a class="button" href="{{ appointment_actions.direct_change_url }}">{% translate "Change time or services" %}</a>{% endif %}
+                {% if appointment_actions.move_master_url %}<a class="button" href="{{ appointment_actions.move_master_url }}">{% translate "Move to another master" %}</a>{% endif %}
                 {% if appointment_actions.message_url %}<a class="button" href="{{ appointment_actions.message_url }}">{% translate "Message client" %}</a>{% endif %}
                 {% if appointment_actions.private_note_url %}<a class="button" href="{{ appointment_actions.private_note_url }}">{% translate "Edit private note" %}</a>{% endif %}
                 {% if appointment_actions.client_url %}<a class="button" href="{{ appointment_actions.client_url }}">{% translate "Open client" %}</a>{% endif %}
@@ -880,6 +881,7 @@
               <a role="tab" aria-selected="{% if snapshot.view == 'day' %}true{% else %}false{% endif %}" href="?partner={{ selected_partner.pk }}&amp;resource={{ selected_resource.pk }}&amp;view=day&amp;date={{ snapshot.focus_date|date:'Y-m-d' }}">{% translate "Day" %}</a>
               <a role="tab" aria-selected="{% if snapshot.view == 'week' %}true{% else %}false{% endif %}" href="?partner={{ selected_partner.pk }}&amp;resource={{ selected_resource.pk }}&amp;view=week&amp;date={{ snapshot.focus_date|date:'Y-m-d' }}">{% translate "Week" %}</a>
               <a role="tab" aria-selected="{% if snapshot.view == 'month' %}true{% else %}false{% endif %}" href="?partner={{ selected_partner.pk }}&amp;resource={{ selected_resource.pk }}&amp;view=month&amp;date={{ snapshot.focus_date|date:'Y-m-d' }}">{% translate "Month" %}</a>
+              {% if resources|length > 1 %}<a role="tab" aria-selected="false" href="{% url 'schedule:team_day' %}?partner={{ selected_partner.pk }}&amp;date={{ snapshot.focus_date|date:'Y-m-d' }}">{% translate "Salon day" %}</a>{% endif %}
             </nav>
             <div class="calendar-period-nav">
               {% if snapshot.conflicts %}

@@ -78,6 +78,7 @@ CLIENT_TARGET_NOTIFICATION_TYPES = frozenset(
         ScheduledNotification.Type.CLIENT_PENALTY_APPLIED,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_REMINDER,
         ScheduledNotification.Type.CLIENT_SCHEDULE_CONFLICT_RESCHEDULE_REQUEST,
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_MASTER_CHANGED,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_PROPOSAL,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_PROPOSAL_ACCEPTED,
         ScheduledNotification.Type.CLIENT_APPOINTMENT_PROPOSAL_DECLINED,
@@ -1700,8 +1701,10 @@ def _upsert_scheduled_notification(
         raise ValidationError({"due_at": "Datetime must be timezone-aware."})
     copies = _team_copies(partner=partner, type=type, appointment=appointment, penalty=penalty)
     primary_member = None
-    if copies and not owner_gets(partner=partner, notification_type=type, appointment=appointment):
-        # A reminder of a joined master's booking goes to that master instead of the owner.
+    if not owner_gets(partner=partner, notification_type=type, appointment=appointment):
+        # A reminder (or a handover) of a joined master's booking goes to that master instead.
+        if not copies:
+            return None
         primary_member, copies = copies[0], copies[1:]
     notification, created = ScheduledNotification.objects.get_or_create(
         idempotency_key=idempotency_key,
@@ -1904,6 +1907,18 @@ def _obsolete_status_for_notification(
         if appointment.status != Appointment.Status.CANCELLED_BY_CLIENT:
             return ScheduledNotification.Status.STALE
         return None
+    if notification.type in {
+        ScheduledNotification.Type.CLIENT_APPOINTMENT_MASTER_CHANGED,
+        ScheduledNotification.Type.MASTER_APPOINTMENT_ASSIGNED,
+    }:
+        # A booking moved to another master: stale once it is over, closed, or moved again.
+        if (
+            appointment.status not in (Appointment.Status.REQUESTED, Appointment.Status.CONFIRMED)
+            or appointment.start_at <= now
+            or f":{appointment.booking_resource_id}" not in notification.idempotency_key
+        ):
+            return ScheduledNotification.Status.STALE
+        return None
     if notification.type == ScheduledNotification.Type.MASTER_BOOKING_REQUEST:
         if appointment.status != Appointment.Status.REQUESTED:
             return ScheduledNotification.Status.STALE
@@ -2000,3 +2015,56 @@ def schedule_default_reminders_for_partners(partners: Iterable[Partner]) -> int:
         get_or_create_notification_settings(partner=partner)
         count += len(ensure_default_reminder_rules(partner=partner))
     return count
+
+
+def schedule_notifications_after_master_move(
+    appointment: Appointment, *, now: datetime | None = None
+) -> None:
+    """After a booking moves to another master (salons phase 4).
+
+    Queued master reminders follow the booking to its new master (or to the owner when the new
+    calendar has no joined master); the client hears whose booking it is now; the new master,
+    when they joined the team, hears that the booking was handed to them.
+    """
+
+    from apps.team.routing import team_recipients
+
+    current_time = now or timezone.now()
+    partner = appointment.partner
+    reminder_recipients = team_recipients(
+        partner=partner,
+        notification_type=ScheduledNotification.Type.MASTER_APPOINTMENT_REMINDER,
+        appointment=appointment,
+    )
+    ScheduledNotification.objects.filter(
+        appointment=appointment,
+        type=ScheduledNotification.Type.MASTER_APPOINTMENT_REMINDER,
+        status=ScheduledNotification.Status.QUEUED,
+    ).update(
+        team_member=reminder_recipients[0] if reminder_recipients else None,
+        updated_at=current_time,
+    )
+    due_at = apply_quiet_hours(due_at=current_time, partner=partner)
+    suffix = f"{appointment.id}:{current_time.timestamp():.0f}"
+    profile = appointment.client_profile
+    if profile.telegram_identity_id and not profile.bot_unreachable:
+        _upsert_scheduled_notification(
+            partner=partner,
+            appointment=appointment,
+            client_profile=profile,
+            reminder_rule=None,
+            type=ScheduledNotification.Type.CLIENT_APPOINTMENT_MASTER_CHANGED,
+            due_at=due_at,
+            idempotency_key=f"appointment:{suffix}:client:master_changed:{appointment.booking_resource_id}",
+            now=current_time,
+        )
+    _upsert_scheduled_notification(
+        partner=partner,
+        appointment=appointment,
+        client_profile=profile,
+        reminder_rule=None,
+        type=ScheduledNotification.Type.MASTER_APPOINTMENT_ASSIGNED,
+        due_at=due_at,
+        idempotency_key=f"appointment:{suffix}:master:assigned:{appointment.booking_resource_id}",
+        now=current_time,
+    )

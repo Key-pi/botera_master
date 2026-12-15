@@ -407,6 +407,79 @@ def finance_report_for_partner(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class MasterFinanceRow:
+    """One master's share of a finance period (salons)."""
+
+    master_id: object
+    master_name: str
+    completed_count: int
+    actual_service_revenue_amount: int
+    no_show_count: int
+    expected_count: int
+    expected_service_revenue_amount: int
+
+
+def finance_report_by_master(
+    *,
+    partner: Partner,
+    start_date: date,
+    end_date: date,
+    currency: str = DEFAULT_CURRENCY,
+    now: datetime | None = None,
+) -> tuple[MasterFinanceRow, ...]:
+    """Services revenue and visits per master, on the same rules as ``finance_report_for_partner``.
+
+    Actual: completed visits by start date; expected: future confirmed bookings. Penalties and
+    expenses stay salon-wide. Masters with nothing in the period and switched off are left out.
+    """
+
+    from django.db.models import Count, Q, Sum
+
+    from apps.schedule.models import BookingResource
+
+    if start_date > end_date:
+        raise ValueError("start_date must be before or equal to end_date.")
+    now = now or datetime.now(tz=datetime_timezone.utc)
+    start_at, end_at = _local_date_bounds(partner=partner, start_date=start_date, end_date=end_date)
+    in_period = Q(
+        appointments__start_at__gte=start_at,
+        appointments__start_at__lt=end_at,
+        appointments__currency=currency,
+    )
+    completed = in_period & Q(appointments__status=Appointment.Status.COMPLETED)
+    no_show = in_period & Q(appointments__status=Appointment.Status.NO_SHOW)
+    expected = (
+        in_period
+        & Q(appointments__status=Appointment.Status.CONFIRMED)
+        & Q(appointments__start_at__gte=max(start_at, now))
+    )
+    rows = (
+        BookingResource.objects.filter(partner=partner)
+        .annotate(
+            completed_count=Count("appointments", filter=completed),
+            actual_amount=Sum("appointments__service_total_amount", filter=completed),
+            no_show_count=Count("appointments", filter=no_show),
+            expected_count=Count("appointments", filter=expected),
+            expected_amount=Sum("appointments__service_total_amount", filter=expected),
+        )
+        .order_by("sort_order", "name")
+    )
+    return tuple(
+        MasterFinanceRow(
+            master_id=row.id,
+            master_name=row.name,
+            completed_count=row.completed_count,
+            actual_service_revenue_amount=row.actual_amount or 0,
+            no_show_count=row.no_show_count,
+            expected_count=row.expected_count,
+            expected_service_revenue_amount=row.expected_amount or 0,
+        )
+        for row in rows
+        if row.is_active or row.completed_count or row.no_show_count or row.expected_count
+    )
+
+
 def _local_date_bounds(
     *,
     partner: Partner,

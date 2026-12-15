@@ -68,6 +68,8 @@ class MasterAppointmentOut(Schema):
     total_amount: int
     currency: str
     is_near_fit: bool
+    master_id: str = Field(default="", description="The salon master of the booking")
+    master_name: str = ""
 
 
 class MasterAppointmentPageOut(Schema):
