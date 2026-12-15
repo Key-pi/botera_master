@@ -6460,3 +6460,6 @@ msgstr "Роль змінено"
 
 msgid "Role deleted"
 msgstr "Роль видалено"
+
+msgid "Client message to a team member"
+msgstr "Повідомлення клієнта учаснику команди"

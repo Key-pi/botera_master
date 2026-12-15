@@ -848,3 +848,37 @@ select.input {
 .salon-period { justify-content: space-between; align-items: center; }
 .salon-big { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .salon-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Conversations -------------------------------------------------------- */
+
+.chat { display: flex; flex-direction: column; gap: 8px; }
+.chat-bubble {
+  align-self: flex-start;
+  max-width: 82%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 16px 16px 16px 6px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--ring);
+}
+.chat-bubble-mine {
+  align-self: flex-end;
+  border-radius: 16px 16px 6px 16px;
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+.chat-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-meta { font-size: var(--fs-cap); color: var(--quiet); }
+.chat-composer {
+  position: sticky;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--ring);
+}

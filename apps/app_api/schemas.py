@@ -282,3 +282,18 @@ class ProfileIn(Schema):
     name: str | None = Field(default=None, max_length=255)
     phone: str | None = Field(default=None, max_length=64)
     language: str | None = Field(default=None, max_length=8)
+
+
+class ClientMessageOut(Schema):
+    id: str
+    direction: str = Field(description="client_to_master (you) or master_to_client")
+    text: str
+    created_at: str
+
+
+class ClientConversationOut(Schema):
+    messages: list[ClientMessageOut]
+
+
+class ClientMessageIn(Schema):
+    text: str = Field(min_length=1, max_length=3500)

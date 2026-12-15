@@ -462,7 +462,7 @@ Rules for every channel, the Mini App included:
 | Edit name, phone, extra text, language | `clients.services.update_client_profile_name_from_telegram`, `update_client_profile_phone_from_telegram`, `clear_client_profile_phone_from_telegram`, `update_client_profile_extra_text_from_telegram`, `update_client_profile_language` | yes | — | name, phone, language |
 | Marketing opt-out | `clients.services.set_marketing_opt_out` | yes | read-only | planned |
 | Outstanding penalties | `finance.selectors.outstanding_penalties_for_client` | yes | yes | planned |
-| Message the master | `messaging.services.create_client_message_to_master` | yes | — | planned |
+| Message the master | `messaging.services.create_client_message_to_master` (copies to team members who may answer: `notifications.services.schedule_client_message_team_copies`) | yes | — | profile > Написати (`GET`, `POST /client/messages`) |
 
 ### Master operations
 
@@ -486,7 +486,7 @@ Rules for every channel, the Mini App included:
 | Mark a penalty paid or waive it | `finance.services.mark_penalty_paid`, `waive_penalty` | — | yes | Salon tab > client card (`POST /salon/penalties/{id}/paid`, `/waive`) |
 | Waive a penalty the corrected status no longer supports | `finance.services.waive_penalty_no_longer_matching_status`; offers from `finance.selectors.penalties_no_longer_matching_status` (`appointment_actions.outdated_penalties`) | yes (button carries the penalty id) | yes | yes |
 | Clients: list, card, create without Telegram, edit, merge | `clients.selectors.client_profiles_for_partner`, `with_client_operational_annotations`, `client_operational_summary`; `clients.services.create_manual_client_profile` (`clients.view` for every master), `update_client_profile` (`clients.view` covering the client), `merge_manual_client_into_telegram_client` (owner) | — | yes | Salon tab > Clients (`/salon/clients`); merge stays in the admin |
-| Reply to a client | `messaging.services.create_master_reply_to_client` | yes | yes | planned |
+| Reply to a client | `messaging.services.create_master_reply_to_client` (`bookings.message` covering the client) | yes (owner and team members with a copy) | yes | `GET /master/conversations`, `GET`, `POST /master/conversations/{client_id}`; home row with `summary.message_count`, client card "Написати" |
 | Resend a failed notification | `notifications.services.resend_failed_notification` | yes | yes | planned |
 | Schedule: windows, blocked time, templates, copy | `schedule.services` (`create_availability_window`, `update_availability_window`, `delete_availability_window`, `create_blocked_time`, `delete_blocked_time`, `apply_availability_template`, `copy_schedule_day`, `copy_schedule_week`, ...); templates and copies add only hours not yet open (`uncovered_availability_parts`); a window change that uncovers confirmed bookings is confirmed first (`schedule.selectors.availability_window_change_conflicts`); lookups `availability_window_for_partner`, `blocked_time_for_partner`, `availability_template_for_partner` | — | yes | yes (no template editing; local date and `HH:MM` times) |
 | Schedule conflicts | `schedule.selectors.upcoming_schedule_conflicts_for_partner`; `schedule.services.acknowledge_schedule_conflicts`, `reopen_schedule_conflicts`, `request_schedule_conflict_reschedules` | — | yes | yes |

@@ -429,5 +429,20 @@
   "newBooking.newClientHint": "Имя или телефон. Клиент без Telegram не получит сообщений от бота.",
   "newBooking.create": "Записать",
   "newBooking.createFor": "Записать · {price} · {time}",
-  "newBooking.bookClient": "Записать клиента"
+  "newBooking.bookClient": "Записать клиента",
+  "chat.inbox": "Сообщения от клиентов",
+  "chat.inboxShort": "Сообщения",
+  "chat.recent": "За последние 3 дня",
+  "chat.you": "Вы",
+  "chat.empty": "Здесь появятся сообщения клиентов.",
+  "chat.title": "Сообщения",
+  "chat.noMessages": "Сообщений ещё нет.",
+  "chat.cannotReach": "Бот не может написать этому клиенту: у него нет Telegram или он заблокировал бота.",
+  "chat.placeholder": "Сообщение",
+  "chat.send": "Отправить",
+  "chat.failed": "не доставлено",
+  "chat.write": "Написать",
+  "chat.writeTo": "Написать в {name}",
+  "chat.writeHint": "Ответ придёт в этот чат и в Telegram",
+  "chat.clientHint": "Напишите вопрос, и мастер ответит вам в Telegram."
 }

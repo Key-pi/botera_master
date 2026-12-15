@@ -639,3 +639,121 @@ def test_a_master_books_on_their_own_calendar_and_adds_a_client_that_way(client,
         key="staff-booking-0004",
     )
     assert hidden.status_code == 404
+
+
+def _deliver(monkeypatch, notification):
+    from datetime import timedelta
+
+    from apps.bot import delivery
+    from apps.notifications.services import DeliveryResult, dispatch_notification
+
+    sent = []
+    monkeypatch.setattr(
+        delivery,
+        "_send_payload",
+        lambda payload: sent.append(payload) or DeliveryResult(success=True),
+    )
+    notification.refresh_from_db()
+    dispatch_notification(
+        notification=notification,
+        deliver=delivery.deliver_scheduled_notification,
+        now=notification.due_at + timedelta(minutes=1),
+    )
+    return sent
+
+
+@pytest.fixture
+def run_on_commit(monkeypatch):
+    monkeypatch.setattr("django.db.transaction.on_commit", lambda func, *a, **k: func())
+
+
+@pytest.mark.django_db
+def test_a_client_message_reaches_the_masters_who_may_answer_and_they_reply(
+    client, with_clients, monkeypatch, run_on_commit
+):
+    from apps.messaging.models import ConversationMessage
+    from apps.messaging.services import create_client_message_to_master
+    from apps.notifications.models import ScheduledNotification
+    from apps.team.services import update_role
+
+    context = with_clients
+    # A manager role that may write to every client also gets copies.
+    manager = TeamMember.objects.get(name="Admin")
+    update_role(
+        actor=context["owner"],
+        role=manager.role,
+        name=manager.role.name,
+        permissions={**manager.role.permissions, "bookings.message": "all"},
+    )
+    message = create_client_message_to_master(
+        partner=context["partner"], client_profile=context["anna_client"], text="Можна раніше?"
+    )
+    copies = ScheduledNotification.objects.filter(conversation_message=message)
+    assert {copy.team_member.name for copy in copies} == {"Anna", "Admin"}
+    anna_copy = copies.get(team_member__name="Anna")
+    sent = _deliver(monkeypatch, anna_copy)
+    assert sent[0].chat_id == MASTER_TG and "Можна раніше?" in sent[0].text
+    assert sent[0].reply_markup is not None  # the bot's reply button works for members
+
+    # The main calendar's client is not Anna's: no copy for her.
+    other = create_client_message_to_master(
+        partner=context["partner"], client_profile=context["main_client"], text="Hello"
+    )
+    names = {
+        copy.team_member.name
+        for copy in ScheduledNotification.objects.filter(conversation_message=other)
+    }
+    assert names == {"Admin"}
+
+    # In the Mini App Anna sees only her client's conversation and replies through the bot.
+    anna = _api(client, context, MASTER_TG)
+    inbox = anna.get("/master/conversations").json()["items"]
+    assert [row["client_name"] for row in inbox] == ["Client896002"]
+    assert anna.get(f"/master/conversations/{context['main_client'].id}").status_code == 404
+    thread = anna.post(
+        f"/master/conversations/{context['anna_client'].id}",
+        {"text": "Так, о 10:00"},
+        key="staff-message-0001",
+    ).json()
+    assert [m["direction"] for m in thread["messages"]] == ["client_to_master", "master_to_client"]
+    assert thread["messages"][-1]["author_name"] == "Anna" and thread["can_reply"] is True
+    reply = ConversationMessage.objects.get(text="Так, о 10:00")
+    assert reply.direction == ConversationMessage.Direction.MASTER_TO_CLIENT
+
+
+@pytest.mark.django_db
+def test_a_copy_is_dropped_when_the_role_no_longer_covers_the_client(
+    with_clients, monkeypatch, run_on_commit
+):
+    from apps.messaging.services import create_client_message_to_master
+    from apps.notifications.models import ScheduledNotification
+    from apps.team.services import update_role
+
+    context = with_clients
+    message = create_client_message_to_master(
+        partner=context["partner"], client_profile=context["anna_client"], text="Hi"
+    )
+    copy = ScheduledNotification.objects.get(conversation_message=message)
+    member = copy.team_member
+    update_role(
+        actor=context["owner"],
+        role=member.role,
+        name=member.role.name,
+        permissions={k: v for k, v in member.role.permissions.items() if k != "bookings.message"},
+    )
+    assert _deliver(monkeypatch, copy) == []
+
+
+@pytest.mark.django_db
+def test_the_client_writes_to_the_salon_from_the_mini_app(client, with_clients, run_on_commit):
+    from apps.notifications.models import ScheduledNotification
+
+    context = with_clients
+    me = _api(client, context, 896002)
+    sent = me.post("/client/messages", {"text": "Чи є парковка?"}, key="client-message-0001")
+    assert sent.status_code == 201
+    assert [m["text"] for m in sent.json()["messages"]] == ["Чи є парковка?"]
+    assert ScheduledNotification.objects.filter(
+        type="master_client_message", team_member__name="Anna"
+    ).exists()
+    assert me.get("/client/messages").json()["messages"][0]["direction"] == "client_to_master"

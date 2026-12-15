@@ -375,6 +375,16 @@ free start times (a hint: any time may be typed, as in the admin); `POST /master
 `client_id` the role may see or a new client's name or phone, a team-only note) calls
 `appointments.services.create_manual_appointment_with_client`.
 
+Conversations, 2026-12-15 (`apps/app_api/master.py`, `apps/app_api/client.py`,
+`frontend/src/screens/Conversation.tsx`): staff with `bookings.message` see the clients who
+wrote or were written to (`GET /master/conversations`; `own`: clients with a booking on their
+calendar), open one conversation (`GET /master/conversations/{client_id}`, the last 50
+messages with the team member who wrote each reply) and reply through the bot (`POST`,
+Idempotency-Key; `messaging.services.create_master_reply_to_client`). The home screen shows the
+client messages of the last 3 days (`summary.message_count`); a client card has "Написати". A
+client writes from the profile ("Написати в …"; `GET`, `POST /client/messages`,
+`create_client_message_to_master`) and sees the answers there and in Telegram.
+
 The app shows the tab when the role opens a section (`shared/staff.ts` > `salonSections`):
 Masters (list, reorder, add; a master's name, description, on/off, the services they do with an
 own price or duration folded until needed, and for the owner a Telegram invitation link to send

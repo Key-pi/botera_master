@@ -220,7 +220,8 @@ Phase 3, 2026-12-11 (part 4, who is notified; `tests/test_team_routing.py`):
   with only their calendars; an empty member digest is not sent.
 - Copies are checked again when sent: a role changed in between is respected. A member's failed
   copy is not shown to the owner as a delivery problem and does not mark the owner's contact.
-- Client messages to the master (conversations) still go to the owner only.
+- Client messages to the master (conversations) went to the owner only until 2026-12-15; since
+  then team members whose `bookings.message` covers the client get a copy too (see below).
 
 Phase 4, 2026-12-15 (the owner's overview; `tests/test_salon_owner.py`):
 
@@ -241,6 +242,9 @@ Phase 4, 2026-12-15 (the owner's overview; `tests/test_salon_owner.py`):
   `master_move_options` (services, the person's rights on that calendar, free time), so a choice
   offered anywhere passes the service unless something changed meanwhile. The Mini App card
   also names the booking's master in a salon.
+- Conversations (2026-12-15): a client's message also reaches each team member who may write
+  to that client (`team.routing.message_recipients`, `master_client_message` notification copies,
+  migration `notifications.0018`); they answer from the bot or the Mini App.
 - Finance by master (`finance.selectors.finance_report_by_master`): in a salon, the finance
   report adds a table per master: completed visits and their services, no-shows, upcoming
   confirmed bookings and their expected services. Penalties and expenses stay salon-wide.

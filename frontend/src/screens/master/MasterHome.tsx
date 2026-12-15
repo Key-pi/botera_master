@@ -103,7 +103,7 @@ export function MasterHome() {
       subtitle={counts ? formatLocalDate(counts.today, language) : undefined}
       trailing={<ModeSwitch />}
     >
-      {counts && (counts.request_count || counts.conflict_count) ? (
+      {counts && (counts.request_count || counts.conflict_count || counts.message_count) ? (
         <Section>
           {counts.request_count ? (
             <Row
@@ -129,6 +129,20 @@ export function MasterHome() {
               detail={<Count value={counts.conflict_count} tone="danger" />}
               chevron
               onClick={() => push({ name: "conflicts" })}
+            />
+          ) : null}
+          {counts.message_count ? (
+            <Row
+              leading={
+                <span className="icon-tile tone-accent">
+                  <Icon name="inbox" size={20} />
+                </span>
+              }
+              title={t("chat.inbox")}
+              subtitle={t("chat.recent")}
+              detail={<Count value={counts.message_count} tone="accent" />}
+              chevron
+              onClick={() => push({ name: "conversations" })}
             />
           ) : null}
         </Section>

@@ -40,6 +40,8 @@ from apps.app_api.schemas import (
     CancellationPolicyOut,
     CancelOut,
     CatalogOut,
+    ClientConversationOut,
+    ClientMessageIn,
     DatesOut,
     ErrorOut,
     MeOut,
@@ -86,6 +88,8 @@ from apps.clients.services import (
     update_client_profile_name_from_telegram,
     update_client_profile_phone_from_telegram,
 )
+from apps.messaging.selectors import messages_for_client
+from apps.messaging.services import create_client_message_to_master
 from apps.schedule.selectors import (
     active_booking_resources_for_partner,
     effective_schedule_settings,
@@ -572,6 +576,55 @@ def choose_alternative(
 
 
 # Profile --------------------------------------------------------------------------
+
+
+# Messages to the master --------------------------------------------------------------
+
+
+@router.get(
+    "/messages",
+    response={200: ClientConversationOut, **ERRORS},
+    summary="Your messages with the salon (latest 50)",
+)
+def my_messages(request):
+    profile = _client(request)
+    recent = list(messages_for_client(profile).order_by("-created_at")[:50])
+    return {
+        "messages": [
+            {
+                "id": str(message.id),
+                "direction": message.direction,
+                "text": message.text,
+                "created_at": message.created_at.isoformat(),
+            }
+            for message in reversed(recent)
+        ]
+    }
+
+
+@router.post(
+    "/messages",
+    response={201: ClientConversationOut, 200: ClientConversationOut, **ERRORS},
+    summary="Write to the salon (send the Idempotency-Key header)",
+)
+def write_to_salon(
+    request,
+    payload: ClientMessageIn,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    profile = _client(request)
+
+    def handler():
+        create_client_message_to_master(
+            partner=request.auth.partner, client_profile=profile, text=payload.text
+        )
+        return 201, my_messages(request)
+
+    del idempotency_key  # read by run_idempotent from the request headers
+    status, body = run_idempotent(
+        request, scope="client-message", payload=payload.dict(), handler=handler
+    )
+    return Status(status, body)
 
 
 @router.patch("/profile", response={200: MeOut, **ERRORS}, summary="Update name, phone, language")

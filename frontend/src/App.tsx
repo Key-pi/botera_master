@@ -24,6 +24,7 @@ import { ProposeTimes } from "./screens/master/ProposeTimes";
 import { BlockedView, ScheduleForm, ScheduleTools, WindowEdit } from "./screens/master/ScheduleScreens";
 import { SalonClient, SalonClients } from "./screens/salon/SalonClients";
 import { SalonExpense, SalonFinance } from "./screens/salon/SalonFinance";
+import { ClientMessages, Conversation, Conversations } from "./screens/Conversation";
 import { NewBooking } from "./screens/master/NewBooking";
 import { SalonHome } from "./screens/salon/SalonHome";
 import { SalonSettings } from "./screens/salon/SalonSettings";
@@ -176,6 +177,12 @@ function CurrentScreen() {
       return <SalonFinance />;
     case "salonSettings":
       return <SalonSettings />;
+    case "conversations":
+      return <Conversations />;
+    case "conversation":
+      return <Conversation key={route.clientId} clientId={route.clientId} />;
+    case "clientMessages":
+      return <ClientMessages />;
     case "newBooking":
       return <NewBooking masterId={route.masterId} date={route.date} client={route.client} />;
     case "salonExpense":

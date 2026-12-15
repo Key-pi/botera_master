@@ -866,6 +866,8 @@ Key fields:
   against the member's role at delivery (skipped if it no longer applies), does not continue the
   stale-request series, and a failed copy is not `failed_visible_to_partner`. A reminder before
   a booking whose calendar has a joined master is that master's row instead of the owner's
+- `conversation_message` (migration `notifications.0018`, nullable, cascade): set only on a
+  `master_client_message` row, a team member's copy of a client's message
 - `type`: see the type list below
 - `due_at`
 - `status`: queued, sending, sent, failed, skipped, cancelled, stale (`sending` is the short
@@ -897,7 +899,7 @@ Implemented types:
   `master_client_declined_proposal`, `master_appointment_proposal_expired`,
   `master_morning_digest`, `stale_requested`, `failed_delivery_to_master`,
   `master_penalty_created`, `master_penalty_paid`, `master_penalty_waived`,
-  `master_appointment_assigned`
+  `master_appointment_assigned`, `master_client_message`
 - salons phase 4 (migration `notifications.0017`, choices only): a booking moved to another
   master queues `client_appointment_master_changed` for a reachable client and
   `master_appointment_assigned` for the new calendar's joined team member (never the owner; the
@@ -906,6 +908,13 @@ Implemented types:
   `...:master:assigned:<calendar id>`) and turn stale if the booking moves again, is no longer
   requested or confirmed, or has started. Queued `master_appointment_reminder` rows of the
   booking are re-pointed to the new calendar's joined member (or the owner).
+- client messages to team members (migration `notifications.0018`): when a client writes, the
+  owner gets the `ConversationMessage` itself as before, and every joined team member whose
+  `bookings.message` covers that client (`all`, or `own` with a booking of the client on their
+  calendar; `team.routing.message_recipients`) gets a `master_client_message` row with
+  `team_member`, `client_profile` and `conversation_message`, key
+  `conversation:<message id>:member:<member id>`, due at once (no quiet hours, like the
+  message itself), re-checked at delivery.
 
 Rules:
 - booking-request lifecycle uses explicit durable types for the initial master request and the

@@ -429,5 +429,20 @@
   "newBooking.newClientHint": "A name or a phone. A client without Telegram gets no bot messages.",
   "newBooking.create": "Book",
   "newBooking.createFor": "Book · {price} · {time}",
-  "newBooking.bookClient": "Book this client"
+  "newBooking.bookClient": "Book this client",
+  "chat.inbox": "Messages from clients",
+  "chat.inboxShort": "Messages",
+  "chat.recent": "In the last 3 days",
+  "chat.you": "You",
+  "chat.empty": "Client messages show up here.",
+  "chat.title": "Messages",
+  "chat.noMessages": "No messages yet.",
+  "chat.cannotReach": "The bot cannot write to this client: no Telegram, or they blocked the bot.",
+  "chat.placeholder": "Message",
+  "chat.send": "Send",
+  "chat.failed": "not delivered",
+  "chat.write": "Write",
+  "chat.writeTo": "Write to {name}",
+  "chat.writeHint": "The answer comes here and in Telegram",
+  "chat.clientHint": "Write your question and the master answers you in Telegram."
 }

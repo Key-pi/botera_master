@@ -16,7 +16,7 @@ type Penalty = Schemas["SalonClientPenaltyOut"];
 /** Client cards the role may see (a master's own clients with the Master role), with search. */
 export function SalonClients() {
   const { language, t } = useI18n();
-  const { timeZone } = useSession();
+  const { me, timeZone } = useSession();
   const { push } = useNavigation();
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -34,7 +34,16 @@ export function SalonClients() {
   const items = pages.data?.pages.flatMap((page) => page.items) ?? [];
   const canAdd = pages.data?.pages[0]?.can_add ?? false;
   return (
-    <Screen title={t("salon.clients")}>
+    <Screen
+      title={t("salon.clients")}
+      trailing={
+        staffOf(me).can("bookings.message") ? (
+          <Button variant="plain" size="small" onClick={() => push({ name: "conversations" })}>
+            {t("chat.inboxShort")}
+          </Button>
+        ) : null
+      }
+    >
       <input
         className="input"
         type="search"
@@ -151,10 +160,19 @@ function ClientView({ client }: { client: ClientCard }) {
         <Row title={t("salon.spent")} detail={money(client.total_spent)} />
         {client.outstanding.length ? <Row title={t("salon.owes")} detail={money(client.outstanding)} tone="warn" /> : null}
       </Section>
-      {staffOf(me).can("bookings.manage") ? (
-        <Button variant="secondary" icon="plus" onClick={() => push({ name: "newBooking", client: { id: client.id, name: client.name } })}>
-          {t("newBooking.bookClient")}
-        </Button>
+      {staffOf(me).can("bookings.manage") || (staffOf(me).can("bookings.message") && client.has_telegram) ? (
+        <div className="row">
+          {staffOf(me).can("bookings.manage") ? (
+            <Button variant="secondary" icon="plus" onClick={() => push({ name: "newBooking", client: { id: client.id, name: client.name } })}>
+              {t("newBooking.bookClient")}
+            </Button>
+          ) : null}
+          {staffOf(me).can("bookings.message") && client.has_telegram ? (
+            <Button variant="secondary" onClick={() => push({ name: "conversation", clientId: client.id })}>
+              {t("chat.write")}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
       {client.private_note ? (
         <Card>

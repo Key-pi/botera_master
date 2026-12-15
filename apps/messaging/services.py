@@ -40,7 +40,17 @@ def create_client_message_to_master(
             text=cleaned_text,
         )
         _record_message_created_audit(message=message, actor=None)
+        transaction.on_commit(lambda: _schedule_team_copies(message.id))
     return message
+
+
+def _schedule_team_copies(message_id) -> None:
+    from apps.notifications.services import schedule_client_message_team_copies
+
+    message = ConversationMessage.objects.select_related("partner", "client_profile").get(
+        id=message_id
+    )
+    schedule_client_message_team_copies(message)
 
 
 def create_master_reply_to_client(

@@ -13,10 +13,11 @@ debts that were shown. A stale one gets ``409`` and the app reloads the card.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from django.db.models import Max
 from django.http import Http404
 from django.utils import timezone
 from ninja import Header, Router, Status
@@ -39,6 +40,9 @@ from apps.app_api.master_schemas import (
     CalendarOut,
     ChangeIn,
     ChangeOut,
+    ConversationIn,
+    ConversationOut,
+    ConversationPageOut,
     CorrectStatusIn,
     DebtsIn,
     MasterAppointmentDetailOut,
@@ -108,6 +112,9 @@ from apps.finance.services import (
     settle_active_penalty_applications_for_appointment,
     waive_penalty_no_longer_matching_status,
 )
+from apps.messaging.models import ConversationMessage
+from apps.messaging.selectors import messages_for_client, messages_for_partner
+from apps.messaging.services import create_master_reply_to_client
 from apps.schedule.models import BookingResource
 from apps.schedule.selectors import (
     CALENDAR_VIEW_WEEK,
@@ -117,6 +124,7 @@ from apps.schedule.selectors import (
     partner_calendar_snapshot,
 )
 from apps.team.access import ensure_client_permission
+from apps.team.models import TeamMember
 from apps.team.selectors import staff_workspace_counts
 from core.timezones import get_zone
 
@@ -152,7 +160,21 @@ def summary(request):
         "request_count": counts.requests,
         "conflict_count": counts.conflicts,
         "failed_notification_count": counts.failed,
+        "message_count": _recent_client_message_count(request, access),
     }
+
+
+def _recent_client_message_count(request, access) -> int:
+    if access.scope("bookings.message") is None:
+        return 0
+    return (
+        _messageable_messages(request)
+        .filter(
+            direction=ConversationMessage.Direction.CLIENT_TO_MASTER,
+            created_at__gte=timezone.now() - timedelta(days=3),
+        )
+        .count()
+    )
 
 
 @router.get(
@@ -489,6 +511,153 @@ def create_booking(
         request, scope="staff-booking", payload=payload.dict(), handler=handler
     )
     return Status(status, body)
+
+
+# Conversations with clients -------------------------------------------------------
+
+CONVERSATION_PAGE_SIZE = 20
+CONVERSATION_HISTORY = 50
+
+
+def _messageable_messages(request):
+    """Messages of clients this role may write to (``bookings.message``)."""
+
+    access = staff_access(request.auth)
+    if access.scope("bookings.message") is None:
+        raise AppApiError(status=403, code="forbidden", message="This role does not allow that.")
+    messages = messages_for_partner(request.auth.partner)
+    own = access.resource_ids("bookings.message")
+    if own is not None:
+        messages = messages.filter(
+            client_profile__appointments__booking_resource_id__in=own
+        ).distinct()
+    return messages
+
+
+@router.get(
+    "/conversations",
+    response={200: ConversationPageOut, **ERRORS},
+    summary="Clients who wrote or were written to, latest first",
+)
+def conversations(request, page: int = 1):
+    latest = (
+        _messageable_messages(request)
+        .order_by()
+        .values("client_profile_id")
+        .annotate(last_at=Max("created_at"))
+        .order_by("-last_at")
+    )
+    paginator = Paginator(latest, CONVERSATION_PAGE_SIZE)
+    current = paginator.get_page(page)
+    ids = [row["client_profile_id"] for row in current.object_list]
+    last_by_client = {}
+    for message in (
+        messages_for_partner(request.auth.partner)
+        .filter(client_profile_id__in=ids)
+        .order_by("client_profile_id", "-created_at")
+    ):
+        last_by_client.setdefault(message.client_profile_id, message)
+    return {
+        "items": [
+            {
+                "client_id": str(client_id),
+                "client_name": last_by_client[client_id].client_profile.display_name,
+                "last_text": last_by_client[client_id].text[:200],
+                "last_direction": last_by_client[client_id].direction,
+                "last_at": last_by_client[client_id].created_at.isoformat(),
+            }
+            for client_id in ids
+            if client_id in last_by_client
+        ],
+        "page": current.number,
+        "has_next": current.has_next(),
+    }
+
+
+@router.get(
+    "/conversations/{client_id}",
+    response={200: ConversationOut, **ERRORS},
+    summary="The conversation with one client",
+)
+def conversation(request, client_id: str):
+    return _conversation_out(_conversation_client(request, client_id))
+
+
+@router.post(
+    "/conversations/{client_id}",
+    response={200: ConversationOut, **ERRORS},
+    summary="Write to the client through the bot (send the Idempotency-Key header)",
+)
+def write_to_client(
+    request,
+    client_id: str,
+    payload: ConversationIn,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    actor = master_actor(request)
+    profile = _conversation_client(request, client_id)
+
+    def handler():
+        create_master_reply_to_client(actor=actor, client_profile=profile, text=payload.text)
+        return 200, _conversation_out(profile)
+
+    del idempotency_key  # read by run_idempotent from the request headers
+    status, body = run_idempotent(
+        request,
+        scope="staff-message",
+        payload={"client": client_id, **payload.dict()},
+        handler=handler,
+    )
+    return Status(status, body)
+
+
+def _conversation_client(request, client_id: str):
+    actor = master_actor(request)  # a client is refused before anything is looked up
+    profile = (
+        client_profiles_for_partner(request.auth.partner)
+        .select_related("telegram_identity")
+        .filter(id=uuid_or_404(client_id))
+        .first()
+    )
+    if profile is None:
+        raise Http404
+    try:
+        ensure_client_permission(actor, profile, "bookings.message", change=False)
+    except PermissionDenied as exc:
+        raise Http404 from exc
+    return profile
+
+
+def conversation_messages_out(profile) -> list[dict]:
+    recent = list(messages_for_client(profile).order_by("-created_at")[:CONVERSATION_HISTORY])
+    return [
+        {
+            "id": str(message.id),
+            "direction": message.direction,
+            "text": message.text,
+            "created_at": message.created_at.isoformat(),
+            "delivery_status": message.delivery_status,
+            "author_name": _author_name(message),
+        }
+        for message in reversed(recent)
+    ]
+
+
+def _author_name(message) -> str:
+    author = message.created_by
+    if author is None:
+        return ""
+    member = TeamMember.objects.filter(user=author, partner=message.partner).first()
+    return member.name if member is not None else ""
+
+
+def _conversation_out(profile) -> dict:
+    return {
+        "client_id": str(profile.id),
+        "client_name": profile.display_name,
+        "can_reply": bool(profile.telegram_identity_id) and not profile.bot_unreachable,
+        "messages": conversation_messages_out(profile),
+    }
 
 
 # Proposing new times ----------------------------------------------------------------

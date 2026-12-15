@@ -16,6 +16,9 @@ class MasterSummaryOut(Schema):
     request_count: int
     conflict_count: int = Field(description="Upcoming schedule conflicts not kept as they are")
     failed_notification_count: int
+    message_count: int = Field(
+        default=0, description="Client messages of the last 3 days to clients the role may answer"
+    )
 
 
 class CalendarEntryOut(Schema):
@@ -328,3 +331,40 @@ class NewBookingIn(Schema):
     new_client_phone: str = Field(default="", max_length=32)
     client_comment: str = Field(default="", max_length=1000)
     private_note: str = Field(default="", max_length=4000)
+
+
+# Conversations with clients -------------------------------------------------------
+
+
+class ConversationMessageOut(Schema):
+    id: str
+    direction: str = Field(description="client_to_master or master_to_client")
+    text: str
+    created_at: str
+    delivery_status: str
+    author_name: str = Field(default="", description="Who on the team wrote it")
+
+
+class ConversationThreadRowOut(Schema):
+    client_id: str
+    client_name: str
+    last_text: str
+    last_direction: str
+    last_at: str
+
+
+class ConversationPageOut(Schema):
+    items: list[ConversationThreadRowOut]
+    page: int
+    has_next: bool
+
+
+class ConversationOut(Schema):
+    client_id: str
+    client_name: str
+    can_reply: bool = Field(description="The client has Telegram and the bot can reach them")
+    messages: list[ConversationMessageOut]
+
+
+class ConversationIn(Schema):
+    text: str = Field(min_length=1, max_length=3500)

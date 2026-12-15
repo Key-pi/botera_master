@@ -1,6 +1,7 @@
 """Master endpoints of the App API run the same services and rules as the master bot."""
 
 import json
+import re
 from datetime import datetime, time, timedelta
 
 import pytest
@@ -352,13 +353,11 @@ def test_every_master_endpoint_refuses_a_client(client, ctx):
     client_api = Api(client, _login(client, ctx, user_id=770001))
     checked = 0
     for path, operations in schema["paths"].items():
-        if not path.startswith("/api/app/v1/master/"):
+        # The staff side: the master workspace and the owner's Salon tab.
+        if not path.startswith(("/api/app/v1/master/", "/api/app/v1/salon/")):
             continue
-        url = path.replace("/api/app/v1", "")
-        for name in ("appointment_id", "proposal_id", "penalty_id", "window_id"):
-            url = url.replace(f"{{{name}}}", "00000000-0000-0000-0000-000000000001")
-        url = url.replace("{blocked_time_id}", "00000000-0000-0000-0000-000000000001")
-        url = url.replace("{template_id}", "00000000-0000-0000-0000-000000000001")
+        url = re.sub(r"\{[a-z_]+\}", "00000000-0000-0000-0000-000000000001", path)
+        url = url.replace("/api/app/v1", "")
         for method, operation in operations.items():
             query = "&".join(
                 f"{parameter['name']}=x"
@@ -386,7 +385,7 @@ def test_every_master_endpoint_refuses_a_client(client, ctx):
                 response.content,
             )
             checked += 1
-    assert checked >= 25
+    assert checked >= 50
 
 
 @pytest.mark.django_db

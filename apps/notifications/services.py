@@ -2067,3 +2067,31 @@ def schedule_notifications_after_master_move(
         idempotency_key=f"appointment:{suffix}:master:assigned:{appointment.booking_resource_id}",
         now=current_time,
     )
+
+
+def schedule_client_message_team_copies(message, *, now: datetime | None = None) -> int:
+    """Copies of a client's message for the team members who may answer that client.
+
+    The owner gets the message itself (``messaging``); a member's copy carries a reply button
+    in the bot and is re-checked at delivery.
+    """
+
+    from apps.team.routing import message_recipients
+
+    current_time = now or timezone.now()
+    created = 0
+    members = message_recipients(partner=message.partner, client_profile=message.client_profile)
+    for member in members:
+        _, is_new = ScheduledNotification.objects.get_or_create(
+            idempotency_key=f"conversation:{message.id}:member:{member.id}",
+            defaults={
+                "partner": message.partner,
+                "client_profile": message.client_profile,
+                "conversation_message": message,
+                "team_member": member,
+                "type": ScheduledNotification.Type.MASTER_CLIENT_MESSAGE,
+                "due_at": current_time,
+            },
+        )
+        created += int(is_new)
+    return created

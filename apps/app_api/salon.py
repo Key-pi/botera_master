@@ -782,6 +782,7 @@ def change_penalty_settings(request, payload: PenaltySettingsIO):
 
 
 def _master(request, master_id: str) -> BookingResource:
+    staff_access(request.auth)  # a client is refused before any lookup
     master = master_for_partner(partner=request.auth.partner, master_id=uuid_or_404(master_id))
     if master is None:
         raise Http404
@@ -789,6 +790,7 @@ def _master(request, master_id: str) -> BookingResource:
 
 
 def _category(request, category_id: str) -> ServiceCategory:
+    staff_access(request.auth)  # a client is refused before any lookup
     category = ServiceCategory.objects.filter(
         partner=request.auth.partner, id=uuid_or_404(category_id)
     ).first()
@@ -879,6 +881,7 @@ def _service_out(service: Service) -> dict:
 def _client(request, client_id: str) -> ClientProfile:
     """A client card the role may see; any other reads as not found."""
 
+    staff_access(request.auth)  # a client is refused before any lookup
     profile = (
         client_profiles_for_partner(request.auth.partner)
         .filter(id=uuid_or_404(client_id))
@@ -894,6 +897,7 @@ def _client(request, client_id: str) -> ClientProfile:
 
 
 def _penalty(request, penalty_id: str) -> Penalty:
+    staff_access(request.auth)  # a client is refused before any lookup
     penalty = (
         Penalty.objects.select_related("source_appointment", "client_profile")
         .filter(partner=request.auth.partner, id=uuid_or_404(penalty_id))
@@ -1019,6 +1023,7 @@ def _penalty_out(access, penalty: Penalty) -> dict:
 
 
 def _expense(request, expense_id: str) -> Expense:
+    staff_access(request.auth)  # a client is refused before any lookup
     expense = Expense.objects.filter(
         partner=request.auth.partner, id=uuid_or_404(expense_id)
     ).first()

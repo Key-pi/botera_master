@@ -639,7 +639,10 @@ Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
   to decide them), bookings made, cancelled or moved by clients, answers to proposals, failed
   deliveries to clients, and penalty notices. Reminders before a booking go to the master who
   does it; the owner gets them only for calendars without a joined master. Each person's
-  morning digest lists only what they may see. Client messages still go to the owner.
+  morning digest lists only what they may see. A client's message goes to the owner and to
+  every team member who may write to that client (a master with their own clients: when the
+  client booked with them; a role for every master: always); each can answer from the bot's
+  reply button or the Mini App.
 - Salon day: the admin shows one day with a column per active master (working hours, blocked
   time, bookings) on one time grid; a booking opens its card in the calendar.
 - Moving a booking to another master (booking card in the admin, the bot and the Mini App): only a
@@ -675,7 +678,10 @@ Planned in `SALONS_PLAN.md` (2026-12-11). Built so far (phase 1):
   be typed), an existing client or a new one by name or phone, and a team-only note. As in the
   admin, it is confirmed at once, may not overlap a confirmed booking, and a Telegram client is
   told. A manual booking in the admin or the Mini App now takes a salon master's own price and
-  duration and refuses a service that master does not do. The bot token, the bot's texts, broadcasts
+  duration and refuses a service that master does not do.
+- Conversations in the Mini App: staff see the clients who wrote, read a conversation and
+  answer (the answer reaches the client in Telegram); a client writes to the salon from the
+  profile and reads the answers there. The bot token, the bot's texts, broadcasts
   and imports stay in the web admin. Masters need the right "Masters and their services", the
   catalog "Services and prices", clients "Client cards" (adding a client: for every master),
   penalties "Penalties", finance "Income and reports" (expenses: for every master), settings
